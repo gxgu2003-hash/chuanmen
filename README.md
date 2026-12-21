@@ -13,6 +13,8 @@ python serve.py 5174
 
 然后打开 http://localhost:5174/
 
+本机试用、不碰线上数据：地址后面加 `?local`（只在 localhost 有效）。
+
 ## 内容放在哪里
 
 - 没连数据库时：`content/*.json` + 浏览器里的修改（发布台 → 发布 → 写入文件）。
@@ -34,6 +36,9 @@ python serve.py 5174
 | `index.html`, `js/main.js` | 3D 小屋主页面 |
 | `js/world.js`, `js/studio.js`, `js/office.js`, `js/avatar.js`, `js/kit.js` | 建模 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
+| `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
+| `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |
+| `js/unlock.js` | 时间轴上更早的故事慢慢解锁 |
 | `js/content.js`, `js/cloud.js`, `js/config.js` | 数据（本地文件 / Supabase） |
 | `js/i18n.js` | 中英文 |
 | `admin.html`, `js/admin/*`, `js/post-form.js` | 发布台 |

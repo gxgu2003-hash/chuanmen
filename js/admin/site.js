@@ -31,6 +31,16 @@ export async function render(root) {
   const links = rows(s.links, ['label', 'url'], ['名字，比如 Instagram', 'https://…… 或 mailto:……']);
   const playlist = rows(s.playlist, ['label', 'url'], ['唱片名字', 'Spotify / Apple Music / 网易云 / YouTube 链接']);
   const cats = rows(s.cats, ['name', 'desc'], ['猫的名字', '一句话介绍']);
+  // earlier stories (js/unlock.js): folded for new visitors, opened one by one
+  const st = s.story || {};
+  const story = {
+    from: h('input', { class: 'pn-input', type: 'date', value: st.from || '' }),
+    strategy: h('select', { class: 'pn-input' }, [
+      ['random', '随机挑一个'], ['match', '按访客写的内容挑最接近的'], ['none', '先不打开'],
+      ['owner', '我自己挑（还没做好，先不会打开）'], ['reply', '我直接回复（还没做好，先不会打开）'],
+    ].map(([v, l]) => h('option', { value: v, selected: (st.strategy || 'random') === v }, l))),
+    every: h('input', { class: 'pn-input', type: 'number', min: '1', max: '10', value: st.everyVisits || 2 }),
+  };
 
   const save = async () => {
     const next = {
@@ -40,6 +50,7 @@ export async function render(root) {
       calLink: f.calLink.value.trim(),
       links: links.read(), playlist: playlist.read(),
       cats: cats.read().map((c, i) => ({ id: (s.cats && s.cats[i] && s.cats[i].id) || `cat${i + 1}`, ...c })),
+      story: { from: story.from.value || undefined, strategy: story.strategy.value, everyVisits: Math.max(1, +story.every.value || 2) },
     };
     try {
       Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
@@ -57,6 +68,13 @@ export async function render(root) {
     h('h3', { class: 'ad-h3' }, '社交链接（名片上显示）'), links.el,
     h('h3', { class: 'ad-h3' }, '唱片架'), playlist.el,
     h('h3', { class: 'ad-h3' }, '两只猫'), cats.el,
+    h('h3', { class: 'ad-h3' }, '更早的故事（时间轴上慢慢解锁）'),
+    h('div', { class: 'pg-card' },
+      L('从哪天开始对所有人公开', story.from, '比如上大学那天。比它早的帖子，新访客在时间轴上只看到一个“？”。不填就全部公开。'),
+      h('div', { class: 'ad-grid3' },
+        L('解锁时讲哪个故事（待定）', story.strategy),
+        L('访客每来几天解锁一个', story.every, '访客留便签时也会解锁一个')),
+      h('small', { class: 'muted' }, '这不是保密：帖子本身还是公开的，只是慢慢讲。真正私密的东西不要放上网。')),
     h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: save }, '保存')),
   ));
 }

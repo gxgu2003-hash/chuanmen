@@ -28,6 +28,8 @@
 .ad-badge--new, .ad-badge--mod { background: color-mix(in srgb, var(--accent) 20%, var(--card)); color: #9a5a17; }
 .ad-badge--del { background: color-mix(in srgb, var(--danger) 18%, var(--card)); color: var(--danger); }
 .ad-pane { min-width: 0; }
+.ad-thing { grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; border-left-width: 1.5px; }
+.ad-thing-photo { grid-row: span 2; width: 44px; height: 44px; border-radius: 8px; background: center / cover no-repeat var(--paper); }
 .ad-hello { padding: 60px 20px; text-align: center; }
 .ad-form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px 22px; box-shadow: var(--shadow); }
 .ad-form-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }

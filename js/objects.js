@@ -1,11 +1,22 @@
 import { isEn } from './i18n.js';
 
 // Every clickable thing in the world. `object` on a post must be one of these ids.
-// `kind`: "posts" = shows the posts filed under it; other kinds have their own panel.
+// `kind`: "posts" = shows the posts filed under it; "things" = a container you open layer by layer
+// (its `parts` are the shelves / drawers, each holding things I add myself, see things.js); other kinds have their own panel.
+// `look` says how the parts are drawn: shelf | drawer | box.
+const nth = ['一', '二', '三', '四', '五', '六', '七', '八'];
+const ord = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
+const shelves = (n) => Array.from({ length: n }, (_, i) => [String(i + 1), `第${nth[i]}层`, `${ord[i]} shelf`]);
+const boxes = (n) => Array.from({ length: n }, (_, i) => [String(i + 1), `第${nth[i]}格`, `${ord[i]} box`]);
+const DRAWERS = [['1', '左上抽屉', 'Top left drawer'], ['2', '右上抽屉', 'Top right drawer'], ['3', '左中抽屉', 'Middle left drawer'],
+  ['4', '右中抽屉', 'Middle right drawer'], ['5', '左下抽屉', 'Bottom left drawer'], ['6', '右下抽屉', 'Bottom right drawer']];
+
 export const OBJECTS = {
   computer: { name: '我的电脑', hint: '个人项目和作品集', color: '#5b8bd6', kind: 'posts', scene: 'home' },
   printer:  { name: '3D 打印机', hint: '3D 打印作品和过程', color: '#e0894a', kind: 'posts', scene: 'home' },
-  books:    { name: '书架', hint: '在读的书和读书笔记', color: '#8a6bbf', kind: 'posts', scene: 'home' },
+  books:    { name: '书柜', hint: '一层一层打开看看', color: '#8a6bbf', kind: 'things', scene: 'home', look: 'shelf', parts: shelves(5) },
+  dresser:  { name: '斗柜', hint: '抽屉里收着的东西', color: '#b98a5e', kind: 'things', scene: 'home', look: 'drawer', parts: DRAWERS },
+  bins:     { name: '收纳格', hint: '一格一格的小东西', color: '#9aa0a6', kind: 'things', scene: 'home', look: 'box', parts: boxes(5) },
   notebook: { name: '笔记本', hint: '手绘和随笔', color: '#d4a03a', kind: 'posts', scene: 'home' },
   yarn:     { name: '毛线篮', hint: '编织作品', color: '#e5b33b', kind: 'posts', scene: 'home' },
   wardrobe: { name: '衣架', hint: '我的穿搭', color: '#c46b8f', kind: 'posts', scene: 'home' },
@@ -31,7 +42,7 @@ export const OBJECTS = {
 };
 
 // Objects a post can be filed under (shown in the publishing page).
-export const POSTABLE = Object.entries(OBJECTS).filter(([, o]) => ['posts', 'music', 'collection'].includes(o.kind)).map(([id, o]) => ({ id, ...o }));
+export const POSTABLE = Object.entries(OBJECTS).filter(([, o]) => ['posts', 'music', 'collection', 'things'].includes(o.kind)).map(([id, o]) => ({ id, ...o }));
 
 export const SCENES = {
   home:   { name: '家', built: true },
@@ -43,7 +54,7 @@ export const SCENES = {
 // English names for visitors reading in English.
 const EN = {
   computer: ['My computer', 'Personal projects & portfolio'], printer: ['3D printer', '3D prints and how I made them'],
-  books: ['Bookshelf', "What I'm reading"], notebook: ['Notebook', 'Sketches and notes'], yarn: ['Yarn basket', 'Knitting'],
+  books: ['Bookcase', 'Open it shelf by shelf'], dresser: ['Dresser', "What's in the drawers"], bins: ['Storage boxes', 'Little things, box by box'], notebook: ['Notebook', 'Sketches and notes'], yarn: ['Yarn basket', 'Knitting'],
   wardrobe: ['Clothes rack', 'Outfits'], music: ['Record player', 'Music I love'], guitar: ['Guitar', 'Me singing and playing'],
   kitchen: ['Fridge', 'Cooking and good food'], garden: ['Vegetable garden', 'Garden diary'], ideas: ['Idea jar', 'Things in my head'],
   timeline: ['Scroll', 'My life, laid out in time'], map: ['Travel map', 'Days on the road'], calendar: ['Wall calendar', '…wait, can I book her?'],
@@ -54,3 +65,6 @@ const EN = {
 };
 export const objName = (id) => (isEn && EN[id] ? EN[id][0] : OBJECTS[id]?.name || id);
 export const objHint = (id) => (isEn && EN[id] ? EN[id][1] : OBJECTS[id]?.hint || '');
+
+// The shelves / drawers of a container object: [{ id: 'books/2', key: '2', name }]
+export const partsOf = (objectId) => (OBJECTS[objectId]?.parts || []).map(([key, zh, en]) => ({ id: `${objectId}/${key}`, key, name: isEn ? en : zh }));

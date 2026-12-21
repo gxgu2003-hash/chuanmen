@@ -78,6 +78,19 @@ export async function importAll({ posts, ideas, site }) {
   changed('all');
 }
 
+/* ---------- things (table `things`, one row per thing, grouped by world) ---------- */
+export async function loadThings(world) {
+  const { data, error } = await sb.from('things').select('id, world, parent, data, created_at').eq('world', world);
+  if (error) throw new Error(error.message || 'things'); // quiet: before the table exists this is expected
+  return data.map((r) => ({ createdAt: r.created_at, ...r.data, id: r.id, world: r.world, in: r.parent }));
+}
+export async function saveThing(t) {
+  const { id, world, in: parent, ...rest } = t;
+  fail((await sb.from('things').upsert({ id, world, parent, data: rest, updated_at: new Date().toISOString() })).error);
+  changed('xw-things');
+}
+export async function deleteThing(id) { fail((await sb.from('things').delete().eq('id', id)).error); changed('xw-things'); }
+
 /* ---------- media ---------- */
 export async function uploadMedia(file, name = file.name || 'file') {
   const ext = (name.match(/\.([a-z0-9]+)$/i) || [, (file.type.split('/')[1] || 'bin')])[1].toLowerCase();

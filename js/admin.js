@@ -5,6 +5,7 @@ import { h } from './dom.js';
 
 const TABS = {
   posts: () => import('./admin/posts.js'),
+  things: () => import('./admin/things.js'),
   ideas: () => import('./admin/ideas.js'),
   notes: () => import('./admin/notes.js'),
   site: () => import('./admin/site.js'),

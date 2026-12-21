@@ -1,0 +1,72 @@
+/* Things and containers (js/panels/things.js, js/thing-form.js). Prefix .th- . Colors come from tokens.css. */
+
+.th-enter { animation: th-in .28s ease-out; }
+@keyframes th-in { from { opacity: 0; transform: scale(.97) translateY(8px); } }
+
+.th-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font: 13px var(--font-body); color: var(--muted); margin-bottom: 12px; }
+.th-crumbs button { all: unset; cursor: pointer; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.th-crumbs button:hover { color: var(--ink); }
+.th-crumbs b { color: var(--ink); font-weight: 600; }
+.th-h { font: 700 15px var(--font-body); margin: 18px 0 10px; }
+.th-h--posts { margin-top: 28px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.th-section { margin-top: 22px; }
+.th .th-add { margin: 14px 0 4px; }
+
+/* ---------- the furniture: one row per shelf / drawer / box ---------- */
+.th-furn { display: grid; gap: 0; border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+.th-part {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: flex-end; gap: 12px; min-height: 74px; padding: 10px 14px;
+  position: relative; transition: background .15s, transform .15s;
+}
+.th-part-name { display: grid; gap: 1px; font: 600 14px var(--font-body); color: var(--ink); min-width: 92px; z-index: 1; }
+.th-part-name small { font: 12px var(--font-body); color: var(--muted); }
+.th-part-row { flex: 1; display: flex; gap: 6px; align-items: flex-end; justify-content: flex-end; min-height: 52px; }
+.th-part-row i { width: 42px; height: 52px; border-radius: 3px; background: center / cover no-repeat var(--paper); border: 3px solid var(--card); box-shadow: 0 2px 4px var(--scrim); transform: rotate(-2deg); }
+.th-part-row i:nth-child(2n) { transform: rotate(2deg); }
+.th-part:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* bookcase: open shelves, each with a wooden board under it */
+.th-look-shelf { background: var(--card); border: 6px solid var(--card); outline: 1px solid var(--line); }
+.th-look-shelf .th-part { border-bottom: 8px solid var(--wood); background: var(--paper); }
+.th-look-shelf .th-part:hover { background: color-mix(in srgb, var(--accent) 10%, var(--paper)); }
+.th-look-shelf .th-part--empty .th-part-row::after { content: ''; flex: 1; }
+
+/* dresser and boxes: closed fronts with a handle; they slide out a little when you touch them */
+.th-look-drawer { background: var(--wood-dark); padding: 6px; gap: 6px; grid-template-columns: 1fr 1fr; }
+.th-look-box { background: var(--line); padding: 6px; gap: 6px; }
+.th-look-drawer .th-part, .th-look-box .th-part { background: var(--wood); border-radius: 4px; align-items: center; justify-content: space-between; box-shadow: inset 0 -3px 0 var(--wood-dark); }
+.th-look-box .th-part { background: var(--card); box-shadow: inset 0 -3px 0 var(--line); }
+.th-look-drawer .th-part:hover, .th-look-box .th-part:hover { transform: translateY(3px) scale(1.02); }
+.th-look-drawer .th-part-name small { color: var(--ink); opacity: .7; }
+.th-handle { width: 40px; height: 8px; border-radius: 4px; background: var(--wood-dark); }
+.th-look-box .th-handle { background: var(--line); }
+
+/* ---------- things grid ---------- */
+.th-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.th-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; position: relative; min-width: 0; }
+.th-tile-photo { display: block; aspect-ratio: 1; border-radius: 10px; background: center / cover no-repeat var(--paper); border: 1px solid var(--line); transition: transform .18s, box-shadow .18s; }
+.th-tile:hover .th-tile-photo { transform: translateY(-2px) rotate(-1deg); box-shadow: var(--shadow); }
+.th-tile-photo--blank { display: grid; place-items: center; font: 700 34px var(--font-pixel); color: var(--accent); }
+.th-tile-name { font: 600 13px/1.35 var(--font-body); color: var(--ink); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-tile-marks { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+.th-tile-marks i { font: 600 11px/18px var(--font-body); font-style: normal; color: var(--scrim-ink); background: var(--scrim); border-radius: 999px; padding: 0 6px; }
+.th-tile--hidden { opacity: .55; }
+.th-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+
+/* ---------- one thing ---------- */
+.th .mo-car { max-height: 46vh; }
+.th-body { padding: 14px 2px 4px; }
+.th-name { font: 700 22px var(--font-pixel); margin: 0 0 6px; }
+.th-text { font-size: 16px; line-height: 1.8; }
+.th-audio { width: 100%; margin: 6px 0 10px; }
+.th .th-link { margin: 8px 0 4px; justify-content: center; width: 100%; box-sizing: border-box; padding: 12px; font-size: 15px; }
+
+/* ---------- form ---------- */
+.th-audio-edit audio { width: 100%; margin-top: 6px; }
+.th-audio-edit .pn-row { margin: 8px 0 0; }
+.th-rec-on { border-color: var(--danger); color: var(--danger); animation: th-blink 1s ease-in-out infinite; }
+@keyframes th-blink { 50% { opacity: .55; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .th-enter, .th-rec-on { animation: none; }
+}

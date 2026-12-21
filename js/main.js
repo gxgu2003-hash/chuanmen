@@ -14,6 +14,9 @@ import { t as tr, applyDom, isEn, setLang, field, autoText } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
 import { localNow, activityAt } from './schedule.js';
+import { createThings3D } from './things-3d.js';
+import { placeInfo } from './things.js';
+import * as unlock from './unlock.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,14 +29,25 @@ function toast(msg, ms = 2600) {
 }
 
 /* ---------------- data + mode ---------------- */
-const data = { site: {}, posts: [], ideas: [], notes: [] };
+// posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
+const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [] };
 let play = null; // game layer (play.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
 document.getElementById('lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
 async function reload() {
-  const [s, p, i] = await Promise.all([content.loadSite(), content.loadPosts(), content.loadIdeas()]);
-  Object.assign(data, { site: s, posts: p, ideas: i });
+  const [s, p, i, th] = await Promise.all([content.loadSite(), content.loadPosts(), content.loadIdeas(), content.loadThings()]);
+  const { open, locked } = unlock.split(p, s, { owner: owner() });
+  Object.assign(data, { site: s, allPosts: p, posts: open, lockedPosts: locked, ideas: i, things: th });
+  if (things3d) things3d.update(th);
+}
+// A visitor earned an earlier story (a return visit, a note they left …): tell them, and show it on the scroll.
+function storyEvent(type, text = '') {
+  const p = unlock.trigger(type, { posts: data.allPosts, site: data.site, text });
+  if (!p) return;
+  const { open, locked } = unlock.split(data.allPosts, data.site, { owner: owner() });
+  Object.assign(data, { posts: open, lockedPosts: locked });
+  setTimeout(() => toast(tr('story.unlocked'), 5000), type === 'visit' ? 2500 : 3800);
 }
 
 /* ---------------- renderer + camera ---------------- */
@@ -98,6 +112,7 @@ const areas = [world, studio, office];
 const allWalls = areas.flatMap((a) => a.walls);
 const hotspots = areas.flatMap((a) => a.hotspots);
 const spots = Object.assign({}, ...areas.map((a) => a.spots));
+const things3d = createThings3D(Object.assign({}, ...areas.map((a) => a.slots || {})));
 const anim = areas.flatMap((a) => a.anim);
 const windows = areas.flatMap((a) => a.windows);
 const lampLights = world.lamps.map((l) => { // only the house lamps: every point light costs on every pixel
@@ -138,13 +153,13 @@ const panel = createPanel({
   findHotspot: (id) => hsById.get(id),
   data,
   reload,
-  extraCtx: () => ({ startPlacing }),
+  extraCtx: () => ({ startPlacing, lockedPosts: data.lockedPosts }),
   onClose: () => { if (returnPose) { flyTo(returnPose.target, returnPose.pos, 700); returnPose = null; } },
 });
 
-function focusAndOpen(id, extra) {
+function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
   const g = hsById.get(id);
-  if (!g) return panel.openObject(id, extra);
+  if (!g) return open();
   const box = new THREE.Box3().setFromObject(g);
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()).length();
@@ -152,7 +167,7 @@ function focusAndOpen(id, extra) {
   const dist = clamp(size * 2.2, 1.6, 5);
   returnPose = returnPose || { target: controls.target.clone(), pos: camera.position.clone() };
   bounce(g);
-  flyTo(c, c.clone().add(dir.multiplyScalar(dist)), 650, () => panel.openObject(id, extra));
+  flyTo(c, c.clone().add(dir.multiplyScalar(dist)), 650, open);
 }
 
 const bounces = [];
@@ -197,10 +212,11 @@ function highlight(id, on) {
 function hoverTarget(hit) {
   if (!hit) return null;
   const o = hit.object;
-  if (o.userData.hs) {
+  if (o.userData.hs && !o.userData.thing) {
     if (OBJECTS[o.userData.hs]?.secret && !play.libraryUnlocked()) return null; // the idea jar stays quiet until unlocked
     return { kind: 'hs', id: o.userData.hs };
   }
+  if (o.userData.thing) return { kind: 'thing', id: o.userData.thing }; // a photo card on a shelf
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
     if (n.userData.note) return { kind: 'note', id: n.userData.note };
@@ -225,6 +241,7 @@ function setHover(t) {
   if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${c.name || '🐱'}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
+  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = i.name; tip.querySelector('span').textContent = tr('tip.thing'); } }
   if (t.kind === 'me') { tip.innerHTML = `<b>${myName()}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
@@ -241,6 +258,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const t = hoverTarget(pick(e.clientX, e.clientY, pickRoots()));
   if (!t) return;
   if (t.kind === 'hs') focusAndOpen(t.id);
+  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
   if (t.kind === 'cat') reactCat(t.i);
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
@@ -533,6 +551,7 @@ async function confirmPlacing(e) {
   } catch { toast(tr('note.empty')); return; }
   await refreshNotes();
   toast(tr('note.done'), 3500);
+  storyEvent('story', draft.text);
 }
 function stopPlacing() {
   placing = null;
@@ -571,6 +590,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (want && !content.isCloud() && !confirm('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）')) return;
   content.setOwner(want);
   paintMode();
+  await reload();
   await refreshNotes();
   panel.refresh();
   toast(want ? '主人模式：点任何东西都能直接写 ✎' : '现在是访客看到的样子');
@@ -690,6 +710,7 @@ window.__xw = {
   },
   go: goView,
   pet: (i) => reactCat(i),
+  peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };
 
@@ -698,6 +719,7 @@ window.__xw = {
   await content.ready;
   await reload();
   play = createPlay({ scene, world, avatar, toast, isOwner: owner });
+  if (!owner()) storyEvent('visit');
   applyDom();
   if (play.visitor.visits <= 1) sparkUntil = performance.now() + 9000;
   paintMode();
@@ -705,7 +727,8 @@ window.__xw = {
   setTimeout(() => { avatar.look(3500); if (currentAct.id !== 'sleep') avatar.wave(1400); }, 1200); // she notices you arrive
   await refreshNotes();
   content.onContentChange(async (key) => {
-    if (key && /notes|owner/.test(key)) { paintMode(); return refreshNotes(); }
+    if (key && /owner/.test(key)) { paintMode(); await reload(); return refreshNotes(); }
+    if (key && /notes/.test(key)) { paintMode(); return refreshNotes(); }
     if (key && /avail|bookings|play/.test(key)) return paintOwnerBar();
     await reload();
     tick(true);

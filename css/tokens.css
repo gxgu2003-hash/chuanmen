@@ -15,6 +15,10 @@
   --paper: #FBF6EA;       /* paper-like surfaces: notes, calendar, scroll */
   --danger: #C8553D;
   --ok: #5F9C4A;
+  --scrim: rgba(42, 40, 40, 0.55);   /* dark see-through layer over photos (counters, arrows) */
+  --scrim-ink: #FFFFFF;               /* text on the scrim */
+  --wood: #B98A5E;                    /* furniture drawn in panels (shelves, drawers) */
+  --wood-dark: #8B6B4A;
 
   /* shape */
   --radius: 14px;

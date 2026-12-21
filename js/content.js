@@ -4,10 +4,12 @@
 //  - local: JSON files in /content + changes saved in this browser (localStorage). Used when js/config.js has no URL.
 //  - cloud: Supabase (js/cloud.js). Posts, ideas, notes, bookings, media live online; I log in by email link.
 // Pages must `await ready` once before calling the synchronous helpers (isOwner, noteCounts, loadAvailability …).
-import { SUPABASE } from './config.js';
+import { SUPABASE, WORLD } from './config.js';
 
 let C = null; // the cloud module once it is up
-export const backend = SUPABASE.url && SUPABASE.anonKey ? 'cloud' : 'local';
+// On my own computer, add ?local to the address to try things without touching the live database.
+const forceLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /[?&]local\b/.test(location.search);
+export const backend = SUPABASE.url && SUPABASE.anonKey && !forceLocal ? 'cloud' : 'local';
 export const ready = (async () => {
   if (backend !== 'cloud') return;
   try { const m = await import('./cloud.js'); await m.init(); C = m; }
@@ -20,10 +22,13 @@ export const isCloud = () => !!C;
 //   Idea  { id, date, text, tags[] }
 //   Site  { name, nameEn, title, bio, avatar?, timezone, links[{label,url}], calLink, cats[], playlist[{label,url}] }
 //   Note  { id, text, color, author, pos[x,y,z], normal[x,y,z], scene, createdAt, found, read, published }
+//   Thing { id, world, in, name, text, photos[], audio?, link?{url,label}, order?, hidden?, createdAt }  (see things.js)
+//   Post  moments use { photos[], text, format:'moment' } instead of cover/summary/body (see post-model.js)
 
 /* ------------------------------------------------------------------ keys */
 const KEYS = {
   posts: 'xw-local-posts-v1',
+  things: 'xw-local-things-v1',
   ideas: 'xw-local-ideas-v1',
   site: 'xw-local-site-v1',
   notes: 'xw-notes-v1',
@@ -33,6 +38,7 @@ const KEYS = {
   bookings: 'xw-bookings-v1',
   myBookings: 'xw-my-bookings-v1',
   visitor: 'xw-visitor-v1',
+  stories: 'xw-stories-v1',
   play: 'xw-play-v1',
 };
 export const POSTS_KEY = KEYS.posts;
@@ -102,7 +108,7 @@ export function fmtDate(d) {
 }
 
 export function fmtRange(p) {
-  return p.dateEnd ? `${fmtDate(p.date)} – ${fmtDate(p.dateEnd)}` : fmtDate(p.date);
+  return p.dateEnd && p.dateEnd !== p.date ? `${fmtDate(p.date)} – ${fmtDate(p.dateEnd)}` : fmtDate(p.date);
 }
 
 // Call fn whenever saved data changes, in this tab or another tab (for example admin.html open next to the site).
@@ -159,6 +165,30 @@ export async function deletePost(id) {
 // Drop this browser's change to one post (back to the published version, or gone if it was new).
 export function revertPost(id) {
   writeLocal(readLocal(KEYS.posts).filter((p) => p.id !== id), KEYS.posts);
+}
+
+/* ------------------------------------------------------------------ things (photographed objects placed in the world) */
+// Every thing belongs to a world. Today there is one (mine); config.js names it.
+export const worldId = () => WORLD;
+let thingsProblem = '';
+// '' = fine; otherwise a short reason the owner should know (e.g. the database table is not created yet).
+export const thingsStatus = () => thingsProblem;
+export async function loadThings() {
+  if (C) {
+    try { const list = await C.loadThings(WORLD); thingsProblem = ''; return isOwner() ? list : list.filter((t) => !t.hidden); }
+    catch (e) { thingsProblem = /things|relation|schema|PGRST/i.test(e.message || '') ? 'no-table' : (e.message || 'error'); return []; }
+  }
+  const list = readLocal(KEYS.things).filter((t) => !t._deleted);
+  return isOwner() ? list : list.filter((t) => !t.hidden);
+}
+export async function saveThing(thing) {
+  const t = { ...clean(thing), world: thing.world || WORLD, createdAt: thing.createdAt || new Date().toISOString() };
+  if (C) return C.saveThing(t);
+  writeLocal([...readLocal(KEYS.things).filter((x) => x.id !== t.id), t], KEYS.things);
+}
+export async function deleteThing(id) {
+  if (C) return C.deleteThing(id);
+  writeLocal(readLocal(KEYS.things).filter((x) => x.id !== id), KEYS.things);
 }
 
 /* ------------------------------------------------------------------ ideas */
@@ -355,6 +385,10 @@ export function bookingCounts() {
 const VISITOR0 = { visits: 0, lastVisit: '', seconds: 0, thoughtsRead: 0, found: [], badges: [], waves: 0, pets: 0, waters: 0 };
 export function loadVisitor() { return { ...VISITOR0, ...readKey(KEYS.visitor, {}) }; }
 export function saveVisitor(v) { localStorage.setItem(KEYS.visitor, JSON.stringify(v)); } // silent: no change event
+
+// Earlier stories this visitor has unlocked (unlock.js): { ids: [postIds], lastVisit: n }
+export function loadStories() { return { ids: [], lastVisit: 0, ...readKey(KEYS.stories, {}) }; }
+export function saveStories(s) { localStorage.setItem(KEYS.stories, JSON.stringify(s)); }
 
 // Shared counters that the owner sees (waves, garden water level). With a backend these become server counters.
 const PLAY0 = { waves: 0, water: 0, lastWatered: '' };

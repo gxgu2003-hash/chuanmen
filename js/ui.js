@@ -6,6 +6,7 @@ import { t } from './i18n.js';
 import { renderArticle, postCard } from './article.js';
 import { fmtDate, fmtRange, isOwner } from './content.js';
 import { postForm } from './post-form.js';
+import { placeInfo } from './things.js';
 
 const h = (tag, attrs = {}, ...kids) => { const el = document.createElement(tag); Object.assign(el, attrs); el.append(...kids); return el; };
 const panelCache = new Map();
@@ -101,15 +102,16 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
   }
 
   const ctx = () => ({
-    posts: data.posts, ideas: data.ideas, site: data.site, objects: OBJECTS,
-    openPost, openObject, close, renderArticle, postCard, fmtDate, fmtRange,
-    isOwner, newPost, editPost,
+    posts: data.posts, ideas: data.ideas, site: data.site, things: data.things || [], objects: OBJECTS,
+    openPost, openObject, openPlace, close, renderArticle, postCard, fmtDate, fmtRange,
+    isOwner, newPost, editPost, reload: async () => { if (reload) await reload(); },
     ...(extraCtx ? extraCtx() : {}),
   });
 
-  function show(objectId) {
+  function show(objectId, { reading = false } = {}) {
     const o = OBJECTS[objectId];
     root.hidden = false;
+    root.classList.toggle('reading', reading); // phones: the 3D strip gets smaller so a post or a thing has the room
     document.body.classList.add('panel-open');
     root.style.setProperty('--obj', o.color);
     root.classList.toggle('wide', !!o.wide);
@@ -138,10 +140,24 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     cleanup = mod.render(holder, { ...ctx(), noteId: null, ideaId: null, ...more, objectId, object: o });
   }
 
+  // A shelf, a drawer, or a thing (things.js): opened inside its house object, layer by layer.
+  async function openPlace(placeId, { push = true } = {}) {
+    if (OBJECTS[placeId]) return openObject(placeId, { push });
+    const info = placeInfo(placeId, data.things || []);
+    const rootId = (info && OBJECTS[info.root]) ? info.root : 'books';
+    show(rootId, { reading: info?.type === 'thing' });
+    if (push) setHash(`#/t/${encodeURIComponent(placeId)}`);
+    const holder = document.createElement('div');
+    holder.className = 'panel-content kind-things';
+    setBody(holder);
+    const mod = await loadPanel('things');
+    if (mod) cleanup = mod.render(holder, { ...ctx(), objectId: rootId, object: OBJECTS[rootId], placeId });
+  }
+
   function openPost(postId, { push = true } = {}) {
     const p = data.posts.find((x) => x.id === postId);
     if (!p) return openObject('timeline', { push });
-    show(p.object);
+    show(p.object, { reading: true });
     if (push) setHash(`#/p/${postId}`);
     setBody(renderArticle(p, ctx()));
   }
@@ -151,7 +167,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     const objectId = (post && post.object) || defaults.object || 'computer';
     if (root.hidden || !OBJECTS[objectId]?.wide) show(objectId);
     const form = postForm({
-      post, defaults, title: post ? '编辑这篇' : `在「${OBJECTS[objectId]?.name || ''}」里写一篇`,
+      post, defaults, title: post ? '编辑' : `发到「${OBJECTS[objectId]?.name || ''}」`,
       onCancel: () => backTo(),
       onSaved: async (np) => {
         if (reload) await reload();
@@ -190,10 +206,12 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
   }
 
   function route() {
-    const m = location.hash.match(/^#\/(o|p)\/(.+)$/);
+    const m = location.hash.match(/^#\/(o|p|t)\/(.+)$/);
     if (!m) return close({ push: false });
     const id = decodeURIComponent(m[2]);
-    if (m[1] === 'o') openObject(id, { push: false }); else openPost(id, { push: false });
+    if (m[1] === 'o') openObject(id, { push: false });
+    else if (m[1] === 't') openPlace(id, { push: false });
+    else openPost(id, { push: false });
   }
   addEventListener('popstate', route);
   new ResizeObserver(() => isOpen() && resize()).observe(stage); // also covers turning the phone
@@ -201,9 +219,9 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
   // Re-render whatever is open (after switching visitor/owner mode or new data).
   function refresh() {
     if (!isOpen()) return;
-    const m = location.hash.match(/^#\/(o|p)\/(.+)$/);
+    const m = location.hash.match(/^#\/(o|p|t)\/(.+)$/);
     if (m) route();
   }
 
-  return { openObject, openPost, close, isOpen, route, refresh, newPost };
+  return { openObject, openPost, openPlace, close, isOpen, route, refresh, newPost };
 }

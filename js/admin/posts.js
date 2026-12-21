@@ -3,6 +3,7 @@ import { h } from '../dom.js';
 import { loadAllPostsForAdmin, fmtRange } from '../content.js';
 import { OBJECTS, POSTABLE, SCENES } from '../objects.js';
 import { postForm } from '../post-form.js';
+import { labelOf } from '../post-model.js';
 
 function stateOf(id, base, local) {
   const l = local.find((p) => p.id === id);
@@ -28,16 +29,16 @@ export async function render(root) {
     h('option', { value: '' }, '全部物件'),
     POSTABLE.map((o) => h('option', { value: o.id }, `${SCENES[o.scene]?.name || ''}  ${o.name}`)));
   objSel.addEventListener('change', () => { filter = objSel.value; paintList(); });
-  const search = h('input', { class: 'pn-input ad-filter', type: 'search', placeholder: '搜索标题' });
+  const search = h('input', { class: 'pn-input ad-filter', type: 'search', placeholder: '搜索' });
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); paintList(); });
 
   function paintList(activeId) {
-    const shown = all.filter((p) => (!filter || p.object === filter) && (!q || String(p.title || '').toLowerCase().includes(q)));
+    const shown = all.filter((p) => (!filter || p.object === filter) && (!q || (labelOf(p, 999) + ' ' + (p.text || p.summary || '')).toLowerCase().includes(q)));
     list.replaceChildren(...shown.map((p) => {
       const o = OBJECTS[p.object] || { name: p.object || '?', color: '#999' };
       const [st, label] = stateOf(p.id, base, local);
       return h('button', { type: 'button', class: 'ad-item' + (p.id === activeId ? ' on' : '') + (p._deleted ? ' gone' : ''), style: { '--obj': o.color }, onclick: () => edit(p) },
-        h('span', { class: 'ad-item-title' }, p.title || '(没有标题)'),
+        h('span', { class: 'ad-item-title' }, labelOf(p, 30)),
         h('span', { class: 'ad-item-meta' }, h('i', { class: 'ad-dot' }), `${o.name}  ${fmtRange(p)}`),
         h('span', { class: `ad-badge ad-badge--${st}` }, p.draft && st !== 'del' ? '草稿' : label),
       );
@@ -54,7 +55,7 @@ export async function render(root) {
 
   root.replaceChildren(h('div', { class: 'ad-split' },
     h('aside', { class: 'ad-side' },
-      h('button', { type: 'button', class: 'pn-btn pn-btn--main ad-new', onclick: () => edit(null) }, '＋ 写一篇'),
+      h('button', { type: 'button', class: 'pn-btn pn-btn--main ad-new', onclick: () => edit(null) }, '＋ 发一条'),
       objSel, search, list),
     pane,
   ));

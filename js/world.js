@@ -547,10 +547,11 @@ export function buildWorld(scene, { posts = [] } = {}) {
 
   /* dresser with the 3D printer and spools */
   const dr = group(root, 0.675, 0, 1.2, Math.PI);
-  B(dr, 1.35, 0.8, 0.4, '#b98a5e', 0, 0, 0, 0.012);
+  const drw = hot('dresser', group(dr)); // the body and its six drawers (the printer on top is its own thing)
+  B(drw, 1.35, 0.8, 0.4, '#b98a5e', 0, 0, 0, 0.012);
   for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
-    B(dr, 0.64, 0.23, 0.01, '#c99a6c', -0.33 + c * 0.66, 0.06 + r * 0.25, 0.201, 0.004);
-    B(dr, 0.1, 0.02, 0.02, '#5b4031', -0.33 + c * 0.66, 0.2 + r * 0.25, 0.21, 0.004);
+    B(drw, 0.64, 0.23, 0.01, '#c99a6c', -0.33 + c * 0.66, 0.06 + r * 0.25, 0.201, 0.004);
+    B(drw, 0.1, 0.02, 0.02, '#5b4031', -0.33 + c * 0.66, 0.2 + r * 0.25, 0.21, 0.004);
   }
   const pr = hot('printer', group(dr, -0.42, 0.8, 0.0));
   const prn = printer(pr);
@@ -635,9 +636,12 @@ export function buildWorld(scene, { posts = [] } = {}) {
     books(bc, -0.36, 0.08 + i * 0.36, 0.03, 0.72 - (i % 2) * 0.25, 0.2, 30 + i);
   }
   // books shelf group above the white bed was added earlier; nudge into the same hotspot id
+  // where things I put on a shelf stand (things-3d.js): shelf 1 is the top one; coordinates are inside the bookcase
+  const slots = {};
+  for (let i = 0; i < 5; i++) slots[`books/${5 - i}`] = { group: bc, y: 0.08 + i * 0.36, x0: 0.34, step: -0.125, z: 0.15, max: 6 };
 
   /* bins tower, floor lamp */
-  const bins = group(root, 2.16, 0, 2.19);
+  const bins = hot('bins', group(root, 2.16, 0, 2.19));
   for (let i = 0; i < 5; i++) { B(bins, 0.4, 0.3, 0.46, '#f3f0e9', 0, i * 0.32, 0, 0.02); B(bins, 0.2, 0.04, 0.01, '#d6d0c4', 0, i * 0.32 + 0.2, 0.235, 0.004); }
   const fl2 = group(root, 1.78, 0, 2.6);
   C(fl2, 0.12, 0.13, 0.03, COL.black, 0, 0, 0, 10); C(fl2, 0.012, 0.012, 1.5, COL.black, 0, 0.03, 0, 6);
@@ -876,5 +880,5 @@ export function buildWorld(scene, { posts = [] } = {}) {
     { p: [1.45, 0, 2.2], sit: true }, { p: [1.4, 0, 1.0] }, { p: [1.0, 0, 5.2] }, { p: [3.0, 0.53, 1.5], sit: true }, { p: [1.6, 0, 3.4] },
   ];
 
-  return { root, walls, hotspots, anim, lamps, windows, spots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter: new THREE.Vector3(2.0, -0.3, gz + 0.6) };
+  return { root, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter: new THREE.Vector3(2.0, -0.3, gz + 0.6) };
 }

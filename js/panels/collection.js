@@ -3,6 +3,7 @@
 import { h, safeUrl } from '../dom.js';
 import { ownerNewButton } from '../article.js';
 import { L } from '../i18n.js';
+import { photosOf, labelOf } from '../post-model.js';
 
 export function render(el, ctx) {
   const items = (ctx.posts || []).filter((p) => p.object === ctx.objectId);
@@ -24,13 +25,13 @@ export function render(el, ctx) {
     }, t || L('全部', 'All'))));
     const shown = items.filter((p) => !active || (p.tags || []).includes(active));
     board.replaceChildren(...shown.map((p, n) => {
-      const cover = safeUrl(p.cover, { mail: false });
+      const cover = safeUrl(photosOf(p)[0], { mail: false });
       return h('button', { type: 'button', class: 'pn-col-item', style: { '--tilt': `${((n * 53) % 5) - 2}deg` }, onclick: () => ctx.openPost(p.id) },
         h('span', { class: 'pn-col-pin' }),
         cover
           ? h('span', { class: 'pn-col-photo', style: { backgroundImage: `url("${cover}")` } })
-          : h('span', { class: 'pn-col-photo pn-col-photo--blank' }, (p.title || '·').slice(0, 1)),
-        h('span', { class: 'pn-col-plaque' }, p.title),
+          : h('span', { class: 'pn-col-photo pn-col-photo--blank' }, labelOf(p).slice(0, 1)),
+        h('span', { class: 'pn-col-plaque' }, labelOf(p)),
         p.date ? h('span', { class: 'pn-col-date' }, ctx.fmtDate(p.date)) : null,
       );
     }));

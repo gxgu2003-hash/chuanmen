@@ -6,5 +6,8 @@ export const SUPABASE = {
   anonKey: 'sb_publishable_Zp2Z09q8s1CSIfg8OThLqQ_nMuIEwgt',
 };
 
+// Whose world this site shows. Every thing (things.js) belongs to a world; later each person gets their own.
+export const WORLD = 'xiang';
+
 // Only this email can log in as the owner (must match is_owner() in supabase/schema.sql).
 export const OWNER_EMAIL = 'gxgu2003@gmail.com';

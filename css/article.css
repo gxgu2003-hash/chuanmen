@@ -1,7 +1,7 @@
 /* Post cards and full articles. Standalone: used by index.html, list.html and admin.html previews.
    Needs only the variables from tokens.css. */
 
-.post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .list-head { font: 600 12px var(--font-body); color: var(--muted); margin: 0 0 10px; letter-spacing: .04em; }
 
 .post-card {

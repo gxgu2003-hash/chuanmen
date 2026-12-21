@@ -1,5 +1,8 @@
-// Shared rendering for posts: the list card and the full article. Handles Chinese / English (see i18n.js).
+// Shared rendering for posts: the list card and the full view. Handles Chinese / English (see i18n.js).
+// Moments (photos + text, the usual kind) are drawn by moment.js; long articles (公众号 style) here.
 import { objName } from './objects.js';
+import { isArticle } from './post-model.js';
+import { renderMoment, momentCard } from './moment.js';
 import { OBJECTS } from './objects.js';
 import { fmtRange } from './content.js';
 import { t, isEn, field, autoText, autoElement, googleTranslateUrl } from './i18n.js';
@@ -28,6 +31,11 @@ function autoInto(el, text) {
 }
 
 export function postCard(post, ctx = {}) {
+  return momentCard(post, ctx);
+}
+
+// Old long-form card (kept for a future reading list of articles).
+export function articleCard(post, ctx = {}) {
   const o = OBJECTS[post.object] || { color: '#999' };
   const title = field(post, 'title'), sum = field(post, 'summary');
   const el = document.createElement('button');
@@ -48,6 +56,10 @@ export function postCard(post, ctx = {}) {
 }
 
 export function renderArticle(post, ctx = {}) {
+  return isArticle(post) ? renderLong(post, ctx) : renderMoment(post, ctx);
+}
+
+function renderLong(post, ctx = {}) {
   const o = OBJECTS[post.object] || { color: '#999' };
   const title = field(post, 'title'), body = field(post, 'body');
   const el = document.createElement('article');
@@ -98,7 +110,7 @@ export function ownerNewButton(ctx) {
   if (!(ctx.isOwner && ctx.isOwner() && ctx.newPost)) return null;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'owner-new';
-  b.innerHTML = `<span>＋</span> 在「${esc(ctx.object.name)}」里写一篇`;
+  b.innerHTML = `<span>＋</span> 发一条到「${esc(ctx.object.name)}」`;
   b.addEventListener('click', () => ctx.newPost({ object: ctx.objectId }));
   return b;
 }

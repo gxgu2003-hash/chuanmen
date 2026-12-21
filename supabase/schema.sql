@@ -131,3 +131,45 @@ drop policy if exists "media change" on storage.objects;
 create policy "media change" on storage.objects for update using (bucket_id = 'media' and public.is_owner());
 drop policy if exists "media delete" on storage.objects;
 create policy "media delete" on storage.objects for delete using (bucket_id = 'media' and public.is_owner());
+
+-- ---------- worlds and things ----------
+-- A thing is a real object from my life: photographed, named, and put somewhere in the house
+-- (a shelf of the bookcase, a drawer, or inside another thing). See js/things.js.
+-- Built for many people later: every person owns one world; every thing belongs to one world.
+-- Today there is one world, 'xiang', and only I can create a world (remove "and public.is_owner()" to open it up).
+create table if not exists public.worlds (
+  id text primary key,                                   -- short name, e.g. 'xiang'
+  owner uuid not null references auth.users (id) on delete cascade,
+  data jsonb not null default '{}',                      -- name, settings
+  created_at timestamptz default now()
+);
+alter table public.worlds enable row level security;
+drop policy if exists "worlds read" on public.worlds;
+create policy "worlds read" on public.worlds for select using (true);
+drop policy if exists "worlds write" on public.worlds;
+create policy "worlds write" on public.worlds for all using (owner = auth.uid()) with check (owner = auth.uid() and public.is_owner());
+
+create or replace function public.owns_world(w text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from worlds where id = w and owner = auth.uid())
+$$;
+
+create table if not exists public.things (
+  id text primary key,
+  world text not null references public.worlds (id) on delete cascade,
+  parent text not null,                                  -- where it is: 'books/2', 'dresser/5', 'map', or another thing's id
+  data jsonb not null,                                   -- name, text, photos[], audio, link, order, hidden
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+create index if not exists things_world_parent on public.things (world, parent);
+alter table public.things enable row level security;
+drop policy if exists "things read" on public.things;
+create policy "things read" on public.things for select using (coalesce((data ->> 'hidden')::boolean, false) = false or public.owns_world(world));
+drop policy if exists "things write" on public.things;
+create policy "things write" on public.things for all using (public.owns_world(world)) with check (public.owns_world(world));
+
+-- my world
+insert into public.worlds (id, owner, data)
+  select 'xiang', u.id, '{"name": "香的世界"}'::jsonb from auth.users u where lower(u.email) = 'gxgu2003@gmail.com'
+  on conflict (id) do nothing;

@@ -1,10 +1,14 @@
 // The post form, shared by admin.html (发布台) and the in-room editing in owner mode.
 // postForm({ post, onSaved, onCancel, isPublished }) → element. post = null makes a new one.
+// New posts and short old ones use the moment form (photos + text, moment-form.js).
+// Only real long articles (公众号 style, format 'article') still open the rich-text editor below.
 import { h, toast } from './dom.js';
 import { savePost, deletePost, revertPost, uid, isCloud, uploadMedia } from './content.js';
 import { POSTABLE, SCENES } from './objects.js';
 import { renderArticle } from './article.js';
 import { createEditor, shrinkImage } from './admin/editor.js';
+import { isArticle } from './post-model.js';
+import { momentForm } from './moment-form.js';
 
 const STYLES = [['wechat', '公众号风（居中、行距大）'], ['magazine', '杂志风（大标题、首字下沉）'], ['plain', '朴素']];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -13,7 +17,11 @@ export function newPost(defaults = {}) {
   return { id: uid('p'), object: 'computer', title: '', date: today(), style: 'wechat', tags: [], summary: '', body: '', ...defaults };
 }
 
-export function postForm({ post, defaults = {}, onSaved, onCancel, state = null, title }) {
+export function postForm(opts) {
+  return opts.post && isArticle(opts.post) ? articleForm(opts) : momentForm(opts);
+}
+
+function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, title }) {
   const isNew = !post;
   const p = post ? { ...post } : newPost(defaults);
 
@@ -63,6 +71,7 @@ export function postForm({ post, defaults = {}, onSaved, onCancel, state = null,
     date: f.date.value,
     dateEnd: f.dateEnd.value || undefined,
     style: f.style.value,
+    format: 'article',
     tags: f.tags.value.split(/[,，、\s]+/).map((t) => t.trim()).filter(Boolean),
     cover: coverData || f.cover.value.trim() || undefined,
     summary: f.summary.value.trim(),

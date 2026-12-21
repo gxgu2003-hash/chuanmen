@@ -1,9 +1,13 @@
 // kind = "timeline": my life laid out left → right. Each post is a bar from `date` to `dateEnd`
 // (one-day things are short pills). Overlapping things stack into lanes.
 // It has no data of its own: anything with a date, filed anywhere, shows up here.
+// Earlier stories a visitor has not unlocked yet (unlock.js, ctx.lockedPosts) are shown as "?" pins: you can see
+// there is more, not what it is. I see everything; stories folded for visitors carry a 🔒.
 import { h } from '../dom.js';
-import { L, field } from '../i18n.js';
+import { isEarly } from '../unlock.js';
+import { L } from '../i18n.js';
 import { objName } from '../objects.js';
+import { labelOf } from '../post-model.js';
 
 const DAY = 86400000;
 const ZOOMS = [[L('年', 'Year'), 0.9], [L('季', 'Season'), 2.4], [L('月', 'Month'), 7]]; // pixels per day
@@ -13,15 +17,20 @@ const toDay = (iso) => Math.floor(Date.parse(iso + 'T00:00:00Z') / DAY);
 const isoOf = (d) => new Date(d * DAY).toISOString().slice(0, 10);
 
 export function render(el, ctx) {
-  const items = (ctx.posts || []).filter((p) => p.date).map((p) => ({
-    p, start: toDay(p.date), end: p.dateEnd ? toDay(p.dateEnd) + 1 : null,
-  }));
   const owner = !!(ctx.isOwner && ctx.isOwner());
+  const item = (p, locked) => ({ p, locked, early: owner && isEarly(p, ctx.site), start: toDay(p.date), end: p.dateEnd && !locked ? toDay(p.dateEnd) + 1 : null });
+  const items = [
+    ...(ctx.posts || []).filter((p) => p.date).map((p) => item(p, false)),
+    ...(ctx.lockedPosts || []).filter((p) => p.date).map((p) => item(p, true)),
+  ];
+  const hint = h('p', { class: 'tl-locked-hint', hidden: true },
+    L('这是我更早的故事，还没讲给你听。多来几次，或者留一张便签跟我讲讲你的故事，它就可能打开。',
+      "An older story I haven't told you yet. Come back a few times, or leave me a note with a story of your own, and it may open."));
 
   const head = h('div', { class: 'tl-head' });
   const legend = h('div', { class: 'pn-chips tl-legend' });
   const viewport = h('div', { class: 'tl-viewport' });
-  const wrap = h('div', { class: 'tl' }, head, legend, viewport);
+  const wrap = h('div', { class: 'tl' }, head, legend, hint, viewport);
   el.append(wrap);
 
   if (!items.length) {
@@ -31,7 +40,7 @@ export function render(el, ctx) {
 
   let zoom = 1;
   const off = new Set();
-  const objIds = [...new Set(items.map((i) => i.p.object))];
+  const objIds = [...new Set(items.filter((i) => !i.locked).map((i) => i.p.object))];
   const today = toDay(new Date().toISOString().slice(0, 10));
 
   head.append(...[
@@ -60,7 +69,7 @@ export function render(el, ctx) {
   function paint(keepCenter) {
     const centerDay = keepCenter && viewport.clientWidth ? t0 + (viewport.scrollLeft + viewport.clientWidth / 2) / ppd : null;
     ppd = ZOOMS[zoom][1];
-    const shown = items.filter((i) => !off.has(i.p.object)).sort((a, b) => a.start - b.start);
+    const shown = items.filter((i) => i.locked || !off.has(i.p.object)).sort((a, b) => a.start - b.start);
     const minDay = Math.min(...items.map((i) => i.start), today) - 45;
     const maxDay = Math.max(...items.map((i) => i.end || i.start), today) + 90;
     t0 = minDay;
@@ -95,19 +104,26 @@ export function render(el, ctx) {
     track.append(h('div', { class: 'tl-today', style: { left: x(today) + 'px', height: height + 'px' } }, h('span', {}, '今天')));
 
     for (const it of shown) {
-      const o = ctx.objects[it.p.object] || { name: it.p.object, color: '#999' };
       const left = x(it.start);
       const top = AXIS_H + it.lane * LANE_H;
+      if (it.locked) {
+        track.append(h('button', {
+          type: 'button', class: 'tl-item tl-item--day tl-item--locked', style: { left: left + 'px', top: top + 'px' },
+          onclick: () => { hint.hidden = false; hint.classList.remove('pop'); void hint.offsetWidth; hint.classList.add('pop'); },
+        }, h('span', { class: 'tl-pin' }), h('span', { class: 'tl-label' }, h('b', {}, '？'), h('small', {}, it.p.date.slice(0, 4)))));
+        continue;
+      }
+      const o = ctx.objects[it.p.object] || { name: it.p.object, color: '#999' };
       const period = !!it.end;
       const w = period ? Math.max(10, x(it.end) - left) : 0;
       track.append(h('button', {
         type: 'button', class: 'tl-item' + (period ? ' tl-item--period' : ' tl-item--day') + (period && w < 150 ? ' tl-item--short' : ''),
         style: { left: left + 'px', top: top + 'px', '--obj': o.color, '--w': w + 'px' },
-        title: `${it.p.title}\n${ctx.fmtRange(it.p)} · ${o.name}`,
+        title: `${labelOf(it.p)}\n${ctx.fmtRange(it.p)} · ${o.name}`,
         onclick: () => ctx.openPost(it.p.id),
       },
       period ? h('span', { class: 'tl-bar' }) : h('span', { class: 'tl-pin' }),
-      h('span', { class: 'tl-label' }, h('b', {}, field(it.p, 'title').text), h('small', {}, `${ctx.fmtRange(it.p)} · ${objName(it.p.object)}`)),
+      h('span', { class: 'tl-label' }, h('b', {}, (it.early ? '🔒 ' : '') + labelOf(it.p)), h('small', {}, `${ctx.fmtRange(it.p)} · ${objName(it.p.object)}`)),
       ));
     }
     viewport.replaceChildren(track);
