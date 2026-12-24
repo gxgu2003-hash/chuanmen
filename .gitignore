@@ -1,0 +1,5 @@
+__pycache__/
+.claude/
+CLAUDE.md
+test/out/
+Thumbs.db
