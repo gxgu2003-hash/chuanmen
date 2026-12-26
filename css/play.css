@@ -94,3 +94,16 @@ body.placing #scene { cursor: crosshair; }
 }
 
 .hud-nav .mode[hidden] { display: none; }
+
+/* the pin that shows where a sticky note is (js/find-note.js) */
+.note-pin {
+  position: fixed; z-index: 4; transform: translate(-50%, calc(-100% - 34px)); padding: 10px 16px; border: 0; border-radius: 99px;
+  background: var(--ink); color: var(--card); font: 600 14px var(--font-body); white-space: nowrap; cursor: pointer;
+}
+.note-pin::before { content: ''; position: absolute; left: 50%; bottom: -8px; width: 2px; height: 8px; margin-left: -1px; background: var(--ink); }
+.note-pin::after { /* ring around the note itself */
+  content: ''; position: absolute; left: 50%; bottom: -60px; width: 52px; height: 52px; margin-left: -26px; box-sizing: border-box;
+  border: 3px solid var(--accent); border-radius: 50%; animation: note-ring 1.4s ease-in-out infinite;
+}
+@keyframes note-ring { 50% { transform: scale(1.18); opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .note-pin::after { animation: none; } }

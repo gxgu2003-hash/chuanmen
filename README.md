@@ -38,6 +38,7 @@ python serve.py 5174
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |
+| `js/find-note.js` | 主人模式「找便签」：一键飞到便签前面并标出来 |
 | `js/unlock.js` | 时间轴上更早的故事慢慢解锁 |
 | `js/content.js`, `js/cloud.js`, `js/config.js` | 数据（本地文件 / Supabase） |
 | `js/i18n.js` | 中英文 |

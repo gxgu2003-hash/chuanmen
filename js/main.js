@@ -17,6 +17,7 @@ import { localNow, activityAt } from './schedule.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
+import { createNoteFinder } from './find-note.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -517,7 +518,11 @@ function drawNotes() {
   }
   paintOwnerBar();
 }
-function openNote(id) { panel.openObject('notepad', { noteId: id }); }
+function openNote(id) { finder.clear(); panel.openObject('notepad', { noteId: id }); }
+const finder = createNoteFinder({
+  el: $('#note-pin'), camera, flyTo, updateWalls, open: openNote,
+  getNotes: () => data.notes, blockers: areas.map((a) => a.root),
+});
 
 let placing = null, ghost = null;
 function startPlacing(draft) {
@@ -589,6 +594,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
   if (want && !content.isCloud() && !confirm('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）')) return;
   content.setOwner(want);
+  finder.clear();
   paintMode();
   await reload();
   await refreshNotes();
@@ -596,16 +602,21 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   toast(want ? '主人模式：点任何东西都能直接写 ✎' : '现在是访客看到的样子');
 }));
 $('#owner-new').addEventListener('click', () => panel.newPost({}));
-$('#owner-notes').addEventListener('click', () => {
-  const n = content.noteCounts();
-  toast(n.unfound ? `房间里还有 ${n.unfound} 张便签没找到，小小的彩色方块就是` : n.unread ? `${n.unread} 张找到了还没读` : '没有新便签');
+$('#owner-notes').addEventListener('click', () => { // fly to the next note
+  const n = finder.next();
+  if (!n) { toast('房间里还没有便签'); return; }
+  returnPose = null;
+  currentView = n.scene && n.scene !== 'home' ? n.scene : n.pos[2] > 6.6 ? 'garden' : 'home';
+  paintScenes();
 });
 
 /* ---------------- scenes ---------------- */
+const paintScenes = () => document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b.dataset.scene === currentView));
 function goView(name) {
   if (!VIEWS[name]) return;
   currentView = name;
-  document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b.dataset.scene === name));
+  paintScenes();
+  finder.clear();
   const p = viewPose(name);
   returnPose = null;
   flyTo(p.target, p.pos, 1100);
@@ -686,6 +697,7 @@ function frame(now) {
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
   stepBubble(now);
+  finder.step();
   if (needHover) { needHover = false; updateHover(); }
   renderer.render(scene, camera);
 }
@@ -736,5 +748,5 @@ window.__xw = {
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   if (location.hash) panel.route();
-  if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到`, 4000); }
+  if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();
