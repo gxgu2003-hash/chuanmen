@@ -54,6 +54,13 @@ create policy "notes manage" on public.notes for update using (public.is_owner()
 drop policy if exists "notes delete" on public.notes;
 create policy "notes delete" on public.notes for delete using (public.is_owner());
 
+-- a visitor can check on the notes they left (they keep the ids on their device); a deleted note is simply not in the answer
+create or replace function public.note_status(ids text[]) returns table (id text, found boolean, published boolean)
+language sql stable security definer set search_path = public as $$
+  select n.id, n.found, n.published from notes n where n.id = any(ids)
+$$;
+grant execute on function public.note_status(text[]) to anon, authenticated;
+
 -- ---------- calendar: open hours + booking requests ----------
 create table if not exists public.availability (slot text primary key);
 alter table public.availability enable row level security;

@@ -56,7 +56,9 @@ async function renderRead(el, ctx) {
       h('p', { class: 'pn-note-hint' }, !marked ? '这张还没记成「已找到」，下次打开会再试。' : c.unfound ? `房间里还有 ${c.unfound} 张便签没找到。` : '所有便签都找到了。'),
     );
   } else if (note.mine && !note.published) {
-    box.append(h('p', { class: 'pn-note-hint' }, L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. She will read it once she finds it in the room.')));
+    box.append(h('p', { class: 'pn-note-hint' }, note.found
+      ? L('这是你贴的便签。主人已经找到它了，现在只有你和主人看得到。', 'This is your note. She has found it; only you and she can see it.')
+      : L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. She will read it once she finds it in the room.')));
   }
   el.append(box);
 }

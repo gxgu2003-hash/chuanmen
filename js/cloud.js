@@ -102,11 +102,28 @@ export async function uploadMedia(file, name = file.name || 'file') {
 }
 
 /* ---------- visitor notes ---------- */
+// A visitor's device keeps a copy of the notes they left. Bring the copies up to date:
+// found / published follow the database, and a note the owner deleted is forgotten here too.
+// Only called with a real answer from the database, so being offline never removes anything.
+function syncMyNotes(asked, rows) {
+  const now = new Map(rows.map((r) => [r.id, r]));
+  const gone = new Set(asked.filter((id) => !now.has(id)));
+  writeLS(MY_NOTES, readLS(MY_NOTES, []).filter((n) => !gone.has(n.id)).map((n) => {
+    const r = now.get(n.id);
+    return r ? { ...n, found: r.found, published: r.published } : n;
+  }));
+}
+
 // Refreshes can overlap; only the newest one may fill the cache, so an older, slower answer never undoes a change.
 let notesRun = null;
 function refreshNotes() {
   const run = (async () => {
-    const { data, error } = await sb.from('notes').select('*').order('created_at', { ascending: false });
+    const asked = loggedInAsOwner() ? [] : readLS(MY_NOTES, []).map((n) => n.id);
+    const [{ data, error }, status] = await Promise.all([
+      sb.from('notes').select('*').order('created_at', { ascending: false }),
+      asked.length ? sb.rpc('note_status', { ids: asked }) : null,
+    ]);
+    if (status && !status.error) syncMyNotes(asked, status.data || []);
     if (run !== notesRun) return notesRun;
     if (error) { console.error(error); return; }
     const mine = readLS(MY_NOTES, []);

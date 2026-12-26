@@ -283,7 +283,9 @@ export async function loadNotes() {
 }
 
 export async function getNote(id) {
-  return (await loadNotes()).find((n) => n.id === id) || null;
+  const note = (await loadNotes()).find((n) => n.id === id) || null;
+  if (!note && C) window.dispatchEvent(new CustomEvent('xw:change', { detail: { key: 'xw-notes' } })); // deleted meanwhile: take it off the wall too
+  return note;
 }
 
 export async function submitNote({ text, color, author, pos, normal, scene }) {
