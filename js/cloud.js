@@ -102,28 +102,46 @@ export async function uploadMedia(file, name = file.name || 'file') {
 }
 
 /* ---------- visitor notes ---------- */
-// A visitor's device keeps a copy of the notes they left. Bring the copies up to date:
-// found / published follow the database, and a note the owner deleted is forgotten here too.
-// Only called with a real answer from the database, so being offline never removes anything.
-function syncMyNotes(asked, rows) {
-  const now = new Map(rows.map((r) => [r.id, r]));
-  const gone = new Set(asked.filter((id) => !now.has(id)));
-  writeLS(MY_NOTES, readLS(MY_NOTES, []).filter((n) => !gone.has(n.id)).map((n) => {
-    const r = now.get(n.id);
-    return r ? { ...n, found: r.found, published: r.published } : n;
-  }));
+// What happened to every note: { asOf, found: [ids], unfound: [ids], gone: [ids] }, one row in the `site` table
+// (everyone can read it, only the owner can write it). It holds ids only, never what a note says.
+// The owner's browser keeps it up to date by itself; a visitor's browser uses it to follow the notes they left.
+const NOTE_STATUS = 'note-status';
+const DAY = 24 * 3600 * 1000;
+
+function publishNoteStatus(rows, prev) {
+  if (rows.length >= 1000) return; // the database answers with at most 1000 rows: this list may be incomplete
+  const here = new Set(rows.map((r) => r.id));
+  const next = {
+    found: rows.filter((r) => r.found).map((r) => r.id).sort(),
+    unfound: rows.filter((r) => !r.found).map((r) => r.id).sort(),
+    gone: [...new Set([...(prev?.gone || []), ...(prev?.found || []), ...(prev?.unfound || [])])].filter((id) => !here.has(id)).sort(),
+  };
+  if (prev && ['found', 'unfound', 'gone'].every((k) => JSON.stringify(prev[k]) === JSON.stringify(next[k]))) return;
+  sb.from('site').upsert({ id: NOTE_STATUS, data: { asOf: new Date().toISOString(), ...next } })
+    .then(({ error }) => { if (error) console.warn('note status', error); }); // the next visit tries again
+}
+
+// Copies of my own notes that the owner has not deleted. Deleted ones are only hidden, not erased from the device.
+function myLiveNotes(mine, status) {
+  if (!status) return mine;
+  const found = new Set(status.found), unfound = new Set(status.unfound), gone = new Set(status.gone);
+  return mine.filter((n) => {
+    if (gone.has(n.id)) return false;
+    if (found.has(n.id) || unfound.has(n.id)) return true;
+    // Never listed: either new since the list was written, or deleted before the list existed (a day of margin for wrong clocks).
+    return !(Date.parse(n.createdAt) < Date.parse(status.asOf) - DAY);
+  }).map((n) => ({ ...n, found: found.has(n.id), published: false })); // public ones are read from the database itself
 }
 
 // Refreshes can overlap; only the newest one may fill the cache, so an older, slower answer never undoes a change.
 let notesRun = null;
 function refreshNotes() {
   const run = (async () => {
-    const asked = loggedInAsOwner() ? [] : readLS(MY_NOTES, []).map((n) => n.id);
-    const [{ data, error }, status] = await Promise.all([
+    const asOwner = loggedInAsOwner();
+    const [{ data, error }, st] = await Promise.all([
       sb.from('notes').select('*').order('created_at', { ascending: false }),
-      asked.length ? sb.rpc('note_status', { ids: asked }) : null,
+      sb.from('site').select('data').eq('id', NOTE_STATUS).maybeSingle(),
     ]);
-    if (status && !status.error) syncMyNotes(asked, status.data || []);
     if (run !== notesRun) return notesRun;
     if (error) { console.error(error); return; }
     const mine = readLS(MY_NOTES, []);
@@ -131,7 +149,8 @@ function refreshNotes() {
     const ids = new Set(data.map((n) => n.id));
     // A visitor cannot read their own unpublished notes back, so those come from this device.
     // The owner reads every note: one that is only on this device was deleted, and must not come back as "not found yet".
-    const onlyHere = loggedInAsOwner() ? [] : mine.filter((n) => !ids.has(n.id));
+    const onlyHere = asOwner ? [] : myLiveNotes(mine, st.data?.data).filter((n) => !ids.has(n.id));
+    if (asOwner && loggedInAsOwner() && !st.error) publishNoteStatus(data, st.data?.data);
     cache.notes = [...data.map(fromRow), ...onlyHere].map((n) => ({ ...n, mine: mineIds.has(n.id) }));
   })();
   notesRun = run;
