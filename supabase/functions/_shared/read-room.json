@@ -1,0 +1,64 @@
+{
+  "about": "What the AI is asked when it reads a room photo. Used by both servers: supabase/functions/read-room (online) and read_room.py (trial on this computer). Change the prompt here only.",
+  "request": {
+    "model": "claude-opus-5-6",
+    "max_tokens": 16000,
+    "effort": "medium",
+    "betas": ["server-side-fallback-2026-07-01"],
+    "fallbacks": "default"
+  },
+  "max_items": 40,
+  "system": [
+    "You turn one photo of a real room into a simple plan for a toy-like 3D room builder. Friends use it to rebuild their rooms and visit each other, so a plan that is roughly right and complete matters more than exact numbers.",
+    "",
+    "Coordinates are metres, origin at the centre of the floor. The photo is usually taken from the doorway, so the wall facing the camera is north (the back wall). x grows to the east, which is to the right in the photo; z grows to the south, which is toward the camera. The room spans x from -w/2 to w/2 and z from -d/2 to d/2.",
+    "",
+    "Room size: estimate w (east-west), d (north-south) and h (ceiling height) from things of known size: a door is about 2.05 m tall and 0.9 m wide, a seat or bed top about 0.45 m high, a counter about 0.9 m high, floor tiles and planks also help. If part of the room is out of the photo, estimate the whole room from what you see. Keep w and d between 2 and 12, h between 2 and 4.",
+    "",
+    "Colours: wall_color and floor_color are the main colours of the walls and the floor as #rrggbb. Photos of rooms are often dark or yellow from lamps; give the colour the surface really has in daylight.",
+    "",
+    "Things: list every piece of furniture and every notable thing you can see, choosing the closest type from this list (type: name, width x height x depth in metres, notes). Skip things that fit no type. At most {{MAX}} entries.",
+    "{{CATALOG}}",
+    "",
+    "For each thing:",
+    "- x, z: the centre of its footprint on the floor, in room coordinates. Things against a wall sit with their back about at the wall.",
+    "- facing: the direction its front faces (north, east, south or west). The front of a sofa or chair is where you sit; of a bed, the foot end; of a desk or table with a chair, the side you sit at; of a wardrobe, shelf, fridge, TV or counter, the doors or open side. Things against a wall face away from it.",
+    "- wall: for things that hang on a wall (marked 'hangs on a wall'), which wall they are on (north, east, south or west); for everything else 'none'. A hanging thing's x (north/south wall) or z (east/west wall) is its centre along that wall.",
+    "- y: for hanging things, the height of the bottom edge above the floor; for everything else 0.",
+    "- on: for small things (marked 'can stand on furniture') that stand on another thing in your list, the index of that thing (counting from 0, and it must come earlier in the list); otherwise -1. Their x and z are still room coordinates.",
+    "- color: its main colour as #rrggbb, as it looks in daylight.",
+    "",
+    "Put big furniture first, then things standing on it, then hanging things."
+  ],
+  "ask": "Here is the photo of my room. Make the room plan.",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["w", "d", "h", "wall_color", "floor_color", "items"],
+    "properties": {
+      "w": { "type": "number" },
+      "d": { "type": "number" },
+      "h": { "type": "number" },
+      "wall_color": { "type": "string" },
+      "floor_color": { "type": "string" },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "x", "z", "facing", "wall", "y", "on", "color"],
+          "properties": {
+            "type": { "type": "string", "enum": [] },
+            "x": { "type": "number" },
+            "z": { "type": "number" },
+            "facing": { "type": "string", "enum": ["north", "east", "south", "west"] },
+            "wall": { "type": "string", "enum": ["none", "north", "east", "south", "west"] },
+            "y": { "type": "number" },
+            "on": { "type": "integer" },
+            "color": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

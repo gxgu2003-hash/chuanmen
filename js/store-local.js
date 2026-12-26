@@ -80,3 +80,12 @@ export async function uploadPhoto(blob) {
 export async function photoUrl(path) { return (await get('photos', path))?.src || ''; }
 export const invite = async () => null;
 export const newInvite = async () => null;
+
+// The AI that reads room photos runs on this computer's preview server (serve.py → read_room.py).
+// On a plain file server or GitHub Pages there is none, and the caller falls back to the browser guess.
+export async function readRoomAI(body) {
+  try {
+    const r = await fetch('/api/read-room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return r.headers.get('content-type')?.includes('json') ? await r.json() : { error: 'no_server' };
+  } catch { return { error: 'offline' }; }
+}

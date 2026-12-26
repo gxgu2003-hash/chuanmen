@@ -88,3 +88,10 @@ export async function photoUrl(path) {
 }
 export async function invite() { return mine?.admin ? ok(await sb.from('invites').select('code, uses_left').limit(1).maybeSingle()) : null; }
 export async function newInvite() { ok(await sb.rpc('new_invite')); return invite(); }
+
+// Supabase Edge Function supabase/functions/read-room (keeps the Anthropic key, checks membership).
+export async function readRoomAI(body) {
+  const { data, error } = await sb.functions.invoke('read-room', { body });
+  if (!error) return data;
+  try { return await error.context.json(); } catch { return { error: /fetch|network/i.test(error.message || '') ? 'offline' : 'no_server' }; }
+}
