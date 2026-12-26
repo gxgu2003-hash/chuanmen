@@ -23,6 +23,9 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/read-room":
             return self.send_error(404)
+        # JSON only: other websites open in this browser cannot send that here, so they cannot spend the AI budget
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(415)
         n = int(self.headers.get("Content-Length") or 0)
         if n > 3_000_000:
             status, out = 413, {"error": "bad_image"}

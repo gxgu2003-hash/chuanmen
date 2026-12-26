@@ -1,10 +1,10 @@
 // End-to-end check in a real (headless) Chrome, trial mode.
-//   bun test/run.js          all three parts at the same time, each with its own browser and server
-//   bun test/run.js things   one part: things | places | visit
+//   bun test/run.js          all parts at the same time, each with its own browser and server
+//   bun test/run.js things   one part: things | places | visit | ai (pretend AI answer, costs nothing)
 // Needs two pictures in test/out: room.jpg (a room) and thing.jpg (one object).
 import { mkdirSync, rmSync } from 'fs';
 import { resolve } from 'path';
-const PARTS = ['things', 'places', 'visit'], part = process.argv[2];
+const PARTS = ['things', 'places', 'visit', 'ai'], part = process.argv[2];
 if (!part) {
   const runs = PARTS.map((p) => Bun.spawn(['bun', 'test/run.js', p].with(0, process.execPath), { stdout: 'pipe', stderr: 'ignore' }));
   setTimeout(() => { runs.forEach((r) => r.kill()); console.log('gave up'); process.exit(1); }, 110000);
@@ -87,6 +87,20 @@ try {
   const got = await until(`!!document.querySelector('.guess')`, 120000); const found = await js(`[...document.querySelectorAll('.guess .chip')].map(c => c.textContent).join(' ')`); check('room photo is read', got && found.length > 0, found); await shot('12-room-photo');
   await type('#sheet input[type=text]', '照片里的客厅'); await click('建好它'); await until(`document.body.classList.contains('editing')`); await sleep(1800); await shot('13-room-built'); await click('布置好了');
 
+  }
+  if (part === 'ai') {
+  await click('布置好了'); const old = list.map((i) => i.id);
+  const plan = { w: 6, d: 5, h: 2.8, wall_color: '#aabbcc', floor_color: '#998877', items: [
+    { type: 'table', x: 1, z: -1, facing: 'south', wall: 'none', y: 0, on: -1, color: '#b98a5e' },
+    { type: 'laptop', x: 1, z: -1, facing: 'south', wall: 'none', y: 0, on: 0, color: '#c9cbcc' },
+    { type: 'window', x: 0, z: -2.5, facing: 'south', wall: 'north', y: 1, on: -1, color: '#ffffff' }] };
+  await js(`(() => { const real = window.fetch; window.fetch = async (u, o) => { if (String(u) !== '/api/read-room') return real(u, o); window.sentBody = JSON.parse(o.body); return new Response(${JSON.stringify(JSON.stringify({ plan }))}, { headers: { 'Content-Type': 'application/json' } }); }; })()`);
+  await click('+ 新地方'); await sleep(300); check('says the photo goes to the AI', await js(`document.getElementById('sheet').textContent.includes('Anthropic')`));
+  await files('#sheet input[type=file]', OUT + '/room.jpg');
+  check('AI plan is shown', await until(`document.querySelector('.guess')?.textContent.includes('6 × 5')`)); check('photo and catalog were sent', await js(`sentBody.image.length > 1000 && sentBody.catalog.length > 5`)); await shot('17-ai-plan');
+  await type('#sheet input[type=text]', 'AI 看的房间'); await click('建好它'); await until(`document.body.classList.contains('editing')`); await sleep(1500); await shot('18-ai-room');
+  const made = (await items()).filter((i) => !old.includes(i.id)), tb = made.find((i) => i.type === 'table'), lp = made.find((i) => i.type === 'laptop'), win = made.find((i) => i.type === 'window');
+  check('furniture stands where the AI said', made.length === 3 && Math.abs(tb.x - 1) < 0.01 && Math.abs(tb.z + 1) < 0.01, JSON.stringify(made.map((i) => [i.type, i.x, i.z]))); check('laptop on table, window on back wall', lp?.on === tb?.id && win?.wall === 0);
   }
   if (part === 'visit') {
   await click('布置好了');

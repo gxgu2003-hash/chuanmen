@@ -83,6 +83,7 @@ export const newInvite = async () => null;
 
 // The AI that reads room photos runs on this computer's preview server (serve.py → read_room.py).
 // On a plain file server or GitHub Pages there is none, and the caller falls back to the browser guess.
+export const hasRoomAI = ['localhost', '127.0.0.1'].includes(location.hostname);
 export async function readRoomAI(body) {
   try {
     const r = await fetch('/api/read-room', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

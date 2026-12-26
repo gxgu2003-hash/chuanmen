@@ -26,7 +26,7 @@ export function newPlaceForm({ world, order, done }) {
     rows.replaceChildren(field('多宽', w.el), field('多深', d.el), t.start.length && !guess ? h('label', { class: 'check' }, withStart, '先放几件家具，省得从空房间开始') : '');
   }
   function paintPhoto() {
-    if (!guess) return photoBox.replaceChildren(btn('拍一张房间照片，照着搭', () => file.click(), 'wide'), h('small', { class: 'note' }, '可以不拍。照片会发给 Anthropic 的 AI（Claude）看，用来估房间大小、颜色和家具位置；串门自己不存这张照片。站在门口往里拍，效果最好。'));
+    if (!guess) return photoBox.replaceChildren(btn('拍一张房间照片，照着搭', () => file.click(), 'wide'), h('small', { class: 'note' }, store.hasRoomAI ? '可以不拍。照片会发给 Anthropic 的 AI（Claude）看，用来估房间大小、颜色和家具位置；串门自己不存这张照片。站在门口往里拍，效果最好。' : '可以不拍。照片只在你的手机上看一眼，不会上传。站在门口往里拍，效果最好。'));
     photoBox.replaceChildren(h('div', { class: 'guess' },
       h('p', {}, guess.found.length ? '照片里认出了这些，点掉不对的：' : guess.failed ? '识别工具没下载成功，先用了照片里的墙和地板颜色。' : '没认出家具，先用了照片里的墙和地板颜色。'),
       h('div', { class: 'chips' }, guess.found.map((f) => h('button', { type: 'button', class: 'chip' + (picked.has(f) ? ' on' : ''), onclick: () => { picked.has(f) ? picked.delete(f) : picked.add(f); paintPhoto(); } }, CATALOG[f.type].name))),
@@ -35,9 +35,12 @@ export function newPlaceForm({ world, order, done }) {
   }
   file.addEventListener('change', async () => {
     const f = file.files[0]; file.value = ''; if (!f) return;
-    photoBox.replaceChildren(h('p', { class: 'wait' }, '正在让 AI 看这张照片，大约要半分钟……'));
-    try { guess = await askAI(f); } catch (e) {
-      console.warn('room AI', e); toast(e.message + '。先用手机上的粗略识别', 5000);
+    guess = null;
+    if (store.hasRoomAI) {
+      photoBox.replaceChildren(h('p', { class: 'wait' }, '正在让 AI 看这张照片，大约要半分钟……'));
+      try { guess = await askAI(f); } catch (e) { console.warn('room AI', e); toast(e.message + '。先用手机上的粗略识别', 5000); }
+    }
+    if (!guess) {
       photoBox.replaceChildren(h('p', { class: 'wait' }, '正在看这张照片。第一次要下载识别工具，稍等一会儿……'));
       try { guess = await readRoom(f); } catch { guess = null; toast('打不开这张照片，换一张试试'); }
     }

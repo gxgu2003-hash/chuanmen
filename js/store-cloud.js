@@ -90,6 +90,7 @@ export async function invite() { return mine?.admin ? ok(await sb.from('invites'
 export async function newInvite() { ok(await sb.rpc('new_invite')); return invite(); }
 
 // Supabase Edge Function supabase/functions/read-room (keeps the Anthropic key, checks membership).
+export const hasRoomAI = true;
 export async function readRoomAI(body) {
   const { data, error } = await sb.functions.invoke('read-room', { body });
   if (!error) return data;

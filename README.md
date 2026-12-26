@@ -22,7 +22,7 @@
 ## 照片建房间用 AI（可选，按用量付费）
 
 建新地方时拍一张房间照片，照片会发给 Anthropic 的 Claude（`claude-opus-5-6`），由它估出房间大小、墙和地板颜色、每件家具的类型、位置和朝向，再用家具目录画出来。串门自己不存这张照片。
-没设置好、额度用完或者出错时，会自动退回原来手机上的粗略识别（`js/detect.js`）。估计每张照片约 5 美分，每次用的 token 数会打印在服务端日志里。
+GitHub Pages 上的试玩版没有服务端，不会发照片，直接用手机上的粗略识别。没设置好、额度用完或者出错时，会自动退回原来手机上的粗略识别（`js/detect.js`）。估计每张照片约 5 美分，每次用的 token 数会打印在服务端日志里。
 
 1. 在 Claude Console（platform.claude.com）的 **Spend limits** 页面设一个月上限（比如 50 美元）。
 2. 建一个 API key。密钥只放在下面的服务端，不要写进 `js/`，不要提交到 GitHub。
@@ -64,3 +64,5 @@ supabase functions deploy read-room
 ## 检查
 
 `bun test/run.js`（真浏览器走一遍全流程，需要 `test/out/room.jpg` 和 `thing.jpg`），`bun test/rules.js`（数据库权限），`bun test/room-plan.js`（AI 房间数据怎么变成家具）。
+
+`bun test/shared.js`：和 Xiang's World 共用的 7 个文件有没有走样（主版本在这里，只读对比）。
