@@ -4,6 +4,13 @@ import { loadNotes, noteCounts, isOwner, setOwner, setNotePublished, markNoteRea
 
 const when = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : '');
 
+// Save, then redraw. If it did not save, say so instead of pretending.
+async function save(root, action, done) {
+  try { await action(); if (done) toast(done); }
+  catch (e) { console.warn(e); toast('没保存上，请检查网络或重新登录'); }
+  await render(root);
+}
+
 export async function render(root) {
   const owner = isOwner();
   const toggle = h('label', { class: 'ad-owner' },
@@ -24,15 +31,15 @@ export async function render(root) {
   const stat = (n, label, cls) => h('div', { class: `ad-stat ${cls || ''}` }, h('b', {}, String(n)), h('span', {}, label));
   const card = (n) => {
     const pub = h('button', { type: 'button', class: 'pn-btn' + (n.published ? '' : ' pn-btn--main') }, n.published ? '改为不公开' : '公开');
-    pub.addEventListener('click', async () => { await setNotePublished(n.id, !n.published); toast(n.published ? '已设为不公开' : '已公开'); render(root); });
+    pub.addEventListener('click', () => save(root, () => setNotePublished(n.id, !n.published), n.published ? '已设为不公开' : '已公开'));
     return h('div', { class: 'ad-note' + (n.read ? '' : ' unread'), style: { '--note': n.color } },
       h('p', {}, n.text),
       h('div', { class: 'ad-note-meta' }, `${n.author || '一位访客'}  ${when(n.createdAt)}`, n.read ? null : h('em', {}, '未读')),
       h('div', { class: 'pn-row' },
         pub,
-        n.read ? null : h('button', { type: 'button', class: 'pn-link', onclick: async () => { await markNoteRead(n.id); render(root); } }, '标为已读'),
+        n.read ? null : h('button', { type: 'button', class: 'pn-link', onclick: () => save(root, () => markNoteRead(n.id)) }, '标为已读'),
         h('span', { class: 'ad-note-state' }, n.published ? '所有人可见' : '只有你可见'),
-        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm('删除这张便签？')) { await deleteNote(n.id); render(root); } } }, '删除')));
+        h('button', { type: 'button', class: 'pn-link ad-del', onclick: () => { if (confirm('删除这张便签？')) save(root, () => deleteNote(n.id)); } }, '删除')));
   };
 
   root.replaceChildren(h('div', { class: 'ad-narrow' },

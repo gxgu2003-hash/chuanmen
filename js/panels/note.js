@@ -25,7 +25,11 @@ async function renderRead(el, ctx) {
   }
   const owner = isOwner();
   const firstFind = owner && !note.found;
-  if (owner) markNoteRead(note.id);
+  // Mark it first, so the count below no longer includes this one.
+  let marked = true;
+  if (owner && !(note.found && note.read)) {
+    try { await markNoteRead(note.id); } catch (e) { console.warn(e); marked = false; toast('没保存上，请检查网络或重新登录'); }
+  }
 
   const box = h('div', { class: 'pn-note pn-note--read' });
   if (firstFind) box.append(h('div', { class: 'pn-note-found' }, L('找到一张！', 'Found one!')));
@@ -40,11 +44,16 @@ async function renderRead(el, ctx) {
     };
     let on = !!note.published;
     paint(on);
-    btn.addEventListener('click', () => { on = !on; setNotePublished(note.id, on); paint(on); toast(on ? '已公开' : '已设为不公开'); });
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try { await setNotePublished(note.id, !on); on = !on; paint(on); toast(on ? '已公开' : '已设为不公开'); }
+      catch (e) { console.warn(e); toast('没保存上，请检查网络或重新登录'); }
+      btn.disabled = false;
+    });
     const c = noteCounts();
     box.append(
       h('div', { class: 'pn-row' }, btn, state),
-      h('p', { class: 'pn-note-hint' }, c.unfound ? `房间里还有 ${c.unfound} 张便签没找到。` : '所有便签都找到了。'),
+      h('p', { class: 'pn-note-hint' }, !marked ? '这张还没记成「已找到」，下次打开会再试。' : c.unfound ? `房间里还有 ${c.unfound} 张便签没找到。` : '所有便签都找到了。'),
     );
   } else if (note.mine && !note.published) {
     box.append(h('p', { class: 'pn-note-hint' }, L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. She will read it once she finds it in the room.')));

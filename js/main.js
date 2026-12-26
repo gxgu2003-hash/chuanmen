@@ -553,7 +553,7 @@ async function confirmPlacing(e) {
   const scn = s.pos.x > STUDIO_ORIGIN.x - 1 ? 'studio' : s.pos.x < OFFICE_ORIGIN.x + 4 ? 'office' : 'home';
   try {
     await content.submitNote({ ...draft, pos: s.pos.toArray().map((v) => +v.toFixed(3)), normal: s.normal.toArray().map((v) => +v.toFixed(3)), scene: scn });
-  } catch { toast(tr('note.empty')); return; }
+  } catch (err) { console.warn(err); startPlacing(draft); toast(tr('note.fail'), 6000); return; } // keep what they wrote
   await refreshNotes();
   toast(tr('note.done'), 3500);
   storyEvent('story', draft.text);
@@ -605,6 +605,7 @@ $('#owner-new').addEventListener('click', () => panel.newPost({}));
 $('#owner-notes').addEventListener('click', () => { // fly to the next note
   const n = finder.next();
   if (!n) { toast('房间里还没有便签'); return; }
+  if (n.found && n.read) toast('所有便签都找到了，带你再看一遍');
   returnPose = null;
   currentView = n.scene && n.scene !== 'home' ? n.scene : n.pos[2] > 6.6 ? 'garden' : 'home';
   paintScenes();

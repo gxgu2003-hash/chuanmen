@@ -102,15 +102,30 @@ export async function uploadMedia(file, name = file.name || 'file') {
 }
 
 /* ---------- visitor notes ---------- */
-async function refreshNotes() {
-  const { data, error } = await sb.from('notes').select('*').order('created_at', { ascending: false });
-  if (error) { console.error(error); return; }
-  const mine = readLS(MY_NOTES, []);
-  const ids = new Set(data.map((n) => n.id));
-  cache.notes = [...data.map(fromRow), ...mine.filter((n) => !ids.has(n.id))].map((n) => ({ ...n, mine: mine.some((m) => m.id === n.id) }));
+// Refreshes can overlap; only the newest one may fill the cache, so an older, slower answer never undoes a change.
+let notesRun = null;
+function refreshNotes() {
+  const run = (async () => {
+    const { data, error } = await sb.from('notes').select('*').order('created_at', { ascending: false });
+    if (run !== notesRun) return notesRun;
+    if (error) { console.error(error); return; }
+    const mine = readLS(MY_NOTES, []);
+    const mineIds = new Set(mine.map((n) => n.id));
+    const ids = new Set(data.map((n) => n.id));
+    // A visitor cannot read their own unpublished notes back, so those come from this device.
+    // The owner reads every note: one that is only on this device was deleted, and must not come back as "not found yet".
+    const onlyHere = loggedInAsOwner() ? [] : mine.filter((n) => !ids.has(n.id));
+    cache.notes = [...data.map(fromRow), ...onlyHere].map((n) => ({ ...n, mine: mineIds.has(n.id) }));
+  })();
+  notesRun = run;
+  return run;
 }
 const fromRow = (r) => ({ id: r.id, text: r.text, color: r.color, author: r.author, pos: r.pos, normal: r.normal, scene: r.scene, createdAt: r.created_at, found: r.found, read: r.read, published: r.published });
-export async function loadNotes() { await refreshNotes(); return cache.notes; }
+export async function loadNotes() {
+  await refreshNotes();
+  // logged in but looking as a visitor: show only what a visitor would see
+  return isOwner() ? cache.notes : cache.notes.filter((n) => n.published || n.mine);
+}
 export const notesCache = () => cache.notes;
 export async function submitNote(note) {
   const row = { id: note.id, text: note.text, color: note.color, author: note.author, pos: note.pos, normal: note.normal, scene: note.scene };
@@ -119,10 +134,20 @@ export async function submitNote(note) {
   await refreshNotes(); changed('xw-notes');
 }
 export async function patchNote(id, patch) {
-  fail((await sb.from('notes').update(patch).eq('id', id)).error);
+  const { data, error } = await sb.from('notes').update(patch).eq('id', id).select('id');
+  fail(error);
+  if (!data.length) { // no error, but nothing was saved: the note is gone, or the login has expired
+    await refreshNotes(); changed('xw-notes');
+    throw new Error('note not saved');
+  }
+  cache.notes = cache.notes.map((n) => (n.id === id ? { ...n, ...patch } : n));
   await refreshNotes(); changed('xw-notes');
 }
-export async function deleteNote(id) { fail((await sb.from('notes').delete().eq('id', id)).error); await refreshNotes(); changed('xw-notes'); }
+export async function deleteNote(id) {
+  fail((await sb.from('notes').delete().eq('id', id)).error);
+  writeLS(MY_NOTES, readLS(MY_NOTES, []).filter((n) => n.id !== id)); // also forget this device's own copy
+  await refreshNotes(); changed('xw-notes');
+}
 
 /* ---------- calendar ---------- */
 async function refreshCalendar() {
