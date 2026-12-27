@@ -56,7 +56,7 @@ export const world = () => here;
 export const worlds = () => houses;
 export async function signIn(email, password) { session = ok(await sb.auth.signInWithPassword({ email, password })).session; await enter(); }
 export async function signUp(email, password) {
-  session = ok(await sb.auth.signUp({ email, password })).session;
+  session = ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })).session; // without it the mail leads to the bare domain
   if (!session) throw new Error('confirm email');
 }
 export async function join(code, name) { ok(await sb.rpc('join_village', { p_code: code, p_name: name })); await enter(); }
