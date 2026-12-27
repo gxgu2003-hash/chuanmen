@@ -7,6 +7,7 @@ import { OBJECTS, SCENES, registerRoom } from './objects.js';
 import { buildWorld } from './world.js';
 import { buildStudio, STUDIO_ORIGIN } from './studio.js';
 import { buildOffice, OFFICE_ORIGIN } from './office.js';
+import { ORIGINAL, widest, lengthOf } from './house.js';
 import { createPanel } from './ui.js';
 import { createAvatar } from './avatar.js';
 import { createPlay } from './play.js';
@@ -79,10 +80,16 @@ const VIEWS = {
   studio: { target: [STUDIO_ORIGIN.x + 2.3, 0.6, STUDIO_ORIGIN.z + 2.0], offset: [5.4, 7.4, 7.0] },
   office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
 };
+let houseSize = ORIGINAL; // set in showRoom
 function viewPose(name) {
-  const v = VIEWS[name];
+  const v = VIEWS[name], s = houseSize;
   const t = new THREE.Vector3(...v.target);
-  const narrow = innerWidth / innerHeight < 0.8 ? 1.45 : 1;
+  let narrow = innerWidth / innerHeight < 0.8 ? 1.45 : 1;
+  if (name === 'home') { // a bigger house is seen from further away
+    t.x += (widest(s) - widest(ORIGINAL)) / 2; t.z += (lengthOf(s) - lengthOf(ORIGINAL)) / 2;
+    narrow *= Math.max(1, widest(s) / widest(ORIGINAL), lengthOf(s) / lengthOf(ORIGINAL));
+  }
+  if (name === 'garden') t.z += lengthOf(s) - lengthOf(ORIGINAL);
   return { target: t, pos: t.clone().add(new THREE.Vector3(...v.offset).multiplyScalar(narrow)) };
 }
 let currentView = 'home';
@@ -625,6 +632,11 @@ function showRoom(layout) {
   setHover(null);
   registerRoom(layout);
   world.setLayout(layout);
+  if (houseSize !== world.room.size) {
+    const start = houseSize === ORIGINAL && !play; // still opening the page: start from the right place
+    houseSize = world.room.size;
+    if (start) { const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target); }
+  }
   openedPieces = [...world.room.items.values()].filter((it) => !it.hs && world.room.objectOf(it)).map((it) => it.body);
   for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
   placeSparkles();

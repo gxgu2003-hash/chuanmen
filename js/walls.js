@@ -145,17 +145,25 @@ function curtains(p, o, side) {
 // openings: [{ id, u0, u1, sill, head, kind: 'window' | 'door', style, curtain, glass, hot }], u measured from the start.
 // `hot` is a group (a clickable thing) that holds the door leaf, so it stays the same when the wall is rebuilt.
 export function addWall(parent, walls, spec) {
-  const { id, a, b, top = () => H, center, cut = 0.22, interior = false, frame } = spec;
-  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-  const g = group(parent, a[0], 0, a[1], -Math.atan2(dz, dx));
+  const { id, cut = 0.22, interior = false, frame } = spec;
+  let len, top, side;
+  const g = group(parent);
   g.userData.noBake = true;
   const wallMat = interior ? mat(DARK) : spec.material;
-  const mid = new THREE.Vector3((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2);
-  const n = new THREE.Vector3(-dz, 0, dx).normalize(); // local +z of the wall
-  let side = -1;                                       // which local z side is the room
-  if (n.dot(mid.clone().sub(new THREE.Vector3(center[0], 1, center[1]))) < 0) { n.negate(); side = 1; }
-
-  const w = { id, group: g, a, dir: [dx / len, dz / len], len, top, mid, n, interior, side, openings: [], full: null, stub: null };
+  const w = { id, group: g, mid: new THREE.Vector3(), n: new THREE.Vector3(), interior, openings: [], full: null, stub: null };
+  // Where the wall stands: from a [x, z] to b, the room on the side of `center`.
+  function place({ a, b, top: t = () => H, center }) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], real = Math.hypot(dx, dz);
+    len = Math.max(real, 0.01); top = t;
+    g.position.set(a[0], 0, a[1]); g.rotation.y = -Math.atan2(dz, dx);
+    g.visible = real > 0.02; // two walls in one line: nothing between them
+    w.mid.set((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2);
+    w.n.set(-dz, 0, dx).normalize(); // local +z of the wall
+    side = -1;                       // which local z side is the room
+    if (w.n.dot(w.mid.clone().sub(new THREE.Vector3(center[0], 1, center[1]))) < 0) { w.n.negate(); side = 1; }
+    Object.assign(w, { a, dir: real ? [dx / real, dz / real] : [1, 0], len, top, side });
+  }
+  place(spec);
   function build(openings) {
     w.openings = openings;
     w.full = wallMesh(len, top, openings, wallMat);
@@ -183,6 +191,8 @@ export function addWall(parent, walls, spec) {
     bakeStatic(w.full); bakeStatic(w.stub);
     for (const o of openings) if (o.hot) { bakeStatic(o.hot); o.hot.traverse((m) => { if (m.isMesh) m.userData.hs = o.hot.userData.hotspot; }); }
   };
+  // Stand somewhere else or be longer, shorter, higher. The wall is built again by the next setOpenings.
+  w.reshape = (next) => { place(next); w.stale = true; };
   build(spec.openings || []);
   walls.push(w);
   return g;

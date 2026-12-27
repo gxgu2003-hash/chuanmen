@@ -8,10 +8,10 @@ import { WINDOW_STYLES, DOOR_STYLES, addWall } from './walls.js';
 import { r3 } from './room.js';
 import { mat } from './kit.js';
 import { OBJECTS, SCENES } from './objects.js';
+import { ORIGINAL, cleanSize, sameSize, limits, widest, lengthOf, shiftU } from './house.js';
 
-const TABS = [['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门'], ['other', '别处']];
+const TABS = [['house', '房间'], ['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门'], ['other', '别处']];
 const WALLS = { north: '前门那面墙', west: '西墙', east: '东墙', south: '后门那面墙', step: '卫生间北墙', bath: '卫生间东墙', inner: '卫生间隔墙' };
-const HOUSE = { x: [0, 4.06], z: [0, 6.46] };
 const DEG = Math.PI / 180;
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,7 +26,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
 
   /* ---------------- the draft ---------------- */
   const itemOf = (id) => room.items.get(id);
-  const openings = () => draft.openings || room.defaultOpenings;
+  const openings = () => room.openings; // as they stand now: the draft is always on show, and each one fits its wall
   const openingOf = (id) => openings().find((o) => o.id === id);
   const isOriginal = (id) => room.defaultOpenings.some((o) => o.id === id);
   const dirty = () => JSON.stringify(draft) !== saved;
@@ -37,6 +37,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     fn();
     if (JSON.stringify(draft) === before) return;
     if (!tag || tag !== lastTag || now - lastAt > 900) undo.push(before);
+    if (!tag.startsWith('size-')) measured = null;
     lastTag = tag; lastAt = now;
     show();
   }
@@ -45,6 +46,34 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     if (it.added) return draft.added.find((a) => a.id === it.id);
     draft.items = draft.items || {};
     return (draft.items[it.id] = draft.items[it.id] || {});
+  }
+  // The house itself. Everything is measured once, before the first change of a row of changes,
+  // so making a room smaller and then bigger again puts the furniture back where it was.
+  let measured = null; // { draft, move } or null
+  function setSize(next, tag) {
+    const size = cleanSize(next);
+    if (sameSize(size, room.size)) return;
+    const from = measured || { draft: clone(draft), move: room.measure() };
+    change(() => {
+      const to = from.move(size);
+      draft = clone(from.draft);
+      if (sameSize(size, ORIGINAL)) delete draft.size; else draft.size = size;
+      for (const [id, p] of Object.entries(to.items)) moveTo(itemOf(id), p);
+      if (draft.openings || to.openings.some((o) => Math.abs(o.u - room.defaultOpenings.find((d) => d.id === o.id)?.u) > 0.001)) draft.openings = to.openings;
+    }, 'size-' + tag);
+    measured = from;
+  }
+  function moveTo(it, p) { // only what really changes is written down
+    const now = room.pose(it, draft), patch = {};
+    for (const k in p) if (Math.abs(p[k] - now[k]) > 0.0015) patch[k] = p[k];
+    if (Object.keys(patch).length) Object.assign(entry(it), patch);
+  }
+  // Where a piece belongs as built, seen from the house as it is now.
+  function originalPlace(it) {
+    if (it.parent || sameSize(room.size, ORIGINAL)) return;
+    const size = room.size, now = clone(draft);
+    preview({}); const move = room.measure(); preview(now);
+    moveTo(it, move(size).items[it.id]);
   }
   const patchItem = (it, patch, tag) => change(() => Object.assign(entry(it), patch), tag);
   function patchOpening(id, patch, tag) {
@@ -63,7 +92,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
   const isOpenable = (it) => !!room.objectOf(it);
   function doUndo() {
     if (!undo.length) return;
-    draft = JSON.parse(undo.pop()); lastTag = '';
+    draft = JSON.parse(undo.pop()); lastTag = ''; measured = null;
     show(); checkSel(); paint();
   }
   function checkSel() {
@@ -141,7 +170,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
       const u = room.onWall(w, p.x, p.z).u;
       if (w !== own && (u < 0 || u > w.len || p.y < 0 || p.y > w.top(clamp(u, 0, w.len)))) continue;
       const d = p.distanceTo(ray.ray.origin) + (w === own ? 0 : 0.05);
-      const inside = u >= 0 && u <= w.len && p.y >= -0.3 && p.y <= 2.8;
+      const inside = u >= 0 && u <= w.len && p.y >= -0.3 && p.y <= room.size.p + 0.2;
       if (inside && d < bd) { bd = d; best = [w, u, p.y]; }
     }
     return best;
@@ -171,7 +200,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
   function endDrag() {
     if (!drag) return;
     step();
-    if (drag.moved && JSON.stringify(draft) !== drag.before) { undo.push(drag.before); lastTag = ''; paintHead(); }
+    if (drag.moved && JSON.stringify(draft) !== drag.before) { undo.push(drag.before); lastTag = ''; measured = null; paintHead(); }
     drag = null; controls.enabled = true;
   }
   function step() {
@@ -193,7 +222,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
       const at = wallUnder(room.wallOf(it));
       if (!at) return;
       const [w, u, y] = at, p = room.wallPose(w, clamp(u + drag.du, 0.05, w.len - 0.05), it.inset);
-      Object.assign(entry(it), { x: r3(p.x), z: r3(p.z), r: r3(p.r), y: r3(clamp(y + drag.dy, 0, 2.5)) });
+      Object.assign(entry(it), { x: r3(p.x), z: r3(p.z), r: r3(p.r), y: r3(clamp(y + drag.dy, 0, room.size.p - 0.1)) });
       return show();
     }
     const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.point.y), new THREE.Vector3());
@@ -201,7 +230,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     const from = drag.point.clone(), ps = it.parent ? room.pose(it.parent, draft) : { sx: 1, sz: 1 };
     if (it.parent) { it.parent.group.worldToLocal(from); it.parent.group.worldToLocal(at); }
     let x = drag.start.x + (at.x - from.x) / ps.sx, z = drag.start.z + (at.z - from.z) / ps.sz;
-    if (!it.parent) { x = clamp(x, ...HOUSE.x); z = clamp(z, ...HOUSE.z); }
+    if (!it.parent) { x = clamp(x, 0, widest(room.size)); z = clamp(z, 0, lengthOf(room.size)); }
     Object.assign(entry(it), { x: r3(x), z: r3(z) });
     show();
   }
@@ -346,6 +375,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     const tabs = h('div', { class: 're-tabs' }, TABS.map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; paint(); } }, name)));
     const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
     let cards;
+    if (tab === 'house') return [tabs, ...houseView()];
     if (tab === 'window' || tab === 'door') {
       cards = openings().filter((o) => o.kind === tab).map((o) => card(picOpening(o), openingName(o), {
         off: o.off, onpick: () => { if (o.off && !patchOpening(o.id, { off: false })) return; select({ type: 'opening', id: o.id }, true); },
@@ -370,6 +400,16 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     }
     return [tabs, h('p', { class: 're-hint' }, tab === 'other' ? '这些东西挪不了，开关决定能不能点开。关掉就只是摆设。' : '点一件来改，或者直接点房间里的东西。开关决定放不放，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards),
       h('div', { class: 're-row' }, btn('整个房间恢复原样', () => { change(() => { draft = draft.content ? { content: draft.content } : {}; }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
+  }
+  function houseView() {
+    const num = (label, k) => row(label, 'cm', 1, () => room.size[k] * 100, (v) => {
+      const [a, b] = limits(room.size, k), m = clamp(v / 100, a, b);
+      if (Math.abs(m - v / 100) > 0.0005) toast(`${label}现在最多能在 ${Math.round(a * 100)} 到 ${Math.round(b * 100)} 之间`);
+      setSize({ ...room.size, [k]: m }, k);
+    });
+    return [h('p', { class: 're-hint' }, '量的是房间里面，墙到墙。改了以后，靠墙的家具和门窗跟着墙走，放不下的会挪一挪。'),
+      h('div', { class: 're-nums' }, [num('卧室 宽', 'w'), num('卧室 长', 'l'), num('厨房 宽', 'k'), num('卫生间 宽', 'b'), num('厨房和卫生间 长', 'd'), num('墙高', 'h'), num('屋顶最高处', 'p')]),
+      h('div', { class: 're-row' }, btn('尺寸恢复原样', () => { setSize(ORIGINAL, 'reset'); lastTag = ''; paint(); }))];
   }
   function addView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一件家具')),
@@ -436,11 +476,11 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
         patchItem(it, { x: r3(p.x), z: r3(p.z), r: r3(p.r) }, it.id + 'u');
       }));
     } else {
-      const far = it.parent ? [-3, 3, -3, 3] : [...HOUSE.x, ...HOUSE.z];
+      const far = it.parent ? [-3, 3, -3, 3] : [0, widest(room.size), 0, lengthOf(room.size)];
       nums.push(row('左右', 'cm', 1, ...place('x', far[0], far[1])), row('前后', 'cm', 1, ...place('z', far[2], far[3])));
       nums.push(row('转角', '°', 5, () => { const d = (P().r - it.base.r) / DEG; return ((d + 180) % 360 + 360) % 360 - 180; }, (v) => patchItem(it, { r: it.base.r + v * DEG }, it.id + 'r')));
     }
-    nums.push(row(it.parent ? '桌面高度' : '离地', 'cm', 1, ...place('y', 0, 2.6)));
+    nums.push(row(it.parent ? '桌面高度' : '离地', 'cm', 1, ...place('y', 0, room.size.p)));
     nums.push(row('宽', 'cm', 1, ...cm('x', 'sx')), row('深', 'cm', 1, ...cm('z', 'sz')), row('高', 'cm', 1, ...cm('y', 'sy')));
     return [titleRow(it.name),
       it.kind ? stylePicker(KINDS[it.kind].styles, P().style, (s) => picKind(it.kind, s, it.params, it.id), (s) => { patchItem(it, { style: s }); paint(); }) : null,
@@ -450,7 +490,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
       h('div', { class: 're-row' },
         it.cat === 'wall' ? null : btn('转 90°', () => patchItem(it, { r: P().r + Math.PI / 2 })),
         it.added ? btn('删掉', remove, 'warn') : btn('收起来', () => { patchItem(it, { off: true }); select(null); }),
-        it.added ? null : btn('这件恢复原样', () => { change(() => { if (draft.items) delete draft.items[it.id]; }); paint(); })),
+        it.added ? null : btn('这件恢复原样', () => { change(() => { if (draft.items) delete draft.items[it.id]; originalPlace(it); }); paint(); })),
     ].filter(Boolean);
   }
 
@@ -471,7 +511,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
       h('div', { class: 're-row' },
         win ? btn(o0.curtain ? '拿掉窗帘' : '挂上窗帘', () => { patchOpening(id, { curtain: !O().curtain }); paint(); }) : null,
         isOriginal(id) ? btn('收起来', () => { patchOpening(id, { off: true }); select(null); }) : btn('删掉', remove, 'warn'),
-        isOriginal(id) ? btn('恢复原样', () => { if (patchOpening(id, { off: false, curtain: false, ...room.defaultOpenings.find((o) => o.id === id) })) paint(); }) : null),
+        isOriginal(id) ? btn('恢复原样', () => { const d = room.defaultOpenings.find((o) => o.id === id); if (patchOpening(id, { off: false, curtain: false, ...d, u: shiftU(d.wall, d.u, ORIGINAL, room.size) })) paint(); }) : null),
     ].filter(Boolean);
   }
 
@@ -479,22 +519,23 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
   function rememberNotes() {
     stuck = [];
     for (const n of getNotes()) {
-      if (!n.pos || !n.normal || n.pos[1] < 0.02) continue;
+      if (!n.pos || !n.normal ) continue;
       const p = new THREE.Vector3(...n.pos);
       let best = null, bv = Infinity;
-      for (const it of room.items.values()) {
+      if (n.pos[1] > 0.02) for (const it of room.items.values()) {
         if (!room.shown(it)) continue;
         const b = room.boxOf(it).expandByScalar(0.02), local = it.body.worldToLocal(p.clone());
         const d = b.getSize(new THREE.Vector3()), v = d.x * d.y * d.z;
         if (b.containsPoint(local) && v < bv) { bv = v; best = { id: n.id, it, p, local, normal: new THREE.Vector3(...n.normal), turn: room.turn(it) }; }
       }
-      if (best) stuck.push(best);
+      stuck.push(best || { id: n.id, p, normal: new THREE.Vector3(...n.normal), where: world.noteAnchor(p, new THREE.Vector3(...n.normal)) }); // on a wall, the floor or outside
     }
   }
   async function carryNotes() {
     for (const s of stuck) {
       let pos, normal;
-      if (room.items.has(s.it.id) && room.shown(s.it)) {
+      if (s.where) ({ pos, normal } = s.where());
+      else if (room.items.has(s.it.id) && room.shown(s.it)) {
         pos = s.it.body.localToWorld(s.local.clone());
         normal = s.normal.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), room.turn(s.it) - s.turn);
       } else { pos = new THREE.Vector3(s.p.x, 0.012, s.p.z); normal = new THREE.Vector3(0, 1, 0); } // put away: the note drops to the floor
@@ -507,7 +548,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
   function start(layout) {
     if (open) return;
     draft = clone(layout || {}); saved = JSON.stringify(draft);
-    undo = []; lastTag = ''; sel = null; adding = leaving = busy = false; tab = 'floor';
+    undo = []; lastTag = ''; measured = null; sel = null; adding = leaving = busy = false; tab = 'floor';
     rememberNotes();
     open = true; root.hidden = false; document.body.classList.add('editing');
     paint(); onOpen();

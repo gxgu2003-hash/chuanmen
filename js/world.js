@@ -3,13 +3,13 @@
 // House size follows the structural model; furniture follows the Berkeley room plan.
 import * as THREE from 'three';
 import { B, C, S, group, mat, glass, canvasTex, rng, shadows, bakeStatic } from './kit.js';
-import { addWall, H } from './walls.js';
+import { addWall } from './walls.js';
 import { COL, plant, books, woodChair } from './furniture.js';
 import { createRoom } from './room.js';
+import { ORIGINAL, wallSpecs, eastOf, widest, lengthOf, ridgeX, shiftU, shiftBox } from './house.js';
 
-const RIDGE_X = 1.74;   // ridge beam line
-const RIDGE_Y = 2.6;    // gable peak
-const ROOM_W = 3.48, KITCHEN_Z = 4.41, ROOM_L = 6.46, BATH_E = 4.06;
+// The furniture below is placed in the house as built; when I change its size (house.js), room.js moves it along.
+const ROOM_W = ORIGINAL.w, ROOM_L = lengthOf(ORIGINAL);
 
 /* ---------------- textures ---------------- */
 const boardTex = (base, w = 128, boards = 6, rot = false) => canvasTex(w, w, (g, W, Hh) => {
@@ -316,7 +316,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const anim = [];
   const lamps = [];
   const windows = [];
-  const room = createRoom(root, walls); // every piece below can be moved, resized, restyled or put away (room.js)
+  const room = createRoom(root, walls, (size) => resize(size)); // every piece below can be moved, resized, restyled or put away (room.js)
   const item = room.add;
   const hot = (id, g) => { g.userData.hotspot = id; hotspots.push({ id, group: g }); return g; };
   const count = (obj) => posts.filter((p) => p.object === obj).length;
@@ -324,50 +324,51 @@ export function buildWorld(scene, { posts = [] } = {}) {
   /* ground, foundation, floors */
   const ground = new THREE.Mesh(new THREE.CircleGeometry(15, 48), mat('#a9bf98'));
   ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; root.add(ground);
-  B(root, 3.68, 0.3, 4.62, '#5a4636', ROOM_W / 2, -0.3, KITCHEN_Z / 2, 0.01);
-  B(root, BATH_E + 0.2, 0.3, ROOM_L - KITCHEN_Z + 0.2, '#5a4636', (BATH_E) / 2, -0.3, (KITCHEN_Z + ROOM_L) / 2, 0.01);
-
-  const planks = boardTex(COL.floor, 128, 8, false); planks.repeat.set(ROOM_W / 1.1, 1);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_W, KITCHEN_Z), new THREE.MeshStandardMaterial({ map: planks, roughness: 0.85 }));
-  fl.rotation.x = -Math.PI / 2; fl.position.set(ROOM_W / 2, 0.001, KITCHEN_Z / 2); fl.receiveShadow = true; root.add(fl);
-  const kt = tileTex('#cf8f6a', '#c27f5c'); kt.repeat.set(1.74 / 0.3, (ROOM_L - KITCHEN_Z) / 0.3);
-  const kf = new THREE.Mesh(new THREE.PlaneGeometry(RIDGE_X, ROOM_L - KITCHEN_Z), new THREE.MeshStandardMaterial({ map: kt, roughness: 0.7 }));
-  kf.rotation.x = -Math.PI / 2; kf.position.set(RIDGE_X / 2, 0.001, (KITCHEN_Z + ROOM_L) / 2); kf.receiveShadow = true; root.add(kf);
-  const bt = tileTex('#e9e4da', '#dcd5c8'); bt.repeat.set(8, 6);
-  const bf = new THREE.Mesh(new THREE.PlaneGeometry(BATH_E - RIDGE_X, ROOM_L - KITCHEN_Z), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.6 }));
-  bf.rotation.x = -Math.PI / 2; bf.position.set((BATH_E + RIDGE_X) / 2, 0.001, (KITCHEN_Z + ROOM_L) / 2); bf.receiveShadow = true; root.add(bf);
+  // Foundation, floors, posts and ridge beam: drawn again for every size.
+  const shell = group(root), beam = group(root);
+  shell.userData.noBake = beam.userData.noBake = true; // the beam is hidden while editing the room: it hangs in front of the windows
+  const floorMat = (map, roughness) => new THREE.MeshStandardMaterial({ map, roughness });
+  const floors = { bed: floorMat(boardTex(COL.floor, 128, 8, false), 0.85), kitchen: floorMat(tileTex('#cf8f6a', '#c27f5c'), 0.7), bath: floorMat(tileTex('#e9e4da', '#dcd5c8'), 0.6) };
+  function buildShell(s) {
+    const E = eastOf(s), L = lengthOf(s), rx = ridgeX(s);
+    for (const g of [shell, beam]) { g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); }); g.clear(); }
+    B(shell, s.w + 0.2, 0.3, s.l + 0.21, '#5a4636', s.w / 2, -0.3, s.l / 2, 0.01);
+    B(shell, E + 0.2, 0.3, s.d + 0.2, '#5a4636', E / 2, -0.3, s.l + s.d / 2, 0.01);
+    const floor = (m, x0, x1, z0, z1, ru, rv) => {
+      m.map.repeat.set(ru, rv);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), m);
+      f.rotation.x = -Math.PI / 2; f.position.set((x0 + x1) / 2, 0.001, (z0 + z1) / 2); f.userData.floor = true; shell.add(f);
+    };
+    floor(floors.bed, 0, s.w, 0, s.l, s.w / 1.1, 1);
+    floor(floors.kitchen, 0, s.k, s.l, L, s.k / 0.3, s.d / 0.3);
+    floor(floors.bath, s.k, E, s.l, L, s.b / 0.29, s.d / 0.342);
+    B(beam, 0.065, 0.26, L + 0.2, COL.beam, rx, s.p - 0.3, L / 2, 0.01);
+    for (const z of [-0.05, s.l, L + 0.05]) B(shell, 0.1, s.p - 0.3, 0.1, COL.beam, rx, 0, z, 0.01);
+    shadows(shell); shadows(beam); bakeStatic(shell);
+  }
+  buildShell(ORIGINAL);
 
   /* walls */
   const wallTex = boardTex(COL.wall, 128, 6, false); wallTex.repeat.set(1 / 0.9, 1 / 2.6);
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9 });
-  const gable = (start, len) => (u) => {
-    const x = start + u;
-    if (x <= RIDGE_X) return H + (RIDGE_Y - H) * Math.max(0, (x + 0.05) / (RIDGE_X + 0.05));
-    if (x <= ROOM_W + 0.05) return H + (RIDGE_Y - H) * Math.max(0, (ROOM_W + 0.05 - x) / (ROOM_W + 0.05 - RIDGE_X));
-    return H;
-  };
-  const C0 = [1.74, 3.0];
+  const at0 = wallSpecs(ORIGINAL);
   const op = (id, u0, u1, sill, head, kind = 'window', extra = {}) => ({ id, u0, u1, sill, head, kind, ...extra });
-  addWall(root, walls, { id: 'north', a: [-0.05, -0.05], b: [ROOM_W + 0.05, -0.05], center: C0, material: wallMat, top: gable(-0.05),
+  addWall(root, walls, { id: 'north', ...at0.north, material: wallMat,
     openings: [op('door-front', 0.84, 1.78, 0, 1.98, 'door', { hot: hot('door', group()) })] });
-  addWall(root, walls, { id: 'west', a: [-0.05, -0.05], b: [-0.05, ROOM_L + 0.05], center: C0, material: wallMat,
+  addWall(root, walls, { id: 'west', ...at0.west, material: wallMat,
     openings: [op('win-w1', 0.84, 1.45, 0.78, 1.92, 'window', { curtain: true }), op('win-w2', 1.52, 3.48, 0.66, 1.92, 'window', { curtain: true }), op('win-w3', 4.47, 5.73, 1.0, 1.85)] });
-  addWall(root, walls, { id: 'south', a: [-0.05, ROOM_L + 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: C0, material: wallMat, top: gable(-0.05),
+  addWall(root, walls, { id: 'south', ...at0.south, material: wallMat,
     openings: [op('door-back', 0.77, 1.59, 0, 1.98, 'door')] });
-  addWall(root, walls, { id: 'east', a: [ROOM_W + 0.05, -0.05], b: [ROOM_W + 0.05, KITCHEN_Z - 0.05], center: C0, material: wallMat,
+  addWall(root, walls, { id: 'east', ...at0.east, material: wallMat,
     openings: [op('win-e1', 0.25, 1.98, 1.5, 1.92), op('win-e2', 2.59, 3.15, 1.5, 1.92)] });
-  addWall(root, walls, { id: 'step', a: [ROOM_W + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, KITCHEN_Z - 0.05], center: [3.0, 5.4], material: wallMat });
-  addWall(root, walls, { id: 'bath', a: [BATH_E + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: [3.0, 5.4], material: wallMat,
+  addWall(root, walls, { id: 'step', ...at0.step, material: wallMat });
+  addWall(root, walls, { id: 'bath', ...at0.bath, material: wallMat,
     openings: [op('win-bath', 0.8, 1.35, 1.25, 1.85)] });
   // bathroom walls: always cut low so they never block the view
-  addWall(root, walls, { id: 'inner', a: [RIDGE_X, KITCHEN_Z], b: [ROOM_W + 0.05, KITCHEN_Z], center: [2.9, 5.4], interior: true, cut: 1.0,
+  addWall(root, walls, { id: 'inner', ...at0.inner, interior: true, cut: 1.0,
     openings: [op('door-bath', 0.56, 1.32, 0, 1.95, 'door', { glass: false })] });
-  addWall(root, walls, { a: [RIDGE_X + 0.03, KITCHEN_Z], b: [RIDGE_X + 0.03, ROOM_L], center: [2.9, 5.4], interior: true, cut: 1.0 });
-
-  // ridge beam + the posts that carry it
-  const beam = group(root); beam.userData.noBake = true; // hidden while editing the room: it hangs in front of the windows
-  B(beam, 0.065, 0.26, ROOM_L + 0.2, COL.beam, RIDGE_X, 2.3, ROOM_L / 2, 0.01);
-  for (const z of [-0.05, KITCHEN_Z, ROOM_L + 0.05]) B(root, 0.1, 2.3, 0.1, COL.beam, RIDGE_X, 0, z, 0.01);
+  addWall(root, walls, { ...at0.part, interior: true, cut: 1.0 });
+  const partWall = walls.at(-1);
 
   /* north wall: wood cabinet + turntable, whiteboard, AC */
   const ws = item('record-cabinet', '唱片柜', group(root, 0.395, 0, 0.17));
@@ -597,7 +598,9 @@ export function buildWorld(scene, { posts = [] } = {}) {
 
   /* back: the redwood deck (photo) and a bigger vegetable garden right after it */
   const DECK = '#b4553a', DECK2 = '#a24a31';
-  const deck = group(root, 0, 0, 0);
+  const yard = group(root), side = group(root); // yard: moves with the back wall; side: moves with the east wall
+  yard.userData.noBake = side.userData.noBake = true;
+  const deck = group(yard);
   const dz0 = ROOM_L + 0.12, dz1 = ROOM_L + 2.3, dx0 = -0.15, dx1 = 4.3;
   for (let x = dx0, i = 0; x < dx1 - 0.01; x += 0.14, i++) B(deck, 0.13, 0.04, dz1 - dz0, i % 2 ? DECK : DECK2, x + 0.065, -0.06, (dz0 + dz1) / 2, 0.006);
   B(deck, dx1 - dx0, 0.24, dz1 - dz0, '#6e3a28', (dx0 + dx1) / 2, -0.3, (dz0 + dz1) / 2, 0.01);
@@ -624,12 +627,12 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const bulbs = [];
   for (let i = 0; i <= 14; i++) {
     const x = dx0 + (i / 14) * (dx1 - dx0);
-    const b = S(root, 0.025, new THREE.MeshStandardMaterial({ color: '#ffe3a3', emissive: '#ffcf6b', emissiveIntensity: 0, flatShading: true }), x, 0.95 - Math.sin((i / 14) * Math.PI * 3) * 0.06 + 0.12, dz1, 0);
+    const b = S(yard, 0.025, new THREE.MeshStandardMaterial({ color: '#ffe3a3', emissive: '#ffcf6b', emissiveIntensity: 0, flatShading: true }), x, 0.95 - Math.sin((i / 14) * Math.PI * 3) * 0.06 + 0.12, dz1, 0);
     b.userData.noBake = true;
     bulbs.push(b);
   }
 
-  const garden = hot('garden', group(root, 0, 0, 0));
+  const garden = hot('garden', group(yard));
   const gz = dz1 + 0.75;
   const plants = [];
   const beds = [[0.15, gz, 'lettuce'], [1.95, gz, 'tomato'], [3.75, gz, 'carrot'], [0.15, gz + 1.3, 'tomato'], [1.95, gz + 1.3, 'carrot'], [3.75, gz + 1.3, 'lettuce']];
@@ -646,7 +649,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   // fence around the garden
   const fz0 = gz - 0.45, fz1 = gz + 1.85, fx0 = -0.85, fx1 = 4.75;
   const fence = (x0, z0, x1, z1, gap) => {
-    const len = Math.hypot(x1 - x0, z1 - z0), fg = group(root, x0, -0.3, z0, -Math.atan2(z1 - z0, x1 - x0));
+    const len = Math.hypot(x1 - x0, z1 - z0), fg = group(yard, x0, -0.3, z0, -Math.atan2(z1 - z0, x1 - x0));
     for (let u = 0; u <= len; u += 0.22) { if (gap && u > gap[0] && u < gap[1]) continue; B(fg, 0.06, 0.5, 0.03, '#efe6d2', u, 0, 0, 0.01); }
     B(fg, gap ? gap[0] : len, 0.04, 0.02, '#e2d6bf', (gap ? gap[0] : len) / 2, 0.3, 0.02, 0.004);
     if (gap) B(fg, len - gap[1], 0.04, 0.02, '#e2d6bf', (gap[1] + len) / 2, 0.3, 0.02, 0.004);
@@ -654,17 +657,17 @@ export function buildWorld(scene, { posts = [] } = {}) {
   fence(fx0, fz0, fx0, fz1); fence(fx1, fz0, fx1, fz1); fence(fx0, fz1, fx1, fz1);
   fence(fx0, fz0, fx1, fz0, [2.75, 3.55]);
   // a lemon tree in the corner
-  const lemon = tree(root, 5.6, fz1 - 0.2, 1.0, 21);
+  const lemon = tree(yard, 5.6, fz1 - 0.2, 1.0, 21);
   for (let i = 0; i < 7; i++) S(lemon, 0.05, '#f3d34a', Math.cos(i * 1.7) * 0.35, 1.0 + (i % 3) * 0.22, Math.sin(i * 1.7) * 0.35, 0);
   // the watering can: visitors can water the garden (see js/play.js)
-  const can = group(root, 1.1, -0.3, fz0 - 0.2);
+  const can = group(yard, 1.1, -0.3, fz0 - 0.2);
   can.userData.play = 'water';
   C(can, 0.1, 0.11, 0.22, '#4fa3a5', 0, 0, 0, 10);
   const spout = C(can, 0.015, 0.022, 0.24, '#4fa3a5', 0.14, 0.1, 0, 6); spout.rotation.z = -0.9;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 5, 10, Math.PI), mat('#3f8f91')); handle.position.y = 0.22; can.add(handle);
-  for (let i = 0; i < 4; i++) { const st = C(root, 0.16, 0.17, 0.04, '#c8bfb2', 2.15 + (i % 2) * 0.12, -0.3, dz1 + 0.55 + i * 0.0, 8); st.scale.z = 0.8; }
-  tree(root, -1.6, 1.2, 1.3, 1); tree(root, 5.3, 1.8, 1.1, 2); tree(root, -1.9, 7.4, 1.0, 3); tree(root, -1.8, 11.5, 1.3, 4); tree(root, 3.0, 13.6, 1.5, 5);
-  for (const [x, z, s] of [[-0.9, 3.4, 0.35], [4.6, 3.6, 0.3], [4.9, -0.6, 0.3], [-1.2, 9.6, 0.3]]) S(root, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
+  for (let i = 0; i < 4; i++) { const st = C(yard, 0.16, 0.17, 0.04, '#c8bfb2', 2.15 + (i % 2) * 0.12, -0.3, dz1 + 0.55 + i * 0.0, 8); st.scale.z = 0.8; }
+  tree(root, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); tree(yard, -1.9, 7.4, 1.0, 3); tree(yard, -1.8, 11.5, 1.3, 4); tree(yard, 3.0, 13.6, 1.5, 5);
+  for (const [p, x, z, s] of [[root, -0.9, 3.4, 0.35], [side, 4.6, 3.6, 0.3], [side, 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
 
   // garden growth: 0 → 1 makes the plants fuller (driven by visitors watering)
   function setGrowth(k) {
@@ -692,6 +695,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
   room.finish();
+  bakeStatic(yard); bakeStatic(side);
   for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
 
   /* windows list (for the night glow) */
@@ -732,26 +736,58 @@ export function buildWorld(scene, { posts = [] } = {}) {
   /* the little me, the cats and the lamp light follow the furniture they belong to */
   const follow = [];
   const at = (id, v, fn) => { const where = room.anchor(id, v.x, v.y, v.z); follow.push(() => fn(where())); };
-  const me = (name, id, away) => {
+  const me = (name, id, gone) => {
     const s = spots[name], home = { pos: s.pos.clone(), rotY: s.rotY, pose: s.pose };
-    at(id, home.pos, (w) => { if (w) { s.pos.copy(w.pos); s.rotY = home.rotY + w.turn; s.pose = home.pose; } else { s.pos.copy(away.pos || home.pos); s.rotY = home.rotY; s.pose = away.pose; } });
+    at(id, home.pos, (w) => { if (w) { s.pos.copy(w.pos); s.rotY = home.rotY + w.turn; s.pose = home.pose; } else { s.pos.copy(gone.pos || home.pos); s.rotY = home.rotY; s.pose = gone.pose; } });
   };
   me('desk', 'desk-chair', { pose: 'stand' });
   me('bed', 'bed-grey', { pose: 'sleep', pos: new THREE.Vector3(1.45, 0.03, 2.6) }); // no bed: she sleeps on the floor
   me('kitchen', 'stove', { pose: 'stand' });
   me('guitar', 'stool', { pose: 'stand' });
   for (const l of lamps) if (l.on) at(l.on, l.pos.clone(), (w) => { l.off = !w; if (w) l.pos.copy(w.pos); });
+  /* another size: the shell is built again, the yard and the trees step aside, and views and spots follow */
+  const gardenCenter = new THREE.Vector3(2.0, -0.3, gz + 0.6), gardenSpot = spots.garden.pos.z, gardenZ = gardenCenter.z;
+  let away = 0; // how far the back wall is from where it was built
+  function resize(s) {
+    buildShell(s);
+    const to = wallSpecs(s);
+    for (const w of walls) w.reshape(w === partWall ? to.part : to[w.id]);
+    away = lengthOf(s) - ROOM_L;
+    yard.position.z = away;
+    side.position.x = Math.max(0, widest(s) - widest(ORIGINAL));
+    gardenCenter.z = gardenZ + away; spots.garden.pos.z = gardenSpot + away;
+  }
+  const inHouse = (x, z, y = 0) => { const [dx, dz] = shiftBox([x, x, z, z], ORIGINAL, room.size); return new THREE.Vector3(x + dx, y, z + dz); };
+  // A sticky note on a wall, on the floor or in the yard: the returned function says where it is after the house changed size.
+  function noteAnchor(p, n) {
+    const from = room.size, back = away;
+    for (const w of walls) {
+      if (!w.id || !w.group.visible) continue;
+      const { u, inset } = room.onWall(w, p.x, p.z);
+      if (u < -0.1 || u > w.len + 0.1 || p.y < 0 || Math.min(Math.abs(inset), Math.abs(inset + 0.1)) > 0.05 || Math.abs(n.dot(w.n)) < 0.7) continue;
+      const out = n.dot(w.n) > 0 ? 1 : -1;
+      return () => {
+        const to = Math.max(0.1, Math.min(w.len - 0.1, shiftU(w.id, u, from, room.size))), q = room.wallPose(w, to, inset);
+        return { pos: new THREE.Vector3(q.x, Math.min(p.y, w.top(to) - 0.12), q.z), normal: w.n.clone().multiplyScalar(out) };
+      };
+    }
+    const E = widest(from), L = lengthOf(from);
+    if (p.x > 0 && p.x < E && p.z > 0 && p.z < L) return () => { const [dx, dz] = shiftBox([p.x, p.x, p.z, p.z], from, room.size); return { pos: new THREE.Vector3(p.x + dx, p.y, p.z + dz), normal: n.clone() }; };
+    if (p.z > L && p.x > -3 && p.x < 6.5) return () => ({ pos: new THREE.Vector3(p.x, p.y, p.z + away - back), normal: n.clone() });
+    return () => ({ pos: p.clone(), normal: n.clone() });
+  }
+
   const catWhere = catPlaces.map((c) => (c.on ? room.anchor(c.on, ...c.p) : null));
   function setLayout(layout) {
     room.apply(layout);
     for (const f of follow) f();
     catSpots.length = 0;
     catPlaces.forEach((c, i) => {
-      const w = catWhere[i] ? catWhere[i]() : { pos: new THREE.Vector3(...c.p) };
+      const w = catWhere[i] ? catWhere[i]() : { pos: inHouse(c.p[0], c.p[2], c.p[1]) };
       if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit });
     });
   }
   setLayout(null);
 
-  return { root, room, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter: new THREE.Vector3(2.0, -0.3, gz + 0.6) };
+  return { root, room, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
 }
