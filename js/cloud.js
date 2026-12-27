@@ -165,8 +165,14 @@ export async function askRoom(body) {
   throw new Error(code);
 }
 
+// What is left of this member's AI allowance this month, in dollars → { left, cap }.
+export async function aiLeft() {
+  const r = ok(await sb.rpc('ai_left'));
+  return r && { left: Math.max(0, r.cap - r.used) / 1e6, cap: r.cap / 1e6 };
+}
+
 if (AI_TRANSLATE) setTranslator((texts, to) => askRoom({ step: 'translate', texts, to }).then((r) => r.texts, (e) => {
-  if (['no_key', 'bad_key', 'limit', 'not_member', 'bad_request'].includes(e.message)) translatorBroke();
+  if (['no_key', 'bad_key', 'limit', 'allowance', 'not_member', 'bad_request'].includes(e.message)) translatorBroke(e.message);
   throw e;
 }));
 

@@ -146,9 +146,9 @@ export function field(item, name) {
 // AI_TRANSLATE = false takes the switch away for everybody). Neither: the reader gets a button, see bilingual().
 const DIR = isEn ? { sourceLanguage: 'zh', targetLanguage: 'en' } : { sourceLanguage: 'en', targetLanguage: 'zh' };
 const AI_KEY = 'xw-ai-tr';
-let server = null, broken = false, local = null; // broken: no use asking again until the page is opened anew
+let server = null, broken = '', local = null; // broken: why there is no use asking again until the page is opened anew
 export const setTranslator = (fn) => { server = fn; }; // fn([texts], 'zh' | 'en') → [texts]
-export const translatorBroke = () => { broken = true; };
+export const translatorBroke = (why) => { broken = why; };
 export const aiTranslate = {
   offered: () => !!server,
   on: () => !!server && localStorage.getItem(AI_KEY) === '1',
@@ -234,6 +234,7 @@ export function bilingual(els, { small = false } = {}) {
       b.disabled = false; b.textContent = L('用 Google 翻译打开 ↗', 'Open in Google Translate ↗');
       b.onclick = (ev) => { ev.stopPropagation(); window.open(googleTranslateUrl(all), '_blank', 'noopener'); };
     }));
+    if (broken === 'allowance') note.append(' · ' + L('你这个月的 AI 额度用完了', 'Your AI allowance for this month is used up'));
     if (aiTranslate.offered() && !aiTranslate.on()) note.append(' · ', link(L('打开 AI 自动翻译', 'Turn on AI translation'), async (e) => {
       aiTranslate.set(true); e.currentTarget.disabled = true; e.currentTarget.textContent = L('翻译中…', 'Translating…');
       (await run(false)) ? show(true) : offer();

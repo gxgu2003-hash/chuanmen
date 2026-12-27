@@ -26,6 +26,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 
 - `bun test/rules.js`：数据库规则，谁能看、谁能改。
 - `bun test/languages.js`：每句界面文字都有英文（环境变量 `TYPESCRIPT` 指向装了 `typescript` 的文件夹）。
+- `bun test/allowance.js`：AI 用量是不是每次都记账、到了限额就停（用假的 AI，不花钱）。
 - `bun test/names.js`：有没有用到却忘了引入的东西（同样要 `TYPESCRIPT`）。上线前跑。
 - `bun test/server.js 5190`：网站加一个假的 Supabase，用的是真规则，可以随便注册试用。
 
@@ -45,6 +46,8 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 2. Supabase → Edge Functions → Secrets：名字 `ANTHROPIC_API_KEY`，值填 key。key 只放在这里，绝不放进仓库。
 3. 部署函数 `supabase/functions/read-room`。
 
+每个成员每月有 2 美元的 AI 额度，照片、文字搭房间、宠物、物品、翻译都算在里面，每月 1 号（UTC）重新开始。按真实用量记在 `ai_usage` 表，只有服务器函数能改；调用前先占一个估计数，快到头时可能超出一两毛。改额度：`supabase/schema.sql` 里的 `ai_cap()`。总上限另在 Console 的 Spend limits 设。
+
 只有成员能调用。照片只转发给 Anthropic，串门不保存；Anthropic 可能保留最多 30 天。
 
 ## 中文和英文
@@ -52,7 +55,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 - 每个人看自己的语言：第一次按浏览器的语言，之后按右上角的「EN / 中文」。只影响自己看到的。
 - 界面文字在代码里写中文，英文在 `js/en.js`（中文 → 英文）。`dom.js` 的 `h()` 和 `toast()` 自动查；带数字、名字的句子用 `` T`…${x}…` ``。新加一句中文，就在 `js/en.js` 加一行。
 - 成员写的东西（帖子、想法、便签、回复）存原文，读的人语言不同就在原处翻译，下面写着「自动翻译 · 看原文」。作者自己写了另一种语言的版本，就用作者的。人名不翻译。
-- 谁来翻译：先用浏览器自带的（电脑上的 Chrome，免费）；没有的话显示「翻译」按钮，点了打开 Google 翻译。每个人还可以自己打开「AI 自动翻译」（账号菜单里，或者「翻译」旁边），默认关，记在这个浏览器里。打开后由函数 `read-room` 翻译，费用算在管理员的 Anthropic key 上，文字会发给 Anthropic。目前没有每人的用量限制，总量看 Console 的 Spend limits。`js/config.js` 的 `AI_TRANSLATE` 改成 `false`，所有人的开关都收走。
+- 谁来翻译：先用浏览器自带的（电脑上的 Chrome，免费）；没有的话显示「翻译」按钮，点了打开 Google 翻译。每个人还可以自己打开「AI 自动翻译」（账号菜单里，或者「翻译」旁边），默认关，记在这个浏览器里。打开后由函数 `read-room` 翻译，费用算在管理员的 Anthropic key 上，文字会发给 Anthropic。`js/config.js` 的 `AI_TRANSLATE` 改成 `false`，所有人的开关都收走。
 
 ## 要知道的
 

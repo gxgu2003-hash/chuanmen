@@ -243,6 +243,7 @@ export async function peekHouse() { ahead = undefined; return (ahead = await loa
 export async function builtWorlds() { return cloud().builtWorlds(); }
 export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
 export async function askRoom(body) { return cloud().askRoom(body); }
+export async function aiLeft() { return cloud().aiLeft(); }
 export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) { await C.saveHouse(house, scene); return localStorage.removeItem(NO_HOUSE()); } writeKey(inScene(KEYS.house, scene), house); }
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {

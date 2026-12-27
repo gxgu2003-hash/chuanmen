@@ -93,13 +93,15 @@ async function storage(req, path, q) {
   return json({ Key: 'media/' + name, Id: crypto.randomUUID() });
 }
 // The photo AI (supabase/functions/read-room) with a made-up answer; switched on with /test/ai.
-let translate = false, translated = 0, ai = false, thingFails = false;
+let translate = false, translated = 0, aiPrice = 1000, ai = false, thingFails = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
   const { step, images, items, text, answers, what, texts, to } = await req.json();
   if (step === 'hello') return json({ ready: ai });
   if (!ai) return json({ error: 'no_key' }, 501);
+  const { rows: [{ v: month }] } = await as('service_role', 'select public.ai_take($1, $2) v', [userOf(req), aiPrice]); // every made-up answer costs the same
+  if (!month) return json({ error: 'allowance' }, 429);
   if (step === 'translate') return translated++, json({ texts: texts.map((x) => (to === 'en' ? `EN<${x.length}>` : `中文<${x.length}>`)) });
   if (step === 'brief') {
     await wait(400);
@@ -136,6 +138,7 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
     if (pathname === '/test/confirm') return json(waiting.delete(q.get('email')));
     if (pathname === '/test/thing') return json((thingFails = q.get('fails') === '1'));
     if (pathname === '/test/translate') return json(q.has('on') ? (translate = q.get('on') === '1') : translated); // without on: how often it was asked
+    if (pathname === '/test/price') return json((aiPrice = +q.get('micro')));
     if (pathname === '/test/ai') return json((ai = q.get('on') === '1'));
     if (pathname === '/functions/v1/read-room') return req.method === 'OPTIONS' ? new Response('ok') : await functions(req);
     for (const [at, run] of [['/auth/v1/', auth], ['/rest/v1/', rest], ['/storage/v1/', storage]]) if (pathname.startsWith(at)) return await run(req, decodeURIComponent(pathname.slice(at.length)), q);

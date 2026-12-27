@@ -77,5 +77,16 @@ for (const t of ['members', 'worlds', 'invites', 'posts', 'ideas', 'site', 'thin
 }
 check('no code: taken', no(await as(X, `select taken_slots('${WA}')`))); check('no code: water', !!(await as(X, `select bump_counter('${WA}', 'water')`)).err);
 check('no code: note', !!(await as(X, `insert into notes (id, world, text) values ('x', '${WA}', 'hi')`)).err); check('no code: photo', !!(await put(X, X)).err);
+// AI allowance: only the server function takes from it, and never past the limit
+const S = 'service_role', left = async (u) => (await as(u, 'select ai_left() v')).rows?.[0].v, take = async (u, n) => (await as(S, 'select ai_take($1, $2) v', [u, n])).rows?.[0].v;
+r = await left(C); check('full allowance', r.cap === 2000000 && r.used === 0, r);
+const m1 = await take(C, 1500000); check('take', !!m1); check('not past the limit', !(await take(C, 600000))); check('the rest fits', !!(await take(C, 500000))); check('then nothing', !(await take(C, 1)));
+check('everybody has their own', !!(await take(D, 100)) && (await left(D)).used === 100);
+await as(S, 'select ai_settle($1, $2, $3)', [C, m1, -1900000]); r = await left(C); check('settled', r.used === 100000, r);
+await as(S, 'select ai_settle($1, $2, $3)', [C, m1, -9e6]); check('never below zero', (await left(C)).used === 0);
+await db.query(`insert into ai_usage values ($1, '2020-01-01', 2000000)`, [C]); check('a new month is full again', (await left(C)).used === 0);
+check('no negative take', !!(await as(S, 'select ai_take($1, -5)', [C])).err);
+for (const u of [A, C, X, null]) check('members cannot touch the books', !!(await as(u, `select ai_take('${C}', 1)`)).err && !!(await as(u, `select ai_settle('${C}', '${new Date().toISOString().slice(0, 10)}', -1)`)).err && !!(await as(u, 'select * from ai_usage')).err && !!(await as(u, `update ai_usage set used = 0`)).err);
+check('no code: no allowance', !(await left(X)));
 const next = (await as(A, 'select new_invite() c')).rows?.[0].c; check('new code', next && next !== code); check('old code dead', !!(await as(X, `select join_village('${code}', 'x')`)).err);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

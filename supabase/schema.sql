@@ -262,6 +262,37 @@ drop policy if exists "media delete" on storage.objects;
 create policy "media delete" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
 
+-- ---------- AI allowance: what every member may spend of the admin's Anthropic credit in a month ----------
+-- In millionths of a US dollar; months start on the 1st, UTC. Only the server function (read-room) writes it: it takes an estimate
+-- before it asks the AI (ai_take: null when there is not enough left) and corrects it to the real cost afterwards (ai_settle).
+create table if not exists public.ai_usage (
+  member uuid not null references public.members (user_id) on delete cascade, month date not null,
+  used bigint not null default 0 check (used >= 0), primary key (member, month));
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+create or replace function public.ai_cap() returns bigint language sql immutable set search_path = '' as $$ select 2000000::bigint $$; -- 2 dollars
+create or replace function public.ai_left() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('cap', public.ai_cap(), 'used', coalesce((select used from public.ai_usage where member = auth.uid() and month = date_trunc('month', now() at time zone 'utc')::date), 0))
+  where public.is_member()
+$$;
+create or replace function public.ai_take(p_member uuid, p_amount bigint) returns date
+language plpgsql security definer set search_path = '' as $$
+declare m date := date_trunc('month', now() at time zone 'utc')::date; got date;
+begin
+  if p_amount is null or p_amount <= 0 then raise exception 'bad amount'; end if;
+  insert into public.ai_usage (member, month) values (p_member, m) on conflict do nothing;
+  update public.ai_usage set used = used + p_amount where member = p_member and month = m and used + p_amount <= public.ai_cap() returning month into got;
+  return got;
+end $$;
+create or replace function public.ai_settle(p_member uuid, p_month date, p_change bigint) returns void
+language sql security definer set search_path = '' as $$
+  update public.ai_usage set used = greatest(used + p_change, 0) where member = p_member and month = p_month
+$$;
+revoke execute on function public.ai_cap(), public.ai_left(), public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) from public, anon, authenticated;
+grant execute on function public.ai_left() to authenticated;
+grant execute on function public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) to service_role;
+
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
   where not exists (select 1 from public.invites) and not exists (select 1 from public.members);

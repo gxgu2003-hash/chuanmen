@@ -10,7 +10,7 @@ import { standardOpenings } from './starter.js';
 
 export const MAX_PHOTOS = 8;
 const SAY = {
-  no_key: 'AI 生成还没开通', bad_key: 'AI 生成的设置有问题，告诉管理员一声', limit: '这个月的生成次数用完了，先自己搭，下个月再试', busy: '现在用的人太多，等一两分钟再试',
+  no_key: 'AI 生成还没开通', bad_key: 'AI 生成的设置有问题，告诉管理员一声', allowance: '你这个月的 AI 额度不够了，下个月 1 号恢复。先自己动手，不受影响', limit: '大家这个月的 AI 额度用完了，先自己搭，下个月再试', busy: '现在用的人太多，等一两分钟再试',
   offline: '连不上，检查一下网络再试', not_member: '要先登录', refusal: '这些照片处理不了，换几张只有房间的试试', bad_image: '有照片打不开或者太大，换一张试试', not_a_room: '没看出这是一个房间。换几张能看到墙、地板和家具的照片试试',
 };
 const SAY_WORDS = { refusal: '这段描述处理不了，换个说法试试', not_a_room: '没看出想要什么样的地方。说说这个房间是做什么用的、想要什么感觉', bad_text: '描述太长或者是空的，改一改再试' };

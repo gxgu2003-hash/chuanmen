@@ -186,6 +186,19 @@ function question(body: any): string | { step: string; images: string[]; ask: st
   return { step, images, ask: words ? `The room:\n${text}\n\nBuild these pieces of it:\n${lines.join("\n")}` : `Build these pieces from the photos:\n${lines.join("\n")}` };
 }
 
+// Every member has a monthly allowance (supabase/schema.sql: ai_usage). Amounts in millionths of a dollar, which is dollars per million
+// tokens times tokens. Before a question an estimate is taken from it, so that several at once cannot run past it; then the real cost.
+// The first look at a room is only started when there is enough left for the furniture too.
+const PRICE: Record<string, [number, number]> = { [MODEL]: [4, 20], [TRANSLATOR]: [0.1, 0.5] };
+const FALLBACK: [number, number] = [5, 25]; // a model that took over after a refusal
+const estimate = (step: string, photos: number, chars: number) => step === "translate" ? 500 + chars * 2 : ({ room: 400_000, thing: 120_000, pieces: 120_000, brief: 30_000 }[step] ?? 400_000) + photos * 12_000;
+// deno-lint-ignore no-explicit-any
+function cost(model: string, usage: any): number {
+  const of = (u: any, [i, o]: [number, number]) => ((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0)) * i + (u.output_tokens || 0) * o;
+  const tries = Array.isArray(usage?.iterations) && usage.iterations.length ? usage.iterations : null; // each try, when there was more than one
+  return Math.ceil(tries ? tries.reduce((n: number, u: any) => n + of(u, u.type === "fallback_message" ? FALLBACK : PRICE[model]), 0) : of(usage, PRICE[model]));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "bad_request" });
@@ -202,6 +215,18 @@ Deno.serve(async (req) => {
   const q = job ? null : question(body);
   if (typeof q === "string") return reply(400, { error: q });
 
+  const { data: { user } } = await sb.auth.getUser((req.headers.get("Authorization") ?? "").replace(/^Bearer /i, ""));
+  if (!user) return reply(403, { error: "not_member" });
+  const books = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const taken = job ? estimate("translate", 0, job.texts.join("").length) : estimate((q as { step: string }).step, (q as { images: string[] }).images.length, 0);
+  const { data: month, error: noBooks } = await books.rpc("ai_take", { p_member: user.id, p_amount: taken });
+  if (noBooks) { console.error("read-room allowance:", noBooks.message); return reply(502, { error: "api" }); } // no books, no spending
+  if (!month) return reply(429, { error: "allowance" });
+  const settle = async (real: number) => {
+    const { error } = await books.rpc("ai_settle", { p_member: user.id, p_month: month, p_change: real - taken });
+    if (error) console.error("read-room allowance:", error.message);
+  };
+
   try {
     const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 140_000 }); // the function itself is stopped after 150 seconds
     if (job) {
@@ -210,6 +235,7 @@ Deno.serve(async (req) => {
         output_config: { effort: "low", format: { type: "json_schema", schema: obj({ texts: list(s) }) } },
         system: translate(job.to), messages: [{ role: "user", content: JSON.stringify(job.texts) }],
       });
+      await settle(cost(TRANSLATOR, out.usage));
       console.log(`read-room translate: ${out.stop_reason}, ${job.texts.length} texts, ${out.usage.input_tokens} in / ${out.usage.output_tokens} out`);
       if (out.stop_reason !== "end_turn") return reply(502, { error: String(out.stop_reason) });
       let texts;
@@ -228,6 +254,7 @@ Deno.serve(async (req) => {
       ] }],
     // deno-lint-ignore no-explicit-any
     } as any);
+    await settle(cost(MODEL, msg.usage));
     console.log(`read-room ${q.step}: ${msg.stop_reason}, ${q.images.length} photos, ${msg.usage.input_tokens} in / ${msg.usage.output_tokens} out`);
     if (msg.stop_reason !== "end_turn") return reply(502, { error: msg.stop_reason }); // refusal, max_tokens, schema_enforcement_failed
     // deno-lint-ignore no-explicit-any
@@ -237,6 +264,7 @@ Deno.serve(async (req) => {
     return reply(200, q.step === "brief" ? { brief: answer } : q.step === "room" ? { plan: answer } : q.step === "thing" ? { thing: answer } : { pieces: answer.pieces });
   } catch (e) {
     console.error("read-room:", e instanceof Error ? e.message : e);
+    if (e instanceof Anthropic.APIError && e.status) await settle(0); // turned down: nothing was spent. Cut off halfway: the estimate stays
     if (e instanceof Anthropic.AuthenticationError) return reply(502, { error: "bad_key" });
     if (e instanceof Anthropic.RateLimitError) return reply(502, { error: "busy" });
     if (e instanceof Anthropic.APIError) return reply(502, { error: /usage limit|credit balance/i.test(String(e.message)) ? "limit" : "api" });

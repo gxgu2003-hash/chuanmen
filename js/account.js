@@ -24,6 +24,11 @@ export function mountAccount(host) {
       aiTranslate.offered() ? h('button', { type: 'button', role: 'menuitemcheckbox', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
         h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
       row('退出登录', async () => { await content.signOut(); location.href = 'index.html'; }, 'ac-out'));
+    if (me) { // filled in when it is known
+      const left = h('div', { class: 'ac-left' });
+      menu.querySelector('.ac-who').after(left);
+      content.aiLeft().then((r) => { if (r) left.textContent = T`这个月的 AI 额度还剩 $${r.left.toFixed(2)}（共 $${r.cap}）`; }, () => {});
+    }
     host.append(menu);
     btn.setAttribute('aria-expanded', 'true');
   } }, face(), h('span', { class: 'ac-name' }, name));
