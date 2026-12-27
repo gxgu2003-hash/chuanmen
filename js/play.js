@@ -1,12 +1,10 @@
 // Small, quiet interactions for visitors: petting the cats, waving at me, watering the garden,
-// and the slow unlock of my thoughts. No scores, no progress bars.
+// and the invitation to my ideas. No scores, no progress bars.
 // Visitor state lives on the visitor's device (content.js: loadVisitor/saveVisitor).
 import * as THREE from 'three';
 import * as content from './content.js';
 import { t } from './i18n.js';
 
-const THOUGHT_UNLOCK_SECONDS = 180;   // stay this long (in total, over all visits) …
-const THOUGHT_UNLOCK_VISITS = 3;      // … or come back on this many days
 const LIBRARY_AFTER = 3;              // thoughts read before the invitation to the library
 
 export function createPlay({ scene, world, avatar, toast, isOwner }) {
@@ -101,8 +99,7 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
   const growthOf = (n) => Math.min(1, n / 30);
   Promise.resolve(content.loadPlay()).then((p) => world.setGrowth(growthOf(p.water)));
 
-  /* ---------- thoughts: slow to unlock ---------- */
-  function thoughtsUnlocked() { return isOwner() || v.seconds >= THOUGHT_UNLOCK_SECONDS || v.visits >= THOUGHT_UNLOCK_VISITS; }
+  /* ---------- thoughts: a few of them open the ideas library ---------- */
   function libraryUnlocked() { return isOwner() || v.thoughtsRead >= LIBRARY_AFTER; }
   function readThought() {
     v.thoughtsRead += 1; content.saveVisitor(v);
@@ -114,5 +111,5 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
     m.querySelector('[data-no]').onclick = () => { m.hidden = true; };
   }
 
-  return { petCat, wave, water, step, busy, thoughtsUnlocked, libraryUnlocked, readThought, visitor: v };
+  return { petCat, wave, water, step, busy, libraryUnlocked, readThought, visitor: v };
 }

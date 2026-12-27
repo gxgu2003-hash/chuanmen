@@ -5,7 +5,7 @@
 }
 .re[hidden] { display: none; }
 body.editing #scene { right: 360px; }
-body.editing :is(.hud, .owner-bar, .clock, .tip, .thought, .note-pin) { display: none; }
+body.editing :is(.hud, .owner-bar, .clock, .tip, .thought, .thought-cue, .note-pin) { display: none; }
 body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 
 .re-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }

@@ -345,17 +345,20 @@ function placeMe() {
 function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
 $('#status').addEventListener('click', () => { goView(sceneOfAct()); });
 
-/* ---------------- thought bubbles (slow to unlock) ---------------- */
+/* ---------------- thought bubbles: the first half a minute after arriving, then about every 30 seconds ---------------- */
+const FIRST_THOUGHT = 30000, THOUGHT_GAP = [25000, 40000], THOUGHT_STAYS = 10000;
 const bubble = $('#thought');
-let bubbleIdea = null, bubbleUntil = 0, nextBubble = performance.now() + 15000, bubbleMode = '';
+let bubbleIdea = null, bubbleUntil = 0, nextBubble = Infinity, // set at boot
+  bubbleMode = '';
 function bubbleText(text, more) {
   bubble.textContent = text;
   const m = document.createElement('small'); m.className = 'th-talk'; m.textContent = more;
   bubble.append(m);
 }
 function showThought() {
-  if (!avatar.group.visible || !data.ideas.length || !play.thoughtsUnlocked()) return;
-  bubbleIdea = data.ideas[Math.floor(Math.random() * data.ideas.length)];
+  if (!avatar.group.visible || !data.ideas.length) return;
+  const others = data.ideas.filter((i) => i.id !== bubbleIdea?.id); // not the same one twice in a row
+  bubbleIdea = (others.length ? others : data.ideas)[Math.floor(Math.random() * (others.length || data.ideas.length))];
   const t = field(bubbleIdea, 'text').text;
   const short = (s) => (s.length > (isEn ? 40 : 18) ? s.slice(0, isEn ? 40 : 18) + '…' : s);
   bubbleMode = 'peek';
@@ -364,8 +367,8 @@ function showThought() {
   bubbleText(icon + short(t), tr('thought.open'));
   if (isEn && !field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubbleText(icon + short(o), tr('thought.open')); });
   bubble.hidden = false;
-  bubbleUntil = performance.now() + 8000;
-  avatar.look(8000);
+  bubbleUntil = performance.now() + THOUGHT_STAYS;
+  avatar.look(THOUGHT_STAYS);
 }
 function sayHi() {
   bubbleMode = 'hi';
@@ -397,15 +400,42 @@ async function tellAnswers() {
   nextBubble = Math.max(nextBubble, bubbleUntil + 15000);
 }
 function stepBubble(now) {
-  if (now > nextBubble) { nextBubble = now + 25000 + Math.random() * 25000; if (!panel.isOpen() && !talk.isOpen() && bubble.hidden) showThought(); }
-  if (bubble.hidden) return;
-  if (now > bubbleUntil || panel.isOpen() || !avatar.group.visible) { bubble.hidden = true; return; }
-  const p = avatar.headPos().project(camera);
-  if (p.z > 1) { bubble.style.visibility = 'hidden'; return; }
-  bubble.style.visibility = '';
-  bubble.style.left = ((p.x + 1) / 2) * innerWidth + 'px';
-  bubble.style.top = ((1 - p.y) / 2) * innerHeight + 'px';
+  const busy = panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing;
+  if (now > nextBubble) {
+    if (busy) nextBubble = now + 4000; // wait until they are back in the room
+    else { nextBubble = now + THOUGHT_GAP[0] + Math.random() * (THOUGHT_GAP[1] - THOUGHT_GAP[0]); if (bubble.hidden) showThought(); }
+  }
+  if (bubble.hidden || busy || !avatar.group.visible) { cue.hidden = true; if (busy || !avatar.group.visible) bubble.hidden = true; return; }
+  const p = avatar.headPos().project(camera), behind = p.z > 1;
+  const x = ((p.x + 1) / 2) * innerWidth, y = ((1 - p.y) / 2) * innerHeight;
+  const away = behind || x < 10 || x > innerWidth - 10 || y < 60 || y > innerHeight - 20;
+  if (away && bubbleMode !== 'hi') { // she has something to say but is out of sight: point to her, and keep it until they have seen it
+    bubbleUntil = now + THOUGHT_STAYS;
+    nextBubble = Math.max(nextBubble, bubbleUntil + 15000);
+    pointAt(behind ? innerWidth - x : x, behind ? innerHeight * 2 : y); // behind the camera: down and to the mirrored side
+  } else cue.hidden = true;
+  if (now > bubbleUntil) { bubble.hidden = true; return; }
+  bubble.style.visibility = away ? 'hidden' : '';
+  bubble.style.left = x + 'px';
+  bubble.style.top = y + 'px';
 }
+// The "!" at the edge of the screen, with its tip towards her. Tapping it takes them there.
+const cue = $('#thought-cue');
+function pointAt(x, y) {
+  const phone = innerWidth <= 760, side = 52, top = phone ? 124 : 96, bottom = innerHeight - (owner() && phone ? 200 : 104);
+  const cx = innerWidth / 2, cy = (top + bottom) / 2, dx = x - cx, dy = y - cy;
+  const k = Math.min(1, (cx - side) / Math.max(1, Math.abs(dx)), (bottom - top) / 2 / Math.max(1, Math.abs(dy)));
+  cue.style.left = cx + dx * k + 'px';
+  cue.style.top = cy + dy * k + 'px';
+  cue.style.setProperty('--turn', Math.atan2(dy, dx) + 'rad');
+  cue.hidden = false;
+}
+cue.addEventListener('click', () => {
+  const name = sceneOfAct(), v = viewPose(name), head = avatar.headPos();
+  currentView = name; paintScenes(); finder.clear();
+  returnPose = null;
+  flyTo(head, head.clone().add(v.pos.sub(v.target).multiplyScalar(0.7)), 1200);
+});
 
 /* ---------------- cats ---------------- */
 const cats = world.cats.map((g, i) => {
@@ -831,6 +861,7 @@ window.__xw = {
     await reload();
     tick(true);
   });
+  nextBubble = performance.now() + FIRST_THOUGHT;
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);
