@@ -1,4 +1,4 @@
-// Photos of a room → the pieces of a house (starter.js: makeHouse). The photos go to our own server function
+// Photos of a room, or a description of one → the pieces of a house (starter.js: makeHouse). They go to our own server function
 // (supabase/functions/read-room), which shows them to Claude; 串门 does not keep them.
 // Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
 // Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
@@ -9,10 +9,11 @@ import { standardOpenings } from './starter.js';
 
 export const MAX_PHOTOS = 8;
 const SAY = {
-  no_key: '照片生成还没开通', bad_key: '照片生成的设置有问题，告诉管理员一声', limit: '这个月的照片生成次数用完了，先自己搭，下个月再试', busy: '现在用的人太多，等一两分钟再试',
+  no_key: 'AI 生成还没开通', bad_key: 'AI 生成的设置有问题，告诉管理员一声', limit: '这个月的生成次数用完了，先自己搭，下个月再试', busy: '现在用的人太多，等一两分钟再试',
   offline: '连不上，检查一下网络再试', not_member: '要先登录', refusal: '这些照片处理不了，换几张只有房间的试试', bad_image: '有照片打不开或者太大，换一张试试', not_a_room: '没看出这是一个房间。换几张能看到墙、地板和家具的照片试试',
 };
-const problem = (e) => new Error(SAY[e?.message] || '这次没生成好，再试一次');
+const SAY_WORDS = { refusal: '这段描述处理不了，换个说法试试', not_a_room: '没看出想要什么样的地方。说说这个房间是做什么用的、想要什么感觉', bad_text: '描述太长或者是空的，改一改再试' };
+const problem = (e, words = false) => new Error((words && SAY_WORDS[e?.message]) || SAY[e?.message] || '这次没生成好，再试一次');
 export const canRead = () => askRoom({ step: 'hello' }).then((r) => !!r?.ready, () => false);
 
 const num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
@@ -26,13 +27,33 @@ const MEANS = {
   printer_3d: ['printer', 'printer'], notebook: ['notebook', 'notebook'], knitting: ['yarn', 'yarn'], calendar: ['calendar', 'calendar'], map: ['map', 'map'], lamp: [null, 'lamp'],
 };
 
+// A wish in a few words → { understood, name, questions: [{ ask, options }], description }. Either up to three questions, or the
+// description. answers: null the first time; then a list of { ask, answer }, and no more questions come.
+export const MAX_WISH = 600;
+export async function readWish(text, answers = null) {
+  let b;
+  try { b = (await askRoom({ step: 'brief', text: text.slice(0, MAX_WISH), ...(answers ? { answers } : {}) })).brief; } catch (e) { throw problem(e, true); }
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  if (!b?.is_room) throw problem({ message: 'not_a_room' }, true);
+  const questions = answers ? [] : (Array.isArray(b.questions) ? b.questions : []).slice(0, 3)
+    .map((q) => ({ ask: str(q?.ask, 80), options: (Array.isArray(q?.options) ? q.options : []).map((o) => str(o, 40)).filter(Boolean).slice(0, 4) })).filter((q) => q.ask);
+  const out = { understood: str(b.understood, 200), name: str(b.name, 12), questions, description: str(b.description, 1500) };
+  if (!questions.length && !out.description) throw problem({ message: 'api' });
+  return out;
+}
+
 export async function readRoom(files, onStep = () => {}) {
   const images = [];
   try { for (const f of files.slice(0, MAX_PHOTOS)) images.push((await shrinkImage(f, 1568, 0.8)).split(',')[1]); } catch { throw problem({ message: 'bad_image' }); }
+  return makeRoom({ images }, onStep);
+}
+export const roomFromWords = (text, onStep = () => {}) => makeRoom({ text: text.slice(0, 1900) }, onStep);
+
+async function makeRoom({ images, text }, onStep) {
   onStep('look', 0);
   let plan;
-  try { plan = (await askRoom({ step: 'room', images })).plan; } catch (e) { throw problem(e); }
-  if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' });
+  try { plan = (await askRoom({ step: 'room', images, text })).plan; } catch (e) { throw problem(e, !!text); }
+  if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' }, !!text);
   const room = layOut(plan);
   onStep('build', 0, room);
   // the shapes: a few pieces per question, with only the photos they are in
@@ -40,10 +61,10 @@ export async function readRoom(files, onStep = () => {}) {
   for (let i = 0; i < todo.length; i += 5) groups.push(todo.slice(i, i + 5));
   let done = 0, failed = 0;
   const ask = async (g) => {
-    const seen = [...new Set(g.flatMap(({ it }) => it.photos))].filter((n) => images[n]).slice(0, 3), pics = (seen.length ? seen : [0]).map((n) => images[n]);
+    const seen = images ? [...new Set(g.flatMap(({ it }) => it.photos))].filter((n) => images[n]).slice(0, 3) : [], pics = images && (seen.length ? seen : [0]).map((n) => images[n]);
     const list = g.map(({ it }) => ({ name: it.name, type: it.type, w: it.dim[0], h: it.dim[1], d: it.dim[2], color: it.color }));
     try {
-      const { pieces } = await askRoom({ step: 'pieces', images: pics, items: list });
+      const { pieces } = await askRoom({ step: 'pieces', images: pics, text, items: list });
       for (const p of pieces || []) { const it = g[p.index]?.it, parts = it && cleanParts(p.parts, it.dim, room.mats); if (parts?.length) it.parts = parts; }
     } catch (e) { console.warn('pieces', e); failed += g.length; } // they keep their simple shape
     onStep('build', (done += g.length) / todo.length);

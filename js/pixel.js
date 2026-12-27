@@ -63,7 +63,11 @@ const SLEEP = [
   'GGGGGGGGGGGGGGGGGGGGGGGG',
 ];
 
-function draw(rows, scale = 1) {
+// The colours of somebody else (avatar.js: look)
+const shade = (c, k) => '#' + [1, 3, 5].map((i) => Math.max(0, Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * k))).toString(16).padStart(2, '0')).join('');
+const palOf = (l) => { const c = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d); return !l ? PAL : { ...PAL, h: c(l.hairColor, PAL.h), H: shade(c(l.hairColor, PAL.h), 1.35), s: c(l.skin, PAL.s), S: shade(c(l.skin, PAL.s), 0.9), w: c(l.top, PAL.w), o: c(l.bottom, PAL.o), O: shade(c(l.bottom, PAL.o), 0.8) }; };
+
+function draw(rows, scale = 1, PAL = palOf()) {
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
   const c = document.createElement('canvas');
   c.width = w * scale; c.height = h * scale;
@@ -77,9 +81,10 @@ function draw(rows, scale = 1) {
 }
 
 // `sit` / `guitarSit` drop the legs so the sprite can sit behind a desk or on a stool.
-export function pixelFrames(scale = 1) {
+export function pixelFrames(scale = 1, look = null) {
+  const pal = palOf(look), d = (rows) => draw(rows, scale, pal);
   return {
-    idle: draw(IDLE, scale), blink: draw(BLINK, scale), guitar: draw(GUITAR, scale), sleep: draw(SLEEP, scale),
-    sit: draw(IDLE.slice(0, 19), scale), sitBlink: draw(BLINK.slice(0, 19), scale), guitarSit: draw(GUITAR.slice(0, 20), scale),
+    idle: d(IDLE), blink: d(BLINK), guitar: d(GUITAR), sleep: d(SLEEP),
+    sit: d(IDLE.slice(0, 19)), sitBlink: d(BLINK.slice(0, 19)), guitarSit: d(GUITAR.slice(0, 20)),
   };
 }

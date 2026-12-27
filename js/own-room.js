@@ -5,7 +5,6 @@
 // house = {
 //   size:   { w, l, h, a, d }      main room west to east and north to south, ceiling, entry width and depth (metres); no a, d: no entry
 //   look:   { wall, floor }        a colour; floor: a colour, the number of a material, or { kind: 'boards' | 'tiles', color }
-//   scenes: ['home', 'garden', …]  the places this house has (missing = all of them)
 //   walls:  { <wall id>: [{ id, u0, u1, sill, head, kind, style, curtain }] }   north, east, south, step, door, west
 //   mats:   [{ c, r, m, o, t, rep, e, i, s }]   colour, roughness, metalness, opacity, picture (a key of tex), repeats, glow, strength, both sides
 //   tex:    { <key>: 'data:image/…' }

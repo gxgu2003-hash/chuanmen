@@ -97,10 +97,19 @@ let ai = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
-  const { step, images, items } = await req.json();
+  const { step, images, items, text, answers } = await req.json();
   if (step === 'hello') return json({ ready: ai });
   if (!ai) return json({ error: 'no_key' }, 501);
-  if (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i))) return json({ error: 'bad_image' }, 400);
+  if (step === 'brief') {
+    await wait(400);
+    if (!text?.trim()) return json({ error: 'bad_text' }, 400);
+    if (/天气/.test(text)) return json({ brief: { is_room: false, understood: '', name: '', questions: [], description: '' } });
+    const ask = !answers && !/书房/.test(text);
+    return json({ brief: { is_room: true, understood: '你想要一个能安静待着的地方。', name: '小书房', questions: ask ? [{ ask: '主要用来做什么？', options: ['看书', '工作', '发呆'] }, { ask: '喜欢什么光线？', options: ['明亮', '昏黄'] }, { ask: '一定要有什么？', options: [] }, { ask: '第四个', options: ['不该出现'] }] : [],
+      description: ask ? '' : `安静的小房间，米色的墙，木地板。${(answers || []).map((x) => x.answer).join('，')}` } });
+  }
+  if (text !== undefined && !text.trim()) return json({ error: 'bad_text' }, 400);
+  if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
   if (step === 'room') return json({ plan: (await Bun.file(import.meta.dir + '/photo-plan.json').json()) });
   if (items.some((i) => i.type === 'plant')) return json({ error: 'api' }, 502); // one group fails: simple shapes stay

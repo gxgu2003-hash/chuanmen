@@ -1,7 +1,7 @@
 // admin.html entry: a tab per file in js/admin/. To add a tab: write js/admin/<name>.js with
 // `export async function render(root)`, then add it to TABS and to the nav in admin.html.
-import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, loadRoom, loadHouse } from './content.js';
-import { registerRoom, registerHouse } from './objects.js';
+import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, loadRoom, loadHouse, loadScenes, placesOf } from './content.js';
+import { registerRoom, registerHouse, registerScenes } from './objects.js';
 import { h } from './dom.js';
 
 const TABS = {
@@ -39,7 +39,9 @@ async function route() {
         h('button', { type: 'button', class: 'pn-link', onclick: () => location.reload() }, '再试一次'))));
     return;
   }
-  registerHouse(await loadHouse().catch(() => null));
+  const scenes = await loadScenes().catch(() => ({ garden: true, hidden: [], list: [] })), places = placesOf(scenes);
+  registerScenes('', await Promise.all(scenes.list.map(async (s) => ({ ...s, room: await loadRoom(s.id).catch(() => null) }))), places);
+  registerHouse({ ...(await loadHouse().catch(() => null)), scenes: places });
   registerRoom(await loadRoom().catch(() => null)); // furniture I made clickable is a place for posts too
   const tab = (location.hash.slice(1) || 'posts').split('/')[0];
   const load = TABS[tab] || TABS.posts;

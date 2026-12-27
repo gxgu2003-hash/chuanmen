@@ -12,14 +12,21 @@ export function showNeighbours() {
     list.length < 2 ? h('p', { class: 'lg-msg' }, '还没有邻居。把邀请链接发给朋友，他们注册后会出现在这里。') : null, inviteBox);
   if (me.admin) paintInvite(inviteBox);
 }
+// One link is all a friend needs: it opens the sign-up with the code already in it, and they land in this house.
+const inviteText = (code) => `来我的小屋串门，点开注册就能进来：${new URL('.', location.href).href}?code=${encodeURIComponent(code)}`;
+export async function copyInvite() {
+  try {
+    const i = await content.invite();
+    if (!i || !i.uses_left) return void toast('邀请名额用完了。打开「⌂ 串门」，在最下面换一个新的', 5000);
+    await copy(inviteText(i.code));
+  } catch (e) { console.warn(e); toast('邀请链接没读出来，再试一次', 4000); }
+}
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast('邀请链接复制好了，直接发给朋友', 4000); } catch { prompt('复制这段发给朋友', text); } }
 async function paintInvite(box, load = content.invite) {
   try {
     const i = await load();
-    box.replaceChildren(h('span', {}, '邀请码'), h('code', {}, i?.code || '没有了'), h('small', {}, i ? `还能用 ${i.uses_left} 次` : ''),
-      i ? h('button', { type: 'button', class: 'pn-btn', onclick: async () => {
-        const text = `来我们的小屋串门，点开就能注册：${new URL('index.html', location.href).href.split('?')[0]}?code=${encodeURIComponent(i.code)}`;
-        try { await navigator.clipboard.writeText(text); toast('复制好了，发给朋友吧'); } catch { prompt('复制这段发给朋友', text); }
-      } }, '复制邀请链接') : null,
-      h('button', { type: 'button', class: 'pn-link', onclick: () => { if (confirm('换一个新的邀请码？旧的会马上失效，已经注册的朋友不受影响。')) paintInvite(box, content.newInvite); } }, '换一个'));
-  } catch (e) { console.warn(e); box.replaceChildren(h('small', {}, '邀请码没读出来，关掉再打开试试')); }
+    box.replaceChildren(...[i ? h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => copy(inviteText(i.code)) }, '复制邀请链接') : null,
+      h('small', {}, i ? `只发这一个链接就够了。还能邀请 ${i.uses_left} 位` : '还没有邀请链接'),
+      h('button', { type: 'button', class: 'pn-link', onclick: () => { if (confirm('换一个新的邀请链接？旧的会马上失效，已经注册的朋友不受影响。')) paintInvite(box, content.newInvite); } }, '换一个')].filter(Boolean));
+  } catch (e) { console.warn(e); box.replaceChildren(h('small', {}, '邀请链接没读出来，关掉再打开试试')); }
 }

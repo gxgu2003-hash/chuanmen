@@ -126,11 +126,16 @@ async function topic(id) {
   return row ? (await unfold([row.data]))[0] : null;
 }
 export const loadSite = () => topic('site');
-export const loadRoom = () => topic('room');   // how the house is arranged
-export const loadHouse = () => topic('house'); // which house it is
+const of = (id, scene) => (scene ? `${id}:${scene}` : id);
+export const loadRoom = async (scene) => (await topic(of('room', scene))) ?? (scene || loggedInAsOwner() ? null : topic('room-open')); // how a scene is arranged ('' = the house itself)
+export const loadHouse = (scene) => topic(of('house', scene)); // which room it is
+export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'scenes'); // the database gives the first to nobody else
+// all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.
+export async function saveScenes(all, open, room) { await write('site', [{ id: 'scenes-private', data: all }, { id: 'scenes', data: open }, { id: 'room-open', data: room }]); }
+export const rawSite = () => topic('site');
 export async function saveSite(site) { await write('site', [{ id: 'site', data: site }]); changed('xw-site'); }
-export async function saveRoom(room) { await write('site', [{ id: 'room', data: room }]); changed('xw-room'); }
-export async function saveHouse(house) { await write('site', [{ id: 'house', data: house }]); }
+export async function saveRoom(room, scene, open) { await write('site', [{ id: of('room', scene), data: room }, ...(open ? [{ id: 'room-open', data: open }] : [])]); changed('xw-room'); }
+export async function saveHouse(house, scene) { await write('site', [{ id: of('house', scene), data: house }]); }
 async function remove(table, id) { ok(await sb.from(table).delete().eq('world', mine.world).eq('id', id)); changed('xw-' + table); }
 export async function savePost(p) { await write('posts', [doc(p)]); changed('xw-posts'); }
 export async function saveIdea(i) { await write('ideas', [doc(i)]); changed('xw-ideas'); }
@@ -145,7 +150,7 @@ export async function importAll({ posts = [], ideas = [], things = [], site, roo
   changed('all');
 }
 
-// The AI that reads room photos (supabase/functions/read-room). Throws an Error with a short code.
+// The AI that makes rooms from photos or words (supabase/functions/read-room). Throws an Error with a short code.
 export async function askRoom(body) {
   const { data, error } = await sb.functions.invoke('read-room', { body });
   if (!error) return data;

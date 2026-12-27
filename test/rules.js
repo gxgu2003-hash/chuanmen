@@ -29,6 +29,26 @@ for (const [t, id] of [['posts', 'd'], ['things', 'h']]) {
   check(t + ' hidden from friends', no(await as(C, `select * from ${t} where id = '${id}'`))); check(t + ' seen by owner', (await as(A, `select * from ${t} where id = '${id}'`)).rows.length === 1);
 }
 
+// public and private scenes
+await as(A, 'delete from site'); await as(A, 'delete from posts'); await as(A, 'delete from things');
+const site = (id, data = {}) => as(A, `insert into site (world, id, data) values ('${WA}', '${id}', $1) on conflict (world, id) do update set data = excluded.data`, [JSON.stringify(data)]);
+const sees = async (who, t) => (await as(who, `select id from ${t} where world = '${WA}' order by id`)).rows.map((x) => x.id).join(' ');
+for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'room:s0pen', 'house:sshut', 'room:sshut', 'scenes-private']) await site(id);
+for (const [id, object] of [['p-home', 'books'], ['p-garden', 'garden'], ['p-gpiece', 'item-garden-bed-1'], ['p-studio', 'sewing'], ['p-open', 's0pen:books'], ['p-shut', 'sshut:item-ph-1'], ['p-none', null]]) await as(A, `insert into posts (world, id, data) values ('${WA}', '${id}', $1)`, [JSON.stringify({ object })]);
+for (const [id, parent] of [['t-1', 'books/2'], ['t-2', 't-1'], ['t-3', 'sshut:books/1'], ['t-4', 't-3'], ['t-5', 't-4'], ['t-6', 's0pen:bins/1'], ['t-7', 'garden']]) await as(A, `insert into things (world, id, parent, data) values ('${WA}', '${id}', '${parent}', '{}')`);
+for (const [id, scene] of [['m-home', 'home'], ['m-shut', 'sshut'], ['m-open', 's0pen'], ['m-garden', 'garden'], ['m-idea', 'idea|x']]) await db.query(`insert into notes (id, world, author, text, scene, published) values ($1, $2, $3, 'x', $4, true)`, [id, WA, C, scene]);
+r = await sees(C, 'site'); check('no list yet: the house is open, added scenes are not', r === 'house room room-open site', r);
+await site('scenes', { garden: false, hidden: ['garden'], list: [{ id: 's0pen', name: '开' }] });
+r = await sees(C, 'site'); check('site: open rows only', r === 'house house:s0pen room-open room:s0pen scenes site', r);
+r = await sees(C, 'posts'); check('posts: open scenes only', r === 'p-home p-none p-open p-studio', r);
+r = await sees(C, 'things'); check('things: open scenes only, however deep', r === 't-1 t-2 t-6', r);
+r = await sees(D, 'notes'); check('notes: open scenes only', r === 'm-home m-idea m-open', r); r = await sees(C, 'notes'); check('my own notes stay mine', r.split(' ').length === 5, r);
+r = await sees(A, 'site'); check('owner sees all rows', r.split(' ').length === 10, r); r = await sees(A, 'posts') + ' ' + await sees(A, 'things'); check('owner sees all posts and things', r.split(' ').length === 14, r);
+await site('scenes', { hidden: ['home'], list: [] });
+r = await sees(C, 'site'); check('the house itself private', r === 'room-open scenes site', r); r = await sees(C, 'posts'); check('its posts too', r === 'p-garden p-gpiece p-studio', r);
+await site('scenes', { hidden: 'home', list: null }); r = await sees(C, 'site'); check('a broken list hides nothing it should not and breaks nothing', /site/.test(r), r);
+await as(A, 'delete from site'); await db.query('delete from notes');
+
 check('cannot become admin', !!(await as(C, `update members set is_admin = true`)).err);
 check('rename self', (await as(C, `update members set name = '小友' where user_id = '${C}'`)).n === 1); check('not others', no(await as(C, `update members set name = 'x' where user_id = '${A}'`)));
 check('invite hidden', no(await as(C, 'select * from invites'))); check('friend cannot invite', !!(await as(C, 'select new_invite()')).err);

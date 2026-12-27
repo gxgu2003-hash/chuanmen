@@ -1,6 +1,6 @@
 // Logging in, signing up, confirming the email, joining with an invite code, choosing a password.
 import { h, toast } from './dom.js';
-import { signIn, signUp, join, forgotPassword, setPassword, resendMail, pendingJoin, account } from './content.js';
+import { signIn, signUp, join, forgotPassword, setPassword, resendMail, pendingJoin, account, hostHouse } from './content.js';
 import { mountAccount } from './account.js';
 
 const SAY = [
@@ -48,6 +48,8 @@ function gate(title, ...kids) {
 const link = (text, fn) => h('button', { type: 'button', class: 'pn-link', onclick: fn }, text);
 const msg = (...text) => h('p', { class: 'lg-msg' }, ...text);
 const enter = () => { location.href = location.pathname; };
+// Just joined: first to the friend who invited them; their own house waits (main.js: nav-own).
+const arrive = () => { localStorage.removeItem('cm-join'); const host = hostHouse(); if (host) sessionStorage.setItem('cm-guest', '1'); location.href = location.pathname + (host ? `?w=${host}` : ''); };
 const tabs = (on, email) => h('div', { class: 'gate-tabs', role: 'tablist' }, [['登录', showLogin], ['注册', showSignUp]].map(([t, fn]) =>
   h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === on), class: t === on ? 'on' : '', onclick: () => { if (t !== on) fn(email.value); } }, t)));
 const remember = (code, name) => { try { localStorage.setItem('cm-join', JSON.stringify([code, name])); } catch { /* only a convenience */ } };
@@ -68,8 +70,8 @@ export function showSignUp(filled = '') {
   const name = field('怎么称呼你', 'text', 'nickname', { maxlength: '24', placeholder: '朋友们会看到' }), email = field('邮箱', 'email', 'username', { value: filled });
   const pw = field('密码', 'password', 'new-password', { placeholder: '至少 8 位' });
   const code = field('邀请码', 'text', 'off', { autocapitalize: 'characters', value: invitedWith, placeholder: '问邀请你的朋友要' });
-  gate('', msg(invitedWith ? '朋友邀请你来串门。注册后，搭一间你自己的小屋。' : '注册后，搭一间你自己的小屋。'), tabs('注册', email),
-    form([name, email, pw, code], '注册', async () => {
+  gate('', msg(invitedWith ? '朋友邀请你来串门。注册好就能进去，也会有一间你自己的小屋。' : '注册后，搭一间你自己的小屋。'), tabs('注册', email),
+    form(invitedWith ? [name, email, pw] : [name, email, pw, code], '注册', async () => {
       if (pw.value.length < 8) throw new Error('at least 8 characters');
       const who = { name: name.value.trim(), code: code.value.trim() };
       remember(who.code, who.name);
@@ -104,12 +106,12 @@ function showCheckMail(email, password) {
 export async function finishJoin() {
   const p = remembered() || pendingJoin();
   if (!p?.code || !p.name) return showJoin(p);
-  try { await join(p.code, p.name); localStorage.removeItem('cm-join'); enter(); } catch (e) { showJoin(p, say(e)); }
+  try { await join(p.code, p.name); arrive(); } catch (e) { showJoin(p, say(e)); }
 }
 function showJoin(p, problem = '') {
   const name = field('怎么称呼你', 'text', 'nickname', { maxlength: '24', value: p?.name || '', placeholder: '朋友们会看到' });
   const code = field('邀请码', 'text', 'off', { value: invitedWith || p?.code || '', autocapitalize: 'characters', placeholder: '问邀请你的朋友要' });
-  const f = form([name, code], '进去', async () => { await join(code.value.trim(), name.value.trim()); localStorage.removeItem('cm-join'); enter(); });
+  const f = form([name, code], '进去', async () => { await join(code.value.trim(), name.value.trim()); arrive(); });
   gate('还差一个邀请码', msg('账号已经建好了。填上邀请码就能进去。'), f);
   if (problem) f.tell(problem);
   (name.value ? code : name).focus();

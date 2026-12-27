@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
-import { OBJECTS, SCENES, registerRoom, registerHouse } from './objects.js';
+import { OBJECTS, registerRoom, registerHouse, registerScenes } from './objects.js';
 import { buildWorld } from './world.js';
 import { buildStudio, STUDIO_ORIGIN } from './studio.js';
 import { buildOffice, OFFICE_ORIGIN } from './office.js';
@@ -25,6 +25,9 @@ import * as unlock from './unlock.js';
 import { createNoteFinder } from './find-note.js';
 import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
+import { createSceneBar } from './scenes.js';
+import { showAvatarSetup } from './avatar-setup.js';
+import { copyInvite } from './neighbours.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,6 +52,7 @@ async function reload() {
   const { open, locked } = unlock.split(p, s, { owner: owner() });
   Object.assign(data, { site: s, allPosts: p, posts: open, lockedPosts: locked, ideas: i, things: th });
   if (things3d) things3d.update(th);
+  avatar.setLook(s.look);
   data.room = room;
   if (!editor.isOpen()) showRoom(room);
 }
@@ -65,7 +69,11 @@ function storyEvent(type, text = '') {
 $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
 $('#nav-visit').hidden = !content.isCloud();
 $('#nav-visit').addEventListener('click', showNeighbours);
-if (content.isCloud()) mountAccount($('#account'));
+if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
+function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
+if (content.account().me?.admin && content.canBeOwner()) { $('#owner-invite').hidden = false; $('#owner-invite').addEventListener('click', copyInvite); }
+// Somebody who came with an invitation looks around here first; their own house is one tap away.
+if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
 $('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
 
 /* ---------------- renderer + camera ---------------- */
@@ -110,6 +118,7 @@ function viewPose(name) {
   }
   return { target: t, pos: t.clone().add(new THREE.Vector3(...v.offset).multiplyScalar(narrow)) };
 }
+const askedView = new URLSearchParams(location.search).get('v');
 let currentView = 'home', studio = null; // the studio is built below
 { const p = viewPose('home'); camera.position.copy(p.pos); controls.target.copy(p.target); }
 
@@ -137,23 +146,26 @@ scene.add(sun, sun.target);
 
 /* ---------------- world: home + garden, studio, office ---------------- */
 // Which house stands here. Never guess: with the wrong house on show, saving the room would mix the two up.
-async function loadedHouse() {
+async function surely(load) {
   for (let i = 0; ; i++) {
-    try { return await content.loadHouse(); } catch (e) {
+    try { return await load(); } catch (e) {
       console.warn('house', e);
       if (i === 1) toast('网络不太好，正在再试…', 6000);
       await new Promise((r) => setTimeout(r, Math.min(8000, 800 * 2 ** i)));
     }
   }
 }
-const house = await loadedHouse();
-registerHouse(house);
-const world = buildWorld(scene, { posts: [], house });
+const scenes = await surely(content.loadScenes), house = await surely(content.loadHouse);
+const extra = content.sceneId();                              // one of the added scenes, or '' for the house itself
+const homePlaces = content.placesOf(scenes), places = extra ? ['home'] : homePlaces; // what this page can show
+const closed = !extra && !places.includes('home');            // the house itself is private; its garden or studio is not
+const hasScene = (id) => places.includes(id);
+registerScenes(extra, await Promise.all([{ id: '', name: tr('scene.home') }, ...scenes.list].map(async (s) => ({ ...s, room: s.id === extra ? null : await content.loadRoom(s.id).catch(() => null) }))), homePlaces);
+registerHouse({ ...house, scenes: places });
+const world = buildWorld(scene, { posts: [], house, yard: hasScene('garden'), closed });
 studio = buildStudio(scene);
 const office = buildOffice(scene);
-const hasScene = (id) => !Array.isArray(house?.scenes) || house.scenes.includes(id);
 studio.root.visible = hasScene('studio'); office.root.visible = hasScene('office');
-for (const b of document.querySelectorAll('#scenes button')) b.hidden = !hasScene(b.dataset.scene);
 const areas = [world, studio, office];
 const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
@@ -387,9 +399,11 @@ let currentAct = { id: 'desk', label: '' };
 function placeMe() {
   const { minutes, weekday } = nowLocal();
   let act = activityAt(minutes, weekday);
-  if (!hasScene(act.scene) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
+  const put = act.spot === 'garden' ? 'garden' : act.scene;
+  if ((put !== 'home' && !hasScene(put)) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
   currentAct = act;
-  const spot = spots[act.spot];
+  const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
+  const spot = away ? null : spots[act.spot];
   avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
   if (spot) {
@@ -398,10 +412,11 @@ function placeMe() {
     if (avatar.pose !== spot.pose) avatar.setPose(spot.pose);
   }
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0'), mm = String(minutes % 60).padStart(2, '0');
-  $('#status-text').textContent = `${hh}:${mm} · ${tr('status.of', myName(), tr('act.' + act.id))}`;
+  // what the owner is doing in a private place is private too
+  $('#status-text').textContent = !owner() && !homePlaces.includes(sceneOfAct()) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), tr('act.' + act.id))}`;
 }
 function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
-$('#status').addEventListener('click', () => { goView(sceneOfAct()); });
+$('#status').addEventListener('click', () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); });
 
 /* ---------------- thought bubbles: how often is set in the 发布台 (content.js thoughtTimes) ---------------- */
 const THOUGHT_STAYS = 10000;
@@ -636,11 +651,12 @@ function orientNote(obj, pos, normal) {
   obj.rotateZ((((pos.x * 13 + pos.z * 7) % 1) - 0.5) * 0.25);
 }
 let drawnNotes = '';
+const notesHere = () => data.notes.filter((n) => (extra ? n.scene === extra : !n.scene || ['home', 'garden', 'studio', 'office'].includes(n.scene)));
 const notesKey = () => JSON.stringify([owner(), data.notes]);
 function drawNotes() {
   drawnNotes = notesKey();
   notesGroup.clear();
-  for (const n of data.notes) {
+  for (const n of notesHere()) {
     if (!n.pos || !n.normal) continue;
     const m = noteMesh(n);
     m.userData.note = n.id;
@@ -652,7 +668,7 @@ function drawNotes() {
 function openNote(id) { finder.clear(); panel.openObject('notepad', { noteId: id }); }
 const finder = createNoteFinder({
   el: $('#note-pin'), camera, flyTo, updateWalls, open: openNote,
-  getNotes: () => data.notes, blockers: areas.map((a) => a.root),
+  getNotes: notesHere, blockers: areas.map((a) => a.root),
 });
 
 /* ---------------- 编辑房间 (room-editor.js) ---------------- */
@@ -695,11 +711,15 @@ const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
-  getNotes: () => data.notes, moveNote: content.moveNote,
+  getNotes: notesHere, moveNote: content.moveNote,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
 });
 placeSparkles();
+if (hasScene(askedView) || closed) { // a link to the garden …
+  currentView = hasScene(askedView) ? askedView : places[0];
+  const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target);
+}
 $('#owner-room').addEventListener('click', () => { if (owner()) editor.start(data.room, currentView); });
 
 let placing = null, ghost = null;
@@ -728,7 +748,7 @@ async function confirmPlacing(e) {
   if (!s) return;
   const draft = placing;
   stopPlacing();
-  const scn = s.pos.x > STUDIO_ORIGIN.x - 1 ? 'studio' : s.pos.x < OFFICE_ORIGIN.x + 4 ? 'office' : 'home';
+  const scn = extra || (s.pos.x > STUDIO_ORIGIN.x - 1 ? 'studio' : s.pos.x < OFFICE_ORIGIN.x + 4 ? 'office' : hasScene('garden') && s.pos.z > world.room.plan.extent(world.room.size)[1] + 0.2 ? 'garden' : 'home');
   try {
     await content.submitNote({ ...draft, pos: s.pos.toArray().map((v) => +v.toFixed(3)), normal: s.normal.toArray().map((v) => +v.toFixed(3)), scene: scn });
   } catch (err) { console.warn(err); startPlacing(draft); toast(tr('note.fail'), 6000); return; } // keep what they wrote
@@ -770,6 +790,7 @@ function paintMode() {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   if (modeBox) modeBox.hidden = !(content.isCloud() ? content.canBeOwner() : local);
   document.body.classList.toggle('owner', on);
+  paintScenes();
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'owner') === on));
   paintOwnerBar();
 }
@@ -800,6 +821,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
   if (want && !content.isCloud() && !confirm('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）')) return;
   content.setOwner(want);
+  if (visiting || scenes.hidden.length || scenes.list.length) return location.reload(); // what can be seen is different
   finder.clear();
   paintMode();
   await reload();
@@ -807,23 +829,32 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   panel.refresh();
   toast(want ? '主人模式：点任何东西都能直接写 ✎' : '现在是访客看到的样子');
 }));
+const visiting = !owner(); // how this page was opened
 $('#owner-new').addEventListener('click', () => panel.newPost({}));
 $('#owner-notes').addEventListener('click', () => { // fly to the next note
+  const todo = (n) => !n.found || !n.read, away = notesHere().some(todo) ? null : data.notes.find((n) => todo(n) && !notesHere().includes(n));
+  if (away && (scenes.list.some((s) => s.id === away.scene && !s.off) || (extra && !scenes.list.some((s) => s.id === away.scene)))) { // the next one is in another scene
+    sessionStorage.setItem('cm-find', '1');
+    location.href = content.sceneUrl(scenes.list.some((s) => s.id === away.scene) ? away.scene : '');
+    return;
+  }
+  if (away) return openNote(away.id); // in a scene that is put away
   const n = finder.next();
   if (!n) { toast('房间里还没有便签'); return; }
   if (n.found && n.read) toast('所有便签都找到了，带你再看一遍');
   returnPose = null;
-  currentView = n.scene && n.scene !== 'home' ? n.scene : n.pos[2] > 6.6 ? 'garden' : 'home';
+  currentView = extra || !n.scene || !hasScene(n.scene) || n.scene === 'home' ? (!extra && hasScene('garden') && n.pos[2] > 6.6 ? 'garden' : 'home') : n.scene;
   paintScenes();
 });
 
 /* ---------------- scenes ---------------- */
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id) });
 const paintScenes = () => {
-  document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b.dataset.scene === currentView));
+  sceneBar.paint(currentView, owner());
   $('#owner-room').textContent = editable[currentView].title;
 };
 function goView(name) {
-  if (!VIEWS[name]) return;
+  if (!VIEWS[name] || !hasScene(name)) return;
   currentView = name;
   paintScenes();
   finder.clear();
@@ -831,7 +862,6 @@ function goView(name) {
   returnPose = null;
   flyTo(p.target, p.pos, 1100);
 }
-document.querySelectorAll('#scenes button').forEach((b) => b.addEventListener('click', () => goView(b.dataset.scene)));
 document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
   const id = b.dataset.open;
   const scn = OBJECTS[id]?.scene;
@@ -960,7 +990,14 @@ window.__xw = {
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);
-  if (sessionStorage.getItem('cm-new')) { sessionStorage.removeItem('cm-new'); toast('欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能往里放照片和文字', 9000); }
+  const moved = sessionStorage.getItem('cm-new');
+  if (moved) {
+    sessionStorage.removeItem('cm-new');
+    toast(extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能往里放照片和文字', 9000);
+    if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
+  }
+  if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
+  if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
   if (location.hash) panel.route();
   if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

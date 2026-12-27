@@ -6,7 +6,7 @@ import { L, field } from './i18n.js';
 function avatar(site) {
   const url = safeUrl(site.avatar, { mail: false });
   if (url) return h('img', { class: 'cv-avatar', src: url, alt: site.name || '' });
-  const c = pixelFrames(6).idle;
+  const c = pixelFrames(6, site.look).idle;
   c.className = 'cv-avatar cv-avatar--pixel';
   c.setAttribute('aria-hidden', 'true');
   return c;

@@ -292,9 +292,9 @@ function tree(p, x, z, s = 1, seed = 1) {
 }
 
 /* ---------------- build ---------------- */
-export function buildWorld(scene, { posts = [], house = null } = {}) {
+export function buildWorld(scene, { posts = [], house = null, yard: hasYard = true, closed = false } = {}) { // closed: the house itself is private, only the outside is drawn
   const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? planOf(house.size) : housePlan;
-  const root = group(scene);
+  const root = group(scene), green = group(root);
   let front = []; // what stands before the front door of a house of its owner's own
   const walls = [];
   const hotspots = [];
@@ -308,7 +308,7 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
 
   /* ground, foundation, floors */
   const ground = new THREE.Mesh(new THREE.CircleGeometry(15, 48), mat('#a9bf98'));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; root.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; green.add(ground);
   // Foundation, floors, posts and ridge beam: drawn again for every size.
   const shell = group(root), beam = group(root);
   shell.userData.noBake = beam.userData.noBake = true; // the beam is hidden while editing the room: it hangs in front of the windows
@@ -587,7 +587,7 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.9 }));
   sign.position.set(0, 0.8, 0.035); sign.rotation.y = Math.PI; note.add(sign);
   B(note, 0.38, 0.15, 0.02, COL.wood, 0, 0.725, 0.02, 0.004);
-  for (const [x, z, s, k] of [[-0.6, -3.4, 1.3, 11], [1.2, -4.2, 1.6, 12], [3.2, -3.6, 1.4, 13], [4.8, -2.6, 1.2, 14], [-2.2, -2.2, 1.1, 15], [2.2, -5.6, 1.8, 16]]) tree(root, x, z, s, k);
+  for (const [x, z, s, k] of [[-0.6, -3.4, 1.3, 11], [1.2, -4.2, 1.6, 12], [3.2, -3.6, 1.4, 13], [4.8, -2.6, 1.2, 14], [-2.2, -2.2, 1.1, 15], [2.2, -5.6, 1.8, 16]]) tree(green, x, z, s, k);
 
   /* back: the redwood deck (photo) and a bigger vegetable garden right after it */
   const DECK = '#b4553a', DECK2 = '#a24a31';
@@ -665,9 +665,9 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
   const spout = C(can, 0.015, 0.022, 0.24, '#4fa3a5', 0.14, 0.1, 0, 6); spout.rotation.z = -0.9;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 5, 10, Math.PI), mat('#3f8f91')); handle.position.y = 0.22; can.add(handle);
   for (let i = 0; i < 4; i++) { const st = C(yard, 0.16, 0.17, 0.04, '#c8bfb2', 2.15 + (i % 2) * 0.12, -0.3, dz1 + 0.55 + i * 0.0, 8); st.scale.z = 0.8; }
-  tree(root, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); 
+  tree(green, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); 
   [[-1.9, 7.4, 1.0, 3], [-1.8, 11.5, 1.3, 4], [3.0, 13.6, 1.5, 5]].forEach(([x, z, s, k], i) => out('garden-tree-' + (i + 1), `树 ${i + 1}`, tree(yard, x, z, s, k)));
-  for (const [p, x, z, s] of [[root, -0.9, 3.4, 0.35], [side, 4.6, 3.6, 0.3], [side, 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
+  for (const [p, x, z, s] of [[green, -0.9, 3.4, 0.35], [side, 4.6, 3.6, 0.3], [side, 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
 
   // garden growth: 0 → 1 makes the plants fuller (driven by visitors watering)
   function setGrowth(k) {
@@ -695,6 +695,7 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
   if (own) furnish();
+  if (!hasYard) { yard.visible = false; for (const [x, z, s, k] of [[-2.4, 8.2, 1.2, 3], [6.2, 8.6, 1.4, 5], [1.6, 10.6, 1.5, 4]]) tree(green, x, z, s, k); } // no garden (yet): grass and a few trees
   room.finish(); garden.finish();
   bakeStatic(yard); bakeStatic(side);
   if (!own) for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
@@ -745,9 +746,10 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
     for (const g of front) { g.userData.noBake = true; bakeStatic(g); } // they move with the wall
     setFront(own.front);
   }
+  function ground0(p) { const v = at3(p); if (!hasYard && Math.abs(v[1] + 0.02) < 0.01) v[1] = -0.28; return v; } // no deck to stand on
   function setFront(f = {}) {
-    doormat.position.set(...at3(f.mat)); frontPlant.position.set(...at3(f.plant));
-    note.position.set(...at3(f.note)); note.rotation.y = Number(f.note?.[3]) || 0;
+    doormat.position.set(...ground0(f.mat)); frontPlant.position.set(...ground0(f.plant));
+    note.position.set(...ground0(f.note)); note.rotation.y = Number(f.note?.[3]) || 0;
   }
 
   const catLooks = [
@@ -827,6 +829,11 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
     });
   }
   setLayout(null);
+  if (closed) {
+    const away = group(root); away.visible = false; away.userData.noBake = true;
+    for (const c of [...root.children]) if (![away, green, yard, side].includes(c)) away.add(c);
+    lamps.length = 0;
+  }
 
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 

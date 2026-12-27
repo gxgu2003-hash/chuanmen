@@ -19,11 +19,28 @@ function atGate(...card) {
 await content.ready;
 const a = content.account();
 if (content.isMember()) {
+  const scenes = await content.peekScenes().catch(() => null); // null: not readable now, main.js tries again
+  const shut = !!scenes?.hidden.includes('home') && !content.isOwner(), listed = (id) => scenes.list.some((s) => s.id === id && !s.off);
+  if (scenes && content.sceneId() && !listed(content.sceneId())) { content.useScene(''); history.replaceState(null, '', content.sceneUrl()); } // a link to a scene that is gone, or private
+  if (shut && !content.sceneId() && !content.placesOf(scenes).length && scenes.list.length) { content.useScene(scenes.list[0].id); history.replaceState(null, '', content.sceneUrl(scenes.list[0].id)); }
+  const nothing = shut && !content.sceneId() && !content.placesOf(scenes).length;
   const house = await content.peekHouse().catch(() => undefined); // not readable now: main.js tries again
-  const empty = house !== undefined && content.isUnbuilt(house);
-  if (content.isCloud() && content.canBeOwner() && !a.me.admin && (empty || asked)) {
+  const empty = house !== undefined && !(shut && !content.sceneId()) && content.isUnbuilt(house);
+  const adding = asked && new URLSearchParams(location.search).get('s') === 'new', mayBuild = content.isCloud() && content.canBeOwner();
+  if (mayBuild && asked && !empty && (adding || content.sceneId())) { // one more scene, or an added one made again
+    const id = content.sceneId();
+    if (!scenes || (adding && scenes.list.length >= content.MAX_SCENES)) location.replace(content.sceneUrl());
+    else {
+      atGate();
+      const scene = adding ? { id: 's' + Date.now().toString(36), isNew: true } : { id, name: scenes.list.find((s) => s.id === id)?.name || '场景' };
+      (await import('./setup.js')).showSetup({ first: false, scene, scenes });
+    }
+  } else if (mayBuild && !a.me.admin && (empty || asked)) {
     atGate();
     (await import('./setup.js')).showSetup({ first: empty });
+  } else if (nothing) {
+    atGate(h('h1', {}, content.canBeOwner() ? '访客现在什么也看不到' : `${content.ownerName()}的家今天不开门`), h('p', { class: 'lg-msg' }, content.canBeOwner() ? '你把所有场景都设成了私密。' : '主人把场景都设成了私密，过几天再来吧。'),
+      h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));
   } else if (empty) {
     atGate(h('h1', {}, `${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, '过几天再来串门吧。'),
       h('div', { class: 'gate-form' }, h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));

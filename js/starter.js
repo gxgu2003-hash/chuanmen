@@ -1,4 +1,5 @@
-// A new member's first house, for both ways of making one (setup.js): put together here, or read from photos by the AI.
+// A new member's first house and every further scene, for all ways of making one (setup.js): put together here, or by the AI
+// from photos or words.
 // Everything becomes a house in the format of own-room.js. Furniture that is not wanted is still in the house, only put away
 // (room.js: off), so it can be taken out again in 编辑房间.
 // Plan: x runs east, z runs south, metres. A piece's back is on its -z side, so r says which way its front looks.
@@ -44,7 +45,7 @@ export const PIECES = [
   { id: 'map', name: '旅行地图', does: '旅行', on: true, size: [0.76, 0.36, 0.03], walls: ['north', 'west', 'east'], hang: 1.75, keep: [['map', null, 0, 0, 0]] },
 ];
 export const pieceById = (id) => PIECES.find((p) => p.id === id);
-export const defaults = () => new Set(PIECES.filter((p) => p.on).map((p) => p.id));
+export const defaults = (scene = false) => new Set(scene ? ['sofa', 'table', 'bookcase', 'lamp', 'plant', 'rug'] : PIECES.filter((p) => p.on).map((p) => p.id)); // scene: one more room, which needs no bed
 
 /* ---------------- windows and doors ---------------- */
 const opening = (id, wall, kind, u, w, sill, h, style, curtain) => ({ id, wall, kind, u: r3(u), w: r3(w), sill, h, style, ...(curtain ? { curtain } : {}) });
@@ -127,7 +128,7 @@ export const itemsOf = (p) => [...(p.own ? [p.id] : []), ...(p.id === 'desk' ? [
 /* ---------------- the house ---------------- */
 // items: pieces read from photos (from-photos.js), with their mats, the footprints they take and what they cover; away: which of them are put away.
 // wanted: the pieces above that are out. Returns { house, room (what is put away), full (what did not fit) }.
-export function makeHouse({ size, look, openings, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [], scenes = ['home', 'garden'] }) {
+export function makeHouse({ size, look, openings, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [] }) {
   const { places, full } = arrange(size, wanted, openings, taken.filter((t) => !away.has(t[6])), covers), mid = { x: r3(size.w / 2), y: 0, z: r3(size.l / 2), r: 0 };
   const own = [...items], keep = {}, off = Object.fromEntries([...away].map((id) => [id, { off: true }])), shown = (i) => i && !off[i.id];
   for (const p of PIECES) {
@@ -159,7 +160,7 @@ export function makeHouse({ size, look, openings, items = [], mats = [], covers 
   const door = openings.find((o) => o.id === 'door-front' && !o.off), out = door && outside(door, size);
   return {
     house: {
-      v: 2, size, look, walls, items: own.map(({ role, top: _, ...i }) => i), keep, scenes,
+      v: 2, size, look, walls, items: own.map(({ role, top: _, ...i }) => i), keep,
       mats, tex: {}, me,
       cats: [{ p: mid3, sit: true }, ...(bed ? [{ p: [bed.at[0], r3(top + 0.04), bed.at[2]], sit: true, on: bed.id }] : []), { p: [r3(size.w * 0.38), 0, r3(size.l * 0.75)] }, { p: [r3(size.w * 0.6), 0, r3(size.l * 0.45)], sit: true }],
       hides: [{ p: [0.35, 0, r3(size.l - 0.35)], sit: true }, { p: [r3(size.w - 0.35), 0, r3(size.l * 0.5)], sit: true }, { p: [r3(size.w * 0.5), 0, r3(size.l - 0.4)], sit: true }],

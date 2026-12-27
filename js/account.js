@@ -5,6 +5,7 @@ import { showSetPassword, modal, form, field } from './login.js';
 
 export function mountAccount(host) {
   const { me, email } = content.account(), name = me?.name || email || '';
+  let person = null; // main.js: opens 我的小人
   const face = () => h('i', { class: 'ac-face', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() || '·');
   let menu = null;
   const close = () => { menu?.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); };
@@ -15,9 +16,10 @@ export function mountAccount(host) {
     menu = h('div', { class: 'ac-menu', role: 'menu' },
       h('div', { class: 'ac-who' }, face(), h('div', {}, h('b', {}, me?.name || '还没取名字'), h('small', {}, email))),
       me && (!mine || setup) ? row('回我的家', () => { location.href = 'index.html'; }) : null,
+      person && mine ? row('我的小人', person) : null,
       me ? row('改名字', rename) : null,
       row('改密码', showSetPassword),
-      me && !me.admin && !document.body.classList.contains('at-gate') ? row('重新搭我的小屋', again) : null,
+      me && (mine ? content.sceneId() || !me.admin : !me.admin) && !document.body.classList.contains('at-gate') ? row(mine && content.sceneId() ? '重新搭这个场景' : '重新搭我的小屋', again) : null,
       row('退出登录', async () => { await content.signOut(); location.href = 'index.html'; }, 'ac-out'));
     host.append(menu);
     btn.setAttribute('aria-expanded', 'true');
@@ -25,6 +27,7 @@ export function mountAccount(host) {
   host.replaceChildren(btn);
   document.addEventListener('pointerdown', (e) => { if (menu && !host.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { close(); btn.focus(); } });
+  return { onPerson: (fn) => { person = fn; } };
 }
 
 function rename() {
@@ -33,7 +36,8 @@ function rename() {
   name.focus();
 }
 function again() {
-  const box = modal(h('h3', {}, '重新搭我的小屋'),
-    h('p', { class: 'lg-msg' }, '房间和家具会换成新搭的。你写的内容、照片和便签都留着。最后点「住进去」之前，现在的小屋不会变。'),
-    h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); location.href = 'index.html?setup'; } }, '开始')));
+  const mine = content.canBeOwner() && content.sceneId();
+  const box = modal(h('h3', {}, mine ? '重新搭这个场景' : '重新搭我的小屋'),
+    h('p', { class: 'lg-msg' }, '房间和家具会换成新搭的。你写的内容、照片和便签都留着。最后点「住进去」之前，现在的样子不会变。'),
+    h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); location.href = mine ? content.sceneUrl(mine, '', 'setup') : 'index.html?setup'; } }, '开始')));
 }

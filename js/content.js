@@ -26,6 +26,15 @@ export const account = () => ({ online: !!C, loggedIn: !!C?.loggedIn(), email: C
 export const houses = () => (C ? C.worlds().map((w) => ({ ...w, mine: w.id === C.me().world, here: w.id === C.world().id })) : []);
 // The address of a page about the house on show (or another one); my own needs no ?w=.
 export function pageUrl(page = 'index.html', house = C?.world()?.id) { return house && house !== C.me().world ? `${page}?w=${house}` : page; }
+// One scene of a house: '' is the house itself; the others are in the list of scenes (loadScenes). view: garden, studio, office
+export function sceneUrl(scene = '', view = '', more = '') {
+  const u = new URL(pageUrl('index.html'), location.href);
+  if (scene) u.searchParams.set('s', scene);
+  if (view) u.searchParams.set('v', view);
+  if (more) u.searchParams.set(more, '');
+  if (forceLocal) u.searchParams.set('local', '');
+  return u.pathname + u.search.replace(/=(?=&|$)/g, '');
+}
 export const memberName = () => C?.me()?.name || '';
 export const ownerName = () => (C ? C.world().name : '');
 export async function signIn(email, pw) { return cloud().signIn(email, pw); }
@@ -37,8 +46,13 @@ export async function setPassword(pw) { return cloud().setPassword(pw); }
 export async function signOut() { if (C) return C.signOut(); setOwner(false); }
 export async function join(code, name) {
   await cloud().join(code, name);
+  localStorage.setItem(NO_HOUSE(), '1');
   if (!(await C.loadSite())) await C.saveSite({ name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, links: [], cats: [], playlist: [] });
 }
+// The house a new member visits first (the admin's: only the admin invites), and whether this member's own house is still to be built.
+export const hostHouse = () => C?.worlds().find((w) => w.admin && w.id !== C.me()?.world)?.id || '';
+const NO_HOUSE = () => `cm-no-house:${C?.me()?.id}`;
+export const needsHouse = () => !!C?.me() && !C.me().admin && localStorage.getItem(NO_HOUSE()) === '1';
 export async function rename(name) { return cloud().rename(name); }
 export async function invite() { return C ? C.invite() : null; }
 export async function newInvite() { return cloud().newInvite(); }
@@ -69,6 +83,7 @@ const KEYS = {
   play: 'xw-play-v1',
   room: 'xw-local-room-v1',
   house: 'xw-local-house-v1',
+  scenes: 'xw-local-scenes-v1',
   answers: 'xw-seen-answers-v1',
   invited: 'xw-door-invited-v1',
 };
@@ -166,18 +181,68 @@ export async function loadSite() {
   const local = readKey(KEYS.site, null);
   return { ...SITE_FALLBACK, ...base, ...(local || {}) };
 }
+// How the little person looks (avatar.js: LOOK), part of the site's data.
+export async function saveLook(look) { return saveSite({ ...((C ? await C.rawSite() : await loadSite()) || {}), look }); }
 export async function saveSite(site) { if (C) return C.saveSite(clean(site)); writeKey(KEYS.site, clean(site)); }
+/* A house is one scene to begin with. More can be added: rooms made the same way as the first (setup.js), each with its own
+   `house` and `room`, and the garden, which comes ready-made. The address says which one is on show: ?s=<id>. */
+const askedScene = new URLSearchParams(location.search).get('s') || '';
+let scene = /^[a-z0-9]{4,16}$/.test(askedScene) ? askedScene : '';
+export const MAX_SCENES = 6;
+export const sceneId = () => scene;
+export const useScene = (id) => { scene = id; };
+const inScene = (key, id) => (id ? `${key}:${id}` : key);
+// { garden, hidden: [ids that only I see], list: [{ id, name, off }] }. off: put away, can come back. Visitors get the open ones only.
+export async function loadScenes() {
+  if (scenesAhead) { const s = scenesAhead; scenesAhead = null; return s; }
+  const all = cleanScenes(C ? await C.loadScenes() : readKey(KEYS.scenes, null));
+  if (canBeOwner()) allScenes = all;
+  return isOwner() || !canBeOwner() ? all : openScenes(all);
+}
+let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
+export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
+const FIXED = ['home', 'garden', 'studio', 'office'];
+const cleanScenes = (s) => ({ garden: !!s?.garden, hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 12), ...(x.off ? { off: true } : {}) })) });
+const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)) });
+export async function saveScenes(s) {
+  if (!isOwner()) throw new Error('not the owner');
+  s = cleanScenes(s);
+  if (C) await C.saveScenes(s, openScenes(s), publicRoom(await C.loadRoom(''), s.hidden)); else writeKey(KEYS.scenes, s);
+  allScenes = s;
+}
+// The places of the house itself that whoever looks may see. The cottage has all four.
+export const placesOf = (scenes) => (C && !C.world().admin ? ['home', ...(scenes.garden ? ['garden'] : [])] : FIXED).filter((p) => isOwner() || !scenes.hidden.includes(p));
+// Which scene a piece of furniture is in (supabase/schema.sql: scene_of does the same).
+const STUDIO = ['sewing', 'gallery', 'model', 'seal', 'jewelry', 'collection'];
+function placeOf(object) {
+  const o = String(object || ''), root = o.split('/')[0];
+  return o.match(/^([a-z0-9]{4,16}):/)?.[1] || (STUDIO.includes(root) || o.startsWith('item-studio-') ? 'studio' : ['office', 'garden'].find((p) => root === p || o.startsWith(`item-${p}-`)) || 'home');
+}
+const isOpen = (place) => !allScenes || (FIXED.includes(place) ? !allScenes.hidden.includes(place) : openScenes(allScenes).list.some((s) => s.id === place));
+const preview = () => !!C && canBeOwner() && !isOwner(); // me, looking at my own house as a visitor
+// How the house is arranged, without its private places.
+function publicRoom(room, hidden) {
+  const { garden, studio, office, content, ...home } = room || {}, parts = { garden, studio, office }, out = hidden.includes('home') ? {} : { ...home };
+  for (const p in parts) if (parts[p] && !hidden.includes(p)) out[p] = parts[p];
+  if (content) out.content = Object.fromEntries(Object.entries(content).filter(([id]) => !hidden.includes(placeOf('item-' + id))));
+  return out;
+}
+// Every scene has its own furniture. Saved, an added scene's bookcase is '<scene>:books'. On that scene's page it is simply
+// 'books', and the one in the house is '~books'; on the house's page names stay as they are saved.
+const seen = (o) => (!scene || !o || /^t-|^~/.test(o) ? o : o.startsWith(scene + ':') ? o.slice(scene.length + 1) : /^[a-z0-9]{4,16}:/.test(o) ? o : '~' + o);
+const saved = (o) => (!scene || !o || /^t-|^[a-z0-9]{4,16}:/.test(o) ? o : o.startsWith('~') ? o.slice(1) : `${scene}:${o}`);
 // How I arranged the room (see js/room.js); null = the original arrangement.
-export async function loadRoom() { return C ? C.loadRoom() : readKey(KEYS.room, null); }
-export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room); writeKey(KEYS.room, room); }
+export async function loadRoom(id = scene) { return C ? C.loadRoom(id) : readKey(inScene(KEYS.room, id), null); }
+export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, allScenes.hidden)); writeKey(inScene(KEYS.room, scene), room); }
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more
-export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } return C ? C.loadHouse() : readKey(KEYS.house, null); }
+export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } return C ? C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); }
 export async function peekHouse() { ahead = undefined; return (ahead = await loadHouse()); }
 // The admin's house is the cottage this site began with. Everybody else makes a house first (setup.js).
 export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
 export async function askRoom(body) { return cloud().askRoom(body); }
-export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveHouse(house); writeKey(KEYS.house, house); }
+export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) { await C.saveHouse(house, scene); return localStorage.removeItem(NO_HOUSE()); } writeKey(inScene(KEYS.house, scene), house); }
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
   const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
@@ -187,7 +252,7 @@ export function hasLocalSite() { return !C && readKey(KEYS.site, null) != null; 
 
 /* ------------------------------------------------------------------ posts */
 export async function loadPosts() {
-  if (C) return (await C.loadPosts()).filter((p) => !p.draft).sort(byDateDesc);
+  if (C) return (await C.loadPosts()).filter((p) => !p.draft && (!preview() || isOpen(placeOf(p.object)))).map((p) => ({ ...p, object: seen(p.object) })).sort(byDateDesc);
   const base = await getJSON('content/posts.json', []);
   return mergeById(base, readLocal(KEYS.posts)).filter((p) => !p.draft).sort(byDateDesc);
 }
@@ -199,6 +264,7 @@ export async function loadAllPostsForAdmin() {
 }
 
 export async function savePost(post) {
+  post = { ...post, object: saved(post.object) };
   if (C) return C.savePost(clean(post));
   const local = readLocal(KEYS.posts).filter((p) => p.id !== post.id);
   local.push({ ...clean(post), _savedAt: Date.now() });
@@ -225,14 +291,18 @@ let thingsProblem = '';
 export const thingsStatus = () => thingsProblem;
 export async function loadThings() {
   if (C) {
-    try { const list = await C.loadThings(); thingsProblem = ''; return isOwner() ? list : list.filter((t) => !t.hidden); }
+    try { 
+      let list = await C.loadThings(); thingsProblem = '';
+      if (preview()) { const up = new Map(list.map((t) => [t.id, t.in])), root = (p, n = 0) => (up.has(p) && n < 30 ? root(up.get(p), n + 1) : p); list = list.filter((t) => isOpen(placeOf(root(t.in)))); }
+      return list.filter((t) => isOwner() || !t.hidden).map((t) => ({ ...t, in: seen(t.in) }));
+    }
     catch (e) { thingsProblem = /things|relation|schema|PGRST/i.test(e.message || '') ? 'no-table' : (e.message || 'error'); return []; }
   }
   const list = readLocal(KEYS.things).filter((t) => !t._deleted);
   return isOwner() ? list : list.filter((t) => !t.hidden);
 }
 export async function saveThing(thing) {
-  const t = { ...clean(thing), world: thing.world || worldId(), createdAt: thing.createdAt || new Date().toISOString() };
+  const t = { ...clean(thing), in: saved(thing.in), world: thing.world || worldId(), createdAt: thing.createdAt || new Date().toISOString() };
   if (C) return C.saveThing(t);
   writeLocal([...readLocal(KEYS.things).filter((x) => x.id !== t.id), t], KEYS.things);
 }
@@ -322,7 +392,7 @@ function writeNotes(list) { writeKey(KEYS.notes, list); }
 function myNoteIds() { return new Set(readKey(KEYS.myNotes, [])); }
 
 // Owner sees every note. A visitor sees published notes and the ones posted from this device.
-export async function loadNotes() { return (await everyNote()).filter((n) => !isReply(n)); }
+export async function loadNotes() { return (await everyNote()).filter((n) => !isReply(n) && (!preview() || isOpen(n.scene || 'home'))); }
 async function everyNote() {
   if (C) return C.loadNotes();
   const mine = myNoteIds();

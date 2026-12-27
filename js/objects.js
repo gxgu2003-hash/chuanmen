@@ -46,21 +46,40 @@ export const POSTABLE = Object.entries(OBJECTS).filter(([, o]) => ['posts', 'mus
 // Pieces of furniture I made clickable in 编辑房间 (room.js: layout.content) are objects too, holding posts and things.
 // Call whenever the saved room is read; pages that never read it do not know these.
 export const itemObjectId = (itemId) => 'item-' + itemId;
+// The other scenes of this house: list = [{ id, name, room }], '' is the house itself; at: the one on show. Their furniture is not here,
+// but what is filed there can be read and filed from here, under the names content.js gives it: '<scene>:books', or '~books' for the
+// house's. places: what the house itself has. Call before registerHouse.
+let elsewhere = [];
+const prefix = (id) => (id ? id + ':' : '~');
+export function registerScenes(at, list, places) {
+  elsewhere = list.filter((s) => s.id !== at);
+  for (const s of list) if (s.id) SCENES[s.id] = { name: s.name, built: true };
+  const usual = POSTABLE.filter((o) => !o.piece);
+  for (const s of elsewhere) {
+    if (!s.id) SCENES['~home'] = { name: s.name, built: true };
+    for (const o of usual) {
+      if (s.id ? o.scene !== 'home' || o.id === 'garden' : !places.includes(o.id === 'garden' ? 'garden' : o.scene)) continue;
+      const copy = { ...OBJECTS[o.id], name: `${s.name} · ${o.name}`, scene: s.id || '~home' };
+      OBJECTS[prefix(s.id) + o.id] = copy; POSTABLE.push({ id: prefix(s.id) + o.id, ...copy });
+    }
+  }
+}
 export function registerRoom(layout) {
   for (const id of Object.keys(OBJECTS)) if (OBJECTS[id].piece) delete OBJECTS[id];
   for (let i = POSTABLE.length - 1; i >= 0; i--) if (POSTABLE[i].piece) POSTABLE.splice(i, 1);
-  for (const [key, c] of Object.entries(layout?.content || {})) {
+  for (const s of [{ here: true, room: layout }, ...elsewhere]) for (const [key, c] of Object.entries(s.room?.content || {})) {
     if (!c?.name) continue; // kept after it is closed again, so its posts still know where they belong
-    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: Object.keys(SCENES).find((s) => key.startsWith(s + '-')) || 'home', piece: true };
-    OBJECTS[itemObjectId(key)] = o;
-    POSTABLE.push({ id: itemObjectId(key), ...o });
+    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: !s.here ? s.id || '~home' : ['garden', 'studio', 'office'].find((g) => key.startsWith(g + '-')) || 'home', piece: true };
+    const id = (s.here ? '' : prefix(s.id)) + itemObjectId(key);
+    OBJECTS[id] = o;
+    POSTABLE.push({ id, ...o });
   }
 }
 
 // Objects that have no place in this house (own-room.js: house.absent) are not offered anywhere.
 export function registerHouse(house) {
   const absent = (Array.isArray(house?.absent) ? house.absent : []).filter((id) => OBJECTS[id]?.scene === 'home');
-  const closed = Array.isArray(house?.scenes) ? Object.keys(OBJECTS).filter((id) => !house.scenes.includes(OBJECTS[id].scene)) : [];
+  const closed = Array.isArray(house?.scenes) ? Object.keys(OBJECTS).filter((id) => ['home', 'studio', 'office'].includes(OBJECTS[id].scene) && !OBJECTS[id].piece && !house.scenes.includes(id === 'garden' ? id : OBJECTS[id].scene)) : [];
   for (const id of [...absent, ...closed]) {
     delete OBJECTS[id];
     const i = POSTABLE.findIndex((o) => o.id === id);

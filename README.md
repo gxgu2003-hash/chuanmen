@@ -7,8 +7,9 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 
 ## 怎么进来
 
-- 用邮箱、密码和邀请码注册（邀请链接会自动填好邀请码）。之后同一台设备会记住登录。
-- 第一次进来先搭自己的小屋：上传房间照片生成，或者自己选大小、颜色和家具。已经有小屋文件的可以直接上传。
+- 用邮箱、密码和邀请码注册（邀请链接会自动填好邀请码，只发这一个链接就够）。注册后先到邀请人的家里，再点「搭我的小屋」。之后同一台设备会记住登录。
+- 搭小屋有三种方式：上传房间照片、用文字描述（AI 先理解意思，不清楚时最多反问 3 个问题，写好描述给你看过再搭）、自己选大小颜色和家具。已经有小屋文件的可以直接上传。住进去以后可以打扮自己的小人。
+- 一开始只有一个场景。点底下那排末尾的灰色 ＋ 加新的，方式一样。点一下正待着的场景名，可以改名、设成公开或私密、收起来。私密的场景连同里面的内容和便签，只有主人读得到（由数据库规则决定）。
 - 右上角的头像：看现在是哪个账号，改名字、改密码、重新搭小屋、退出登录。
 - 第一个注册的人是管理员，能在「⌂ 串门」里看到和更换邀请码。
 - 主人能改自己家里的一切；在别人家里只能看、留便签、回复想法、约时间、浇水、打招呼。
@@ -35,6 +36,8 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 
 照片由 Claude 来看，用的是管理员自己的 Anthropic API key，按用量收费。没设置好之前，网页会说「还没开通」，自己搭不受影响。
 
+`site` 表里的行：`house`/`room` 是家，`house:<场景>`/`room:<场景>` 是加的场景，`scenes` 是访客能看到的场景名单，`scenes-private` 是完整名单（只有主人能读），`room-open` 是家里公开部分的摆设。
+
 1. 在 Claude Console 建一个 API key，并设好每月上限（Spend limits）。
 2. Supabase → Edge Functions → Secrets：名字 `ANTHROPIC_API_KEY`，值填 key。key 只放在这里，绝不放进仓库。
 3. 部署函数 `supabase/functions/read-room`。
@@ -57,6 +60,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
 | `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表 |
 | `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
+| `js/scenes.js`, `js/avatar-setup.js` | 底下那排场景按钮和场景设置；打扮小人 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |

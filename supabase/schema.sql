@@ -4,7 +4,8 @@
 --
 -- Rules
 --   not a member (no invite code used)   sees nothing at all
---   member                               sees every house (not drafts, hidden things, or notes that are still private);
+--   member                               sees every house (not drafts, hidden things, notes that are still private, or private scenes
+--                                        with what is filed there);
 --                                        may leave notes and replies, ask for a time, water the garden, wave
 --   owner of a house                     changes everything in that house, and only there
 --   admin (the first person to join)     also makes invite codes
@@ -69,7 +70,9 @@ begin
 end $$;
 
 -- ---------- what is in a house (JSON documents, so new fields need no migration) ----------
--- site holds one row per topic: 'site' (name, links …), 'room' (how the house is arranged), 'house' (which house it is).
+-- site holds one row per topic: 'site' (name, links …), 'room' (how the house is arranged), 'house' (which house it is),
+-- 'room:<scene>' and 'house:<scene>' (the same for every added scene), 'scenes' (what visitors may know about the scenes:
+-- { garden, hidden: [ids], list: [{ id, name }] }), 'scenes-private' (all of them) and 'room-open' (js/content.js: publicRoom).
 create table if not exists public.posts (
   world uuid not null references public.worlds (id) on delete cascade, id text not null,
   data jsonb not null check (pg_column_size(data) < 1000000), updated_at timestamptz not null default now(), primary key (world, id));
@@ -84,6 +87,39 @@ create table if not exists public.things (
   parent text not null,                                  -- where it is: 'books/2', 'map', or another thing's id
   data jsonb not null check (pg_column_size(data) < 200000),
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(), primary key (world, id));
+
+-- ---------- public and private scenes ----------
+-- The house, garden, studio and office are open unless the row 'scenes' hides them; an added scene is open only if it is listed there.
+create or replace function public.scene_open(w uuid, s text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case when s in ('home', 'garden', 'studio', 'office')
+    then not exists (select 1 from public.site where world = w and id = 'scenes' and data -> 'hidden' @> to_jsonb(s))
+    else exists (select 1 from public.site where world = w and id = 'scenes' and data -> 'list' @> jsonb_build_array(jsonb_build_object('id', s))) end
+$$;
+-- Which scene a piece of furniture is in: 'books' the house, '<scene>:books' an added scene (js/content.js: placeOf does the same).
+create or replace function public.scene_of(o text) returns text
+language sql immutable set search_path = '' as $$
+  select case when o ~ '^[a-z0-9]{4,16}:' then split_part(o, ':', 1)
+    when split_part(o, '/', 1) in ('sewing', 'gallery', 'model', 'seal', 'jewelry', 'collection') or o like 'item-studio-%' then 'studio'
+    when split_part(o, '/', 1) = 'office' or o like 'item-office-%' then 'office'
+    when split_part(o, '/', 1) = 'garden' or o like 'item-garden-%' then 'garden'
+    else 'home' end
+$$;
+-- A thing may lie in another thing, as deep as its owner likes: the outermost place counts.
+create or replace function public.thing_open(w uuid, p text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with recursive up (at, n) as (
+    select p, 0 union all select t.parent, up.n + 1 from up join public.things t on t.world = w and t.id = up.at where up.at like 't-%' and up.n < 30)
+  select coalesce((select public.scene_open(w, public.scene_of(at)) from up order by n desc limit 1), true)
+$$;
+create or replace function public.site_open(w uuid, topic text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case when topic = 'scenes-private' then false
+    when topic = 'house' then public.scene_open(w, 'home')
+    when topic = 'room' then public.scene_open(w, 'home') and public.scene_open(w, 'garden') and public.scene_open(w, 'studio') and public.scene_open(w, 'office')
+    when topic like 'house:%' or topic like 'room:%' then public.scene_open(w, split_part(topic, ':', 2))
+    else true end
+$$;
 
 -- ---------- sticky notes and replies to ideas ----------
 create table if not exists public.notes (
@@ -152,7 +188,7 @@ grant insert (id, world, slot, name, contact, topic) on public.bookings to authe
 grant update (status) on public.bookings to authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -169,12 +205,14 @@ create policy "read" on public.invites for select to authenticated using (public
 
 drop policy if exists "read" on public.posts;
 create policy "read" on public.posts for select to authenticated
-  using (public.owns_world(world) or (public.is_member() and data -> 'draft' is distinct from 'true'::jsonb));
+  using (public.owns_world(world) or (public.is_member() and data -> 'draft' is distinct from 'true'::jsonb and public.scene_open(world, public.scene_of(coalesce(data ->> 'object', '')))));
 drop policy if exists "read" on public.things;
 create policy "read" on public.things for select to authenticated
-  using (public.owns_world(world) or (public.is_member() and data -> 'hidden' is distinct from 'true'::jsonb));
+  using (public.owns_world(world) or (public.is_member() and data -> 'hidden' is distinct from 'true'::jsonb and public.thing_open(world, parent)));
+drop policy if exists "read" on public.site;
+create policy "read" on public.site for select to authenticated using (public.owns_world(world) or (public.is_member() and public.site_open(world, id)));
 do $$ declare t text; begin
-  foreach t in array array['ideas','site','availability','counters'] loop
+  foreach t in array array['ideas','availability','counters'] loop
     execute format('drop policy if exists "read" on public.%I', t);
     execute format('create policy "read" on public.%I for select to authenticated using (public.is_member())', t);
   end loop;
@@ -186,7 +224,7 @@ end $$;
 
 drop policy if exists "read" on public.notes;
 create policy "read" on public.notes for select to authenticated
-  using (public.owns_world(world) or author = auth.uid() or (published and public.is_member()));
+  using (public.owns_world(world) or author = auth.uid() or (published and public.is_member() and (scene is null or scene like 'idea|%' or public.scene_open(world, scene))));
 drop policy if exists "add" on public.notes;
 create policy "add" on public.notes for insert to authenticated with check (public.is_member() and author = auth.uid());
 drop policy if exists "manage" on public.notes;

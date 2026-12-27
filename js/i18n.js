@@ -17,7 +17,7 @@ document.documentElement.lang = isEn ? 'en' : 'zh-CN';
 
 const STR = {
   zh: {
-    'whose': (name, mine) => (mine ? '我的家' : `${name}的家`), 'nav.visit': '⌂ 串门', 'nav.note': '✎ 留便签', 'nav.card': '名片', 'nav.timeline': '时间轴', 'nav.mind': '✦ 精神世界',
+    'whose': (name, mine) => (mine ? '我的家' : `${name}的家`), 'nav.visit': '⌂ 串门', 'nav.own': '搭我的小屋', 'nav.note': '✎ 留便签', 'nav.card': '名片', 'nav.timeline': '时间轴', 'nav.mind': '✦ 精神世界',
     'mode.visitor': '访客', 'mode.owner': '我', 'lang.switch': 'EN',
     'scene.home': '家', 'scene.garden': '菜园', 'scene.studio': '工作室', 'scene.office': '公司',
     'loading': '正在打开小屋的门……',
@@ -41,7 +41,7 @@ const STR = {
     'act.sleep': '在睡觉 💤', 'act.kitchen': '在厨房做饭', 'act.desk': '在书桌前', 'act.guitar': '在弹吉他', 'act.garden': '在菜园浇水', 'act.office': '在公司上班', 'act.studio': '在工作室做东西',
   },
   en: {
-    'whose': (name, mine) => (mine ? 'My house' : `${name}'s house`), 'nav.visit': '⌂ Visit', 'nav.note': '✎ Leave a note', 'nav.card': 'Card', 'nav.timeline': 'Timeline', 'nav.mind': '✦ Inner world',
+    'whose': (name, mine) => (mine ? 'My house' : `${name}'s house`), 'nav.visit': '⌂ Visit', 'nav.own': 'Build my house', 'nav.note': '✎ Leave a note', 'nav.card': 'Card', 'nav.timeline': 'Timeline', 'nav.mind': '✦ Inner world',
     'mode.visitor': 'Visitor', 'mode.owner': 'Me', 'lang.switch': '中文',
     'scene.home': 'Home', 'scene.garden': 'Garden', 'scene.studio': 'Studio', 'scene.office': 'Office',
     'loading': 'Opening the door…',
