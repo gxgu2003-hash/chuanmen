@@ -379,8 +379,9 @@ function placeMe() {
 function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
 $('#status').addEventListener('click', () => { goView(sceneOfAct()); });
 
-/* ---------------- thought bubbles: the first half a minute after arriving, then about every 30 seconds ---------------- */
-const FIRST_THOUGHT = 30000, THOUGHT_GAP = [25000, 40000], THOUGHT_STAYS = 10000;
+/* ---------------- thought bubbles: how often is set in the 发布台 (content.js thoughtTimes) ---------------- */
+const THOUGHT_STAYS = 10000;
+const thoughtGap = () => (content.thoughtTimes(data.site).every || Infinity) * 60000;
 const bubble = $('#thought');
 let bubbleIdea = null, bubbleUntil = 0, nextBubble = Infinity, // set at boot
   bubbleMode = '';
@@ -446,7 +447,7 @@ function stepBubble(now) {
   const busy = panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing;
   if (now > nextBubble) {
     if (busy) nextBubble = now + 4000; // wait until they are back in the room
-    else { nextBubble = now + THOUGHT_GAP[0] + Math.random() * (THOUGHT_GAP[1] - THOUGHT_GAP[0]); if (bubble.hidden) showThought(); }
+    else { nextBubble = now + thoughtGap(); if (bubble.hidden) showThought(); }
   }
   if (bubble.hidden || busy || !avatar.group.visible) { cue.hidden = true; if (busy || !avatar.group.visible) bubble.hidden = true; return; }
   const p = avatar.headPos().project(camera), behind = p.z > 1;
@@ -931,7 +932,7 @@ window.__xw = {
     await reload();
     tick(true);
   });
-  nextBubble = performance.now() + FIRST_THOUGHT;
+  nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);
