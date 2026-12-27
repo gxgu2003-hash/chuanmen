@@ -7,7 +7,7 @@ import { OBJECTS } from './objects.js';
 import { fmtRange } from './content.js';
 import { t, isEn, field, autoText, autoElement, googleTranslateUrl } from './i18n.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Post bodies come from my own publishing page. Strip scripts and inline handlers anyway.
 function cleanHTML(html) {

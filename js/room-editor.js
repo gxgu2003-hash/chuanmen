@@ -7,8 +7,9 @@ import { KINDS, buildKind } from './furniture.js';
 import { WINDOW_STYLES, DOOR_STYLES, addWall } from './walls.js';
 import { r3 } from './room.js';
 import { mat } from './kit.js';
+import { OBJECTS, SCENES } from './objects.js';
 
-const TABS = [['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门']];
+const TABS = [['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门'], ['other', '别处']];
 const WALLS = { north: '前门那面墙', west: '西墙', east: '东墙', south: '后门那面墙', step: '卫生间北墙', bath: '卫生间东墙', inner: '卫生间隔墙' };
 const HOUSE = { x: [0, 4.06], z: [0, 6.46] };
 const DEG = Math.PI / 180;
@@ -16,7 +17,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
-export function createRoomEditor({ world, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast }) {
+export function createRoomEditor({ world, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, others, onOpen, onClose, toast }) {
   const room = world.room;
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening', id }
@@ -55,6 +56,11 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     change(() => { draft.openings = list; }, tag);
     return true;
   }
+  // Can it be clicked open, or is it only for show? key: the piece's id, or '@' + object id for things elsewhere.
+  function setContent(key, patch, tag) {
+    change(() => { draft.content = { ...draft.content, [key]: { ...draft.content?.[key], ...patch } }; }, tag);
+  }
+  const isOpenable = (it) => !!room.objectOf(it);
   function doUndo() {
     if (!undo.length) return;
     draft = JSON.parse(undo.pop()); lastTag = '';
@@ -326,10 +332,11 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     body.scrollTop = 0;
   }
 
-  function card(pic, name, { off, onpick, ontoggle }) {
+  function card(pic, name, { off, onpick, ontoggle, opens = false, what = '放在房间里' }) {
     return h('div', { class: 're-card' + (off ? ' off' : '') },
       h('button', { type: 'button', class: 're-pick', onclick: onpick }, pic, h('span', {}, name)),
-      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': `${name}：放在房间里`, onclick: ontoggle }) : null);
+      opens ? h('i', { class: 're-opens' }, '能点') : null,
+      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': `${name}：${what}`, onclick: ontoggle }) : null);
   }
   function openingName(o) {
     const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);
@@ -345,18 +352,24 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
         ontoggle: () => keep(() => patchOpening(o.id, { off: !o.off })),
       }));
       cards.push(h('button', { type: 'button', class: 're-add', onclick: () => addOpening(tab) }, tab === 'door' ? '＋ 加一扇门' : '＋ 加一扇窗'));
+    } else if (tab === 'other') {
+      cards = others.map(({ id, group }) => {
+        const o = OBJECTS[id], closed = room.isClosed(id), flip = () => keep(() => setContent('@' + id, { open: closed }));
+        const pic = thumbs.img('h:' + id, () => { const g = new THREE.Group(); g.add(group.clone(true)); return g; });
+        return card(pic, o.scene === 'home' ? o.name : `${SCENES[o.scene].name} · ${o.name}`, { off: closed, opens: !closed, what: '能点开', onpick: flip, ontoggle: flip });
+      });
     } else {
       cards = [...room.items.values()].filter((it) => it.cat === tab).map((it) => {
         const off = room.pose(it, draft).off;
         return card(picItem(it), it.name, {
-          off, onpick: () => { if (off) patchItem(it, { off: false }); select({ type: 'item', id: it.id }, true); },
+          off, opens: isOpenable(it), onpick: () => { if (off) patchItem(it, { off: false }); select({ type: 'item', id: it.id }, true); },
           ontoggle: () => keep(() => patchItem(it, { off: !off })),
         });
       });
       if (tab === 'floor') cards.push(h('button', { type: 'button', class: 're-add', onclick: () => { adding = true; paint(); } }, '＋ 加一件家具'));
     }
-    return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。开关决定放不放。'), h('div', { class: 're-grid' }, cards),
-      h('div', { class: 're-row' }, btn('整个房间恢复原样', () => { change(() => { draft = {}; }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
+    return [tabs, h('p', { class: 're-hint' }, tab === 'other' ? '这些东西挪不了，开关决定能不能点开。关掉就只是摆设。' : '点一件来改，或者直接点房间里的东西。开关决定放不放，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards),
+      h('div', { class: 're-row' }, btn('整个房间恢复原样', () => { change(() => { draft = draft.content ? { content: draft.content } : {}; }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
   }
   function addView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一件家具')),
@@ -389,6 +402,29 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
 
   function detailView() { return sel.type === 'item' ? itemView(itemOf(sel.id)) : openingView(openingOf(sel.id)); }
 
+  // 能点开 / 只是摆设, and for furniture that was plain: what it is called when opened
+  function contentView(it) {
+    const on = isOpenable(it), mine = draft.content?.[it.id] || {};
+    const pick = (open) => () => {
+      if (open === on) return;
+      const y = body.scrollTop;
+      setContent(it.id, it.hs ? { open } : { open, name: mine.name || it.name });
+      paint(); body.scrollTop = y;
+    };
+    const opt = (open, label) => h('button', { type: 'button', class: open === on ? 'on' : '', 'aria-pressed': String(open === on), onclick: pick(open) }, label);
+    const field = (label, k, max, hint) => {
+      const i = h('input', { type: 'text', maxlength: String(max), value: mine[k] || '', placeholder: hint, 'aria-label': label });
+      i.addEventListener('input', () => setContent(it.id, { [k]: i.value.trim() || (k === 'name' ? it.name : '') }, it.id + k));
+      return h('label', { class: 're-field' }, h('span', {}, label), i);
+    };
+    return h('div', { class: 're-content' }, h('b', {}, '点它的时候'),
+      h('div', { class: 're-pair' }, opt(true, '能点开'), opt(false, '只是摆设')),
+      h('p', { class: 're-hint' }, on
+        ? (it.hs ? `会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能往里面发内容、放物品。')
+        : (it.hs ? '点了没反应。里面的内容都留着，时间卷轴上还看得到，随时可以改回来。' : '点了没反应。')),
+      on && !it.hs ? [field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 40, '可以不写')] : null);
+  }
+
   function itemView(it) {
     const P = () => room.pose(it, draft), size = room.boxOf(it).getSize(new THREE.Vector3());
     const cm = (axis, s) => [() => size[axis] * P()[s] * 100, (v) => patchItem(it, { [s]: clamp(v / 100 / Math.max(size[axis], 0.001), 0.1, 6) }, it.id + s)];
@@ -408,6 +444,7 @@ export function createRoomEditor({ world, scene, camera, controls, host, canvas,
     nums.push(row('宽', 'cm', 1, ...cm('x', 'sx')), row('深', 'cm', 1, ...cm('z', 'sz')), row('高', 'cm', 1, ...cm('y', 'sy')));
     return [titleRow(it.name),
       it.kind ? stylePicker(KINDS[it.kind].styles, P().style, (s) => picKind(it.kind, s, it.params, it.id), (s) => { patchItem(it, { style: s }); paint(); }) : null,
+      contentView(it),
       h('p', { class: 're-hint' }, it.cat === 'wall' ? '在房间里按住它拖，可以挪到别的墙上。' : '在房间里按住它拖，或者用下面的数字调准。'),
       h('div', { class: 're-nums' }, nums),
       h('div', { class: 're-row' },

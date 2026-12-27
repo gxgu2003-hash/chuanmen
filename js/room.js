@@ -4,6 +4,8 @@
 // Layout = {
 //   items:    { <id>: { x, y, z, r, sx, sy, sz, style, off } }   only what differs from the original (metres, radians, scale)
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js
+//   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
+//             (missing = as built; name and hint: a plain piece I turned into a place for posts; '@…' = things that are not pieces here)
 //   openings: [{ id, wall, kind, u, w, sill, h, style, curtain, off }]  all windows and doors, or missing = the original ones
 // }
 // A piece can stand on another one (the computer on the desk): it moves along, but is not stretched with it.
@@ -11,6 +13,7 @@ import * as THREE from 'three';
 import { group, shadows, bakeStatic } from './kit.js';
 import { KINDS, buildKind } from './furniture.js';
 import { T } from './walls.js';
+import { itemObjectId } from './objects.js';
 
 const num = (v, d, a = -50, b = 50) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 const MARGIN = 0.1, GAP = 0.06; // openings keep away from the wall's ends and from each other
@@ -22,6 +25,7 @@ export function createRoom(root, walls) {
   const doorHot = new Map(); // opening id → the clickable group of that door
   let defaults = [];         // the original windows and doors
   let openings = [];         // the current ones
+  let content = {};          // layout.content
 
   /* ---------------- registering ---------------- */
   // cat: 'floor' | 'wall' | 'top' (stands on another piece). wall: id of the wall a 'wall' piece hangs on.
@@ -37,7 +41,13 @@ export function createRoom(root, walls) {
     return g;
   }
 
+  function ownHotspot(g) { // the object this piece opens as built, not counting pieces standing on it
+    if (g.userData.hotspot) return g.userData.hotspot;
+    for (const c of g.children) { const id = c.userData.item ? null : ownHotspot(c); if (id) return id; }
+    return null;
+  }
   function wrap(it) {
+    it.hs = ownHotspot(it.group);
     const g = it.group;
     it.body = new THREE.Group(); it.body.userData.noBake = true;
     for (const c of [...g.children]) if (!c.userData.item) it.body.add(c);
@@ -59,6 +69,16 @@ export function createRoom(root, walls) {
     openings = defaults;
   }
   function bake() { for (const it of items.values()) { if (it.skin) bakeStatic(it.skin); bakeStatic(it.body); } }
+
+  /* ---------------- what opens ---------------- */
+  // The object (objects.js) a piece opens when clicked; null = only for show.
+  function objectOf(it) {
+    const c = content[it.id];
+    if (it.hs) return c?.open === false ? null : it.hs;
+    return c?.open ? itemObjectId(it.id) : null;
+  }
+  const isClosed = (objectId) => content['@' + objectId]?.open === false; // for clickable things that are not pieces
+  function pieceOf(o) { for (let n = o; n && n !== root; n = n.parent) if (n.userData.item) return items.get(n.userData.item) || null; return null; }
 
   /* ---------------- walls ---------------- */
   const inward = (w) => [-w.n.x, -w.n.z];
@@ -155,6 +175,7 @@ export function createRoom(root, walls) {
 
   function apply(layout) {
     layout = layout || {};
+    content = layout.content && typeof layout.content === 'object' ? layout.content : {};
     const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && KINDS[a.kind]).map((a) => [a.id, a]));
     for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) { it.group.removeFromParent(); items.delete(it.id); }
     for (const a of extra.values()) {
@@ -196,7 +217,7 @@ export function createRoom(root, walls) {
   }
   const turn = (it) => { let r = 0; for (let i = it; i; i = i.parent) r += i.group.rotation.y; return r; };
 
-  return { items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, anchor, fit, onWall, wallPose, wallOf, turn,
+  return { items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, anchor, objectOf, isClosed, pieceOf, fit, onWall, wallPose, wallOf, turn,
     get openings() { return openings; }, get defaultOpenings() { return defaults; } };
 }
 export const r3 = (v) => Math.round(v * 1000) / 1000;

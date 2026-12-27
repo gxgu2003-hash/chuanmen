@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
-import { OBJECTS, SCENES } from './objects.js';
+import { OBJECTS, SCENES, registerRoom } from './objects.js';
 import { buildWorld } from './world.js';
 import { buildStudio, STUDIO_ORIGIN } from './studio.js';
 import { buildOffice, OFFICE_ORIGIN } from './office.js';
@@ -132,7 +132,25 @@ for (const h of hotspots) {
   if (!hsById.has(h.id) || h.group.userData.primary) hsById.set(h.id, h.group);
   h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; });
 }
-const discoverable = [...hsById.keys()].filter((id) => OBJECTS[id] && !OBJECTS[id].secret);
+// What opens can be changed in 编辑房间 (room.js: objectOf). For one object: every group on show that opens it, the main one first.
+function groupsOf(id) {
+  const out = [], room = world.room;
+  for (const h of hotspots) {
+    if (h.id !== id) continue;
+    const it = room.pieceOf(h.group);
+    if (it ? room.objectOf(it) !== id : room.isClosed(id)) continue;
+    if (h.group === hsById.get(id)) out.unshift(h.group); else out.push(h.group);
+  }
+  for (const it of room.items.values()) if (!it.hs && room.objectOf(it) === id) out.push(it.body);
+  return out;
+}
+const groupOf = (id) => groupsOf(id)[0] || hsById.get(id) || null;
+function objectAt(mesh) { // the object a mesh opens, or null
+  const it = world.room.pieceOf(mesh);
+  if (it) return world.room.objectOf(it);
+  const id = mesh.userData.hs;
+  return id && !world.room.isClosed(id) ? id : null;
+}
 // merge everything that never moves or gets clicked into a few big meshes (much less work per frame)
 for (const a of areas) bakeStatic(a.root);
 world.room.bake(); // each piece of furniture on its own, so it can still be moved
@@ -157,7 +175,7 @@ scene.add(avatar.group);
 /* ---------------- panel ---------------- */
 let returnPose = null;
 const panel = createPanel({
-  findHotspot: (id) => hsById.get(id),
+  findHotspot: groupOf,
   data,
   reload,
   extraCtx: () => ({ startPlacing, lockedPosts: data.lockedPosts }),
@@ -165,7 +183,7 @@ const panel = createPanel({
 });
 
 function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
-  const g = hsById.get(id);
+  const g = groupOf(id);
   if (!g || !visibleChain(g)) return open(); // put away (编辑房间): its stories still open
   const box = new THREE.Box3().setFromObject(g);
   if (box.isEmpty()) return open();
@@ -196,19 +214,19 @@ let pointer = null, hovered = null, downAt = null, needHover = false;
 const tip = $('#tip');
 
 function visibleChain(o) { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; }
-function pick(clientX, clientY, roots) {
+function pick(clientX, clientY, roots, accept = () => true) {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const hits = ray.intersectObjects(roots, true);
-  return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost) || null;
+  return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
 }
-const pickRoots = () => [...clickables, notesGroup, avatar.group];
+let openedPieces = []; // plain furniture I made clickable
+const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
 
 function highlight(id, on) {
-  for (const h of hotspots) {
-    if (h.id !== id) continue;
-    h.group.traverse((o) => {
+  for (const g of groupsOf(id)) {
+    g.traverse((o) => {
       if (!o.isMesh || o.userData.screen || !o.material.emissive) return;
       if (!o.userData.ownMat) { o.material = o.material.clone(); o.userData.ownMat = true; o.userData.em0 = o.material.emissive.getHex(); o.userData.ei0 = o.material.emissiveIntensity; }
       o.material.emissive.setHex(on ? 0xffa64d : o.userData.em0);
@@ -220,10 +238,12 @@ function highlight(id, on) {
 function hoverTarget(hit) {
   if (!hit) return null;
   const o = hit.object;
-  if (o.userData.hs && !o.userData.thing) {
-    return { kind: 'hs', id: o.userData.hs };
+  if (o.userData.thing) { // a photo card on a shelf
+    const it = world.room.pieceOf(o);
+    return it && !world.room.objectOf(it) ? null : { kind: 'thing', id: o.userData.thing };
   }
-  if (o.userData.thing) return { kind: 'thing', id: o.userData.thing }; // a photo card on a shelf
+  const id = objectAt(o);
+  if (id) return { kind: 'hs', id };
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
     if (n.userData.note) return { kind: 'note', id: n.userData.note };
@@ -235,7 +255,7 @@ function hoverTarget(hit) {
 
 function updateHover() {
   if (!pointer || fly || panel.isOpen() || placing || editor.isOpen()) { setHover(null); return; }
-  setHover(hoverTarget(pick(pointer.x, pointer.y, pickRoots())));
+  setHover(pickTarget(pointer.x, pointer.y));
 }
 function setHover(t) {
   const key = t ? t.kind + (t.id ?? t.i ?? '') : null;
@@ -244,7 +264,7 @@ function setHover(t) {
   hovered = t ? { ...t, key } : null;
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
-  if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = `<b>${objName(t.id)}</b><span>${objHint(t.id)}</span>`; }
+  if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
   if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${c.name || '🐱'}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
@@ -263,7 +283,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   downAt = null;
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
-  const t = hoverTarget(pick(e.clientX, e.clientY, pickRoots()));
+  const t = pickTarget(e.clientX, e.clientY);
   if (!t) return;
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
@@ -518,15 +538,19 @@ const sparkTex = (() => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 const sparkles = new THREE.Group(); scene.add(sparkles);
-for (const id of discoverable) {
+function addSparkle(id) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthTest: false }));
   s.scale.setScalar(0.16); s.userData = { y0: 0, ph: Math.random() * 6, id }; s.renderOrder = 10;
   sparkles.add(s);
 }
 function placeSparkles() {
+  const ids = new Set([...hsById.keys()].filter((id) => OBJECTS[id]));
+  for (const it of world.room.items.values()) { const id = world.room.objectOf(it); if (id) ids.add(id); }
+  for (const id of ids) if (!sparkles.children.some((s) => s.userData.id === id)) addSparkle(id);
   for (const s of sparkles.children) {
-    const g = hsById.get(s.userData.id), box = new THREE.Box3().setFromObject(g);
-    s.visible = !box.isEmpty() && visibleChain(g);
+    const g = groupsOf(s.userData.id).find(visibleChain), box = new THREE.Box3();
+    if (g) box.setFromObject(g);
+    s.visible = !!g && !box.isEmpty();
     if (s.visible) s.position.set((box.min.x + box.max.x) / 2, s.userData.y0 = box.max.y + 0.16, (box.min.z + box.max.z) / 2);
   }
 }
@@ -598,7 +622,10 @@ function showRoom(layout) {
   const key = JSON.stringify(layout ?? null);
   if (key === shownRoom) return;
   shownRoom = key;
+  setHover(null);
+  registerRoom(layout);
   world.setLayout(layout);
+  openedPieces = [...world.room.items.values()].filter((it) => !it.hs && world.room.objectOf(it)).map((it) => it.body);
   for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
   placeSparkles();
   if (!editor.isOpen()) settle();
@@ -613,6 +640,8 @@ const editor = createRoomEditor({
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: () => data.notes, moveNote: content.moveNote,
+  // clickable things that are not pieces of furniture in the house: the front door, the garden, the studio, the office
+  others: [...hsById].filter(([id, g]) => OBJECTS[id] && !world.room.pieceOf(g)).map(([id, group]) => ({ id, group })),
   onOpen: () => { setHover(null); goView('home'); hideForEditing(true); tick(true); },
   onClose: () => { hideForEditing(false); settle(); goView('home'); refreshNotes(); },
 });
@@ -829,9 +858,9 @@ function frame(now) {
 
 // Debug handle for the browser console: __xw.screenOf('computer') → where to click.
 window.__xw = {
-  hit: (x, y) => { const h = pick(x, y, pickRoots()); return h && hoverTarget(h); },
+  hit: pickTarget,
   screenOf: (id) => {
-    const g = hsById.get(id); if (!g) return null;
+    const g = groupOf(id); if (!g) return null;
     const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()).project(camera);
     const r = renderer.domElement.getBoundingClientRect();
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];

@@ -1,6 +1,7 @@
 // admin.html entry: a tab per file in js/admin/. To add a tab: write js/admin/<name>.js with
 // `export async function render(root)`, then add it to TABS and to the nav in admin.html.
-import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, cameFromEmailLink } from './content.js';
+import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, cameFromEmailLink, loadRoom } from './content.js';
+import { registerRoom } from './objects.js';
 import { h } from './dom.js';
 
 const TABS = {
@@ -38,6 +39,7 @@ async function route() {
         h('button', { type: 'button', class: 'pn-link', onclick: async () => (await import('./login.js')).showLogin() }, '主人登录'))));
     return;
   }
+  registerRoom(await loadRoom().catch(() => null)); // furniture I made clickable is a place for posts too
   const tab = (location.hash.slice(1) || 'posts').split('/')[0];
   const load = TABS[tab] || TABS.posts;
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (TABS[tab] ? tab : 'posts')));

@@ -43,6 +43,20 @@ export const OBJECTS = {
 // Objects a post can be filed under (shown in the publishing page).
 export const POSTABLE = Object.entries(OBJECTS).filter(([, o]) => ['posts', 'music', 'collection', 'things'].includes(o.kind)).map(([id, o]) => ({ id, ...o }));
 
+// Pieces of furniture I made clickable in 编辑房间 (room.js: layout.content) are objects too, holding posts and things.
+// Call whenever the saved room is read; pages that never read it do not know these.
+export const itemObjectId = (itemId) => 'item-' + itemId;
+export function registerRoom(layout) {
+  for (const id of Object.keys(OBJECTS)) if (OBJECTS[id].piece) delete OBJECTS[id];
+  for (let i = POSTABLE.length - 1; i >= 0; i--) if (POSTABLE[i].piece) POSTABLE.splice(i, 1);
+  for (const [key, c] of Object.entries(layout?.content || {})) {
+    if (!c?.name) continue; // kept after it is closed again, so its posts still know where they belong
+    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: 'home', piece: true };
+    OBJECTS[itemObjectId(key)] = o;
+    POSTABLE.push({ id: itemObjectId(key), ...o });
+  }
+}
+
 export const SCENES = {
   home:   { name: '家', built: true },
   garden: { name: '菜园', built: true },

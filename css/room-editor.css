@@ -61,3 +61,15 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
   .re { width: 320px; }
   body.editing #scene { right: 320px; }
 }
+
+/* can it be opened, or is it only for show */
+.re-opens { position: absolute; left: 5px; top: 7px; padding: 1px 6px; border-radius: 99px; background: var(--accent); color: var(--ink); font: 600 10px/1.5 var(--font-body); pointer-events: none; }
+.re-content { margin-bottom: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.re-content .re-hint { margin: 8px 0 0; }
+.re-pair { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+.re-pair button { min-height: 38px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-size: 13px; }
+.re-pair button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); border-right: 0; }
+.re-pair button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.re-pair button.on { background: var(--ink); border-color: var(--ink); color: var(--card); font-weight: 600; }
+.re-field { display: grid; grid-template-columns: 64px 1fr; align-items: center; margin-top: 8px; font-size: 13px; }
+.re-field input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: 16px var(--font-body); }

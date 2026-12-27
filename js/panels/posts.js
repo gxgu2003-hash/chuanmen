@@ -1,6 +1,6 @@
 // kind = "posts": every post filed under this object, newest first.
 // In owner mode there is a "write one here" button on top.
-import { ownerNewButton } from '../article.js';
+import { ownerNewButton, esc } from '../article.js';
 import { t } from '../i18n.js';
 import { objHint } from '../objects.js';
 import { thingsSection } from './things.js';
@@ -12,7 +12,7 @@ export function render(el, ctx) {
   const things = thingsSection(ctx); // real things kept here (and, for me, a way to add one)
   if (!list.length) {
     if (things) { el.append(things); if (!(ctx.things || []).some((t) => t.in === ctx.objectId)) things.before(emptyNote(ctx)); return; }
-    el.insertAdjacentHTML('beforeend', `<div class="empty"><div class="empty-icon">✦</div><p>${t('panel.empty')}</p><p class="muted">${t('panel.soon', objHint(ctx.objectId))}</p></div>`);
+    el.insertAdjacentHTML('beforeend', `<div class="empty"><div class="empty-icon">✦</div><p>${t('panel.empty')}</p>${soon(ctx)}</div>`);
     return;
   }
   const head = document.createElement('div');
@@ -25,9 +25,13 @@ export function render(el, ctx) {
   if (things) el.append(things);
 }
 
+function soon(ctx) {
+  const hint = objHint(ctx.objectId);
+  return hint ? `<p class="muted">${esc(t('panel.soon', hint))}</p>` : '';
+}
 function emptyNote(ctx) {
   const d = document.createElement('div');
   d.className = 'empty';
-  d.innerHTML = `<div class="empty-icon">✦</div><p>${t('panel.empty')}</p><p class="muted">${t('panel.soon', objHint(ctx.objectId))}</p>`;
+  d.innerHTML = `<div class="empty-icon">✦</div><p>${t('panel.empty')}</p>${soon(ctx)}`;
   return d;
 }
