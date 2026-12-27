@@ -2,8 +2,8 @@
 // Project URL + publishable key (Supabase → Project Settings → API Keys).
 // The publishable key is meant to be public; what visitors may read or write is enforced by the rules in supabase/schema.sql.
 export const SUPABASE = {
-  url: 'https://swpopljvfliedgsfefya.supabase.co',
-  anonKey: 'sb_publishable_Zp2Z09q8s1CSIfg8OThLqQ_nMuIEwgt',
+  url: '',
+  anonKey: '',
 };
 
 // Whose world this site shows. Every thing (things.js) belongs to a world; later each person gets their own.
