@@ -221,7 +221,6 @@ function hoverTarget(hit) {
   if (!hit) return null;
   const o = hit.object;
   if (o.userData.hs && !o.userData.thing) {
-    if (OBJECTS[o.userData.hs]?.secret && !play.libraryUnlocked()) return null; // the idea jar stays quiet until unlocked
     return { kind: 'hs', id: o.userData.hs };
   }
   if (o.userData.thing) return { kind: 'thing', id: o.userData.thing }; // a photo card on a shelf
@@ -383,15 +382,24 @@ bubble.addEventListener('click', () => {
   openTalk(bubbleIdea);
 });
 // The whole thought, and the conversation about it.
-let talkedAbout = null;
-const talk = createTalkCard({ onClose: () => { if (talkedAbout) play.readThought(); talkedAbout = null; } });
-function openTalk(idea, counts = true) { talk.open(idea); talkedAbout = counts ? idea : null; }
+const talk = createTalkCard({ onClose: () => paintDoor(true) });
+const openTalk = (idea) => talk.open(idea);
+// The way into my inner world (ideas.html). It is in the top bar for me, and for a visitor once I have answered ten of
+// their replies (content.js innerDoor); the first time, a card tells them.
+async function paintDoor(invite = false) {
+  const door = await content.innerDoor().catch((e) => { console.warn('door', e); return { open: owner() }; });
+  $('#nav-mind').hidden = !door.open;
+  if (!invite || !door.open || owner() || content.wasInvited() || panel.isOpen() || talk.isOpen() || placing) return;
+  content.setInvited();
+  $('#invite').hidden = false;
+}
+$('#invite [data-no]').addEventListener('click', () => { $('#invite').hidden = true; });
 // A visitor whose reply I answered: she tells them.
 async function tellAnswers() {
   if (owner() || !avatar.group.visible || panel.isOpen() || talk.isOpen()) return;
   const [a] = await content.newAnswers().catch(() => []);
   const idea = a && data.ideas.find((i) => i.id === a.ideaId);
-  if (!idea) return;
+  if (!idea) return paintDoor(true);
   bubbleIdea = idea; bubbleMode = 'answer';
   bubble.classList.remove('open');
   bubbleText('💬 ' + tr('thought.answered'), tr('thought.see'));
@@ -654,6 +662,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && placing) { stopPl
 async function refreshNotes() {
   try { data.notes = await content.loadNotes(); } catch (e) { console.warn(e); data.notes = []; }
   if (notesKey() !== drawnNotes) drawNotes();
+  paintDoor();
   finder.sync();
 }
 // A note can be deleted from another page or another phone while the room stays open here:
@@ -700,7 +709,7 @@ $('#owner-talk').addEventListener('click', async () => {
   const { unread, all } = await waitingReplies();
   if (!all.length) { toast('还没有人回复你的想法'); return; }
   const ids = [...new Set((unread.length ? unread : all.reverse()).map((r) => r.ideaId))];
-  openTalk(data.ideas.find((i) => i.id === ids[unread.length ? 0 : replyTurn++ % ids.length]), false);
+  openTalk(data.ideas.find((i) => i.id === ids[unread.length ? 0 : replyTurn++ % ids.length]));
 });
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', async () => {
   const want = b.dataset.mode === 'owner';

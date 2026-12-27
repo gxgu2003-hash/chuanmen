@@ -57,7 +57,7 @@ body.owner .for-visitor { display: none !important; }
 .thought.open { max-width: 320px; font-size: 14px; }
 .thought .th-more { display: block; margin-top: 6px; color: var(--accent); font-size: 12px; }
 
-/* invitation to the ideas library */
+/* the door to my inner world has opened */
 .invite { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(16, 18, 40, .55); backdrop-filter: blur(4px); animation: fade .4s ease; }
 .invite[hidden] { display: none; }
 .invite-card {

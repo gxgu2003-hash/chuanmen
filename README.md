@@ -45,5 +45,5 @@ python serve.py 5174
 | `js/content.js`, `js/cloud.js`, `js/config.js` | 数据（本地文件 / Supabase） |
 | `js/i18n.js` | 中英文 |
 | `admin.html`, `js/admin/*`, `js/post-form.js` | 发布台 |
-| `ideas.html` | 精神世界（想法库） |
+| `ideas.html` | 精神世界（全部想法）。主人在顶栏「✦ 精神世界」进去，可以加、改、删；访客的回复被主人回满 10 条才打开（`content.js` 的 `innerDoor`） |
 | `card.html` | 名片页（二维码落地页） |

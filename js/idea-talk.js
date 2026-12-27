@@ -46,11 +46,12 @@ export function ideaTalk(idea) {
     await paint();
   } }, label);
 
-  function one(r, rootId) {
+  function one(r, rootId, all) {
     const mineState = !owner() && r.mine && !r.published;
     return h('div', { class: 'tk-one' + (r.byOwner ? ' me' : '') + (rootId !== r.id ? ' sub' : ''), 'data-reply': r.id },
       h('div', { class: 'tk-who' }, h('b', {}, r.byOwner ? L('顾湘', 'Xiang') : r.author || L('一位访客', 'A visitor')), h('span', {}, when(r.createdAt)),
-        owner() && fresh.has(r.id) ? h('em', {}, '新') : null),
+        owner() && fresh.has(r.id) ? h('em', {}, '新') : null,
+        owner() && !r.byOwner && !content.isAnswered(r, all) ? h('em', { class: 'tk-wait' }, '还没回') : null),
       h('p', {}, r.text),
       mineState ? h('small', {}, L('现在只有你和她看得到', 'Only you and she can see this for now')) : null,
       h('div', { class: 'tk-acts' },
@@ -69,13 +70,21 @@ export function ideaTalk(idea) {
     if (open?.value.trim() && answering && all.some((r) => r.id === answering) && list.querySelector(`[data-reply="${answering}"] .tk-box`)) return; // do not wipe what is being written
     const ids = new Set(all.map((r) => r.id));
     const tops = all.filter((r) => !r.parent || !ids.has(r.parent));
-    list.replaceChildren(...tops.map((r) => h('div', { class: 'tk-thread' }, one(r, r.id), all.filter((s) => s.parent === r.id).map((s) => one(s, r.id)))));
+    list.replaceChildren(...tops.map((r) => h('div', { class: 'tk-thread' }, one(r, r.id, all), all.filter((s) => s.parent === r.id).map((s) => one(s, r.id, all)))));
     if (answering) list.querySelector('.tk-box textarea')?.focus();
-    if (!owner()) content.seeAnswers(all);
+    if (!owner()) { content.seeAnswers(all); paintDoor(); }
     if (owner() && root.isConnected) for (const r of all) if (!r.read && !r.byOwner) content.markReplyRead(r.id).catch(() => {});
   }
 
-  if (!owner()) root.append(box(null), h('p', { class: 'tk-hint' }, L('她会先看到你的回复。她回答之后，这段对话大家都能看到。', 'She sees your reply first. Once she answers, everyone can read the conversation.')));
+  // Once I have answered them, a quiet word about the door at the end of it.
+  const doorLine = h('p', { class: 'tk-hint tk-door', hidden: true });
+  async function paintDoor() {
+    const d = await content.innerDoor();
+    doorLine.hidden = !d.count || d.open;
+    doorLine.textContent = L(`✦ 她已经回了你 ${d.count} 条。聊满 ${d.needs} 条，会有一扇门为你打开。`, `✦ She has answered ${d.count} of your replies. At ${d.needs}, a door will open for you.`);
+  }
+
+  if (!owner()) root.append(box(null), h('p', { class: 'tk-hint' }, L('她会先看到你的回复。她回答之后，这段对话大家都能看到。', 'She sees your reply first. Once she answers, everyone can read the conversation.')), doorLine);
   const off = content.onNotesChange(() => { if (root.isConnected) paint(); else if (root.dataset.shown) off(); });
   requestAnimationFrame(() => { root.dataset.shown = '1'; paint(); });
   return root;

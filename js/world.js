@@ -438,7 +438,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   /* rug */
   item('rug', '地毯', group(root, 1.45, 0.002, 2.2), { kind: 'rug' });
 
-  /* tea table: teapot, cups, plants, the idea jar; the timeline scroll on the wall */
+  /* tea table: teapot, cups, plants; the timeline scroll on the wall */
   const tb = item('tea-table', '茶桌', group(root, 0.51, 0, 3.92));
   B(tb, 1.0, 0.04, 0.84, '#9a6a44', 0, 0.7, 0, 0.01);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B(tb, 0.04, 0.7, 0.04, '#9a6a44', sx * 0.45, 0, sz * 0.37, 0.006);
@@ -447,14 +447,6 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(tb, 0.02, 0.02, 0.015, '#8a4a32', 0.1, 0.85, 0.1, 6);
   for (let i = 0; i < 3; i++) C(tb, 0.022, 0.018, 0.035, '#f3f0e9', 0.22 + i * 0.05, 0.76, 0.2, 8);
   plant(tb, -0.36, 0.74, -0.28, 1.2); plant(tb, -0.2, 0.74, -0.32, 0.8, '#efe6d2');
-  const jar = hot('ideas', item('jar', '想法罐', group(tb, -0.25, 0.74, 0.18), { cat: 'top' }));
-  C(jar, 0.075, 0.075, 0.2, glass('#e8f4f6', 0.35), 0, 0, 0, 14);
-  C(jar, 0.06, 0.06, 0.04, '#c9a06a', 0, 0.2, 0, 10);
-  const r0 = rng(21);
-  for (let i = 0; i < 9; i++) {
-    const n = B(jar, 0.035, 0.012, 0.035, new THREE.MeshStandardMaterial({ color: ['#ffe08a', '#ffc2a8', '#c8e8ff', '#fff3c4'][i % 4], emissive: '#ffcf6b', emissiveIntensity: 0.35, flatShading: true }), (r0() - 0.5) * 0.08, 0.02 + i * 0.018, (r0() - 0.5) * 0.08, 0.004);
-    n.rotation.set(r0(), r0(), r0());
-  }
   // lamp with fringed shade
   const tl = item('tea-lamp', '茶桌台灯', group(tb, 0.38, 0.74, -0.28), { cat: 'top' });
   C(tl, 0.05, 0.06, 0.03, '#c9a06a', 0, 0, 0, 8); C(tl, 0.01, 0.01, 0.28, '#c9a06a', 0, 0.03, 0, 6);

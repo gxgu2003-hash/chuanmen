@@ -1,18 +1,15 @@
-// Small, quiet interactions for visitors: petting the cats, waving at me, watering the garden,
-// and the invitation to my ideas. No scores, no progress bars.
+// Small, quiet interactions for visitors: petting the cats, waving at me, watering the garden.
+// No scores, no progress bars.
 // Visitor state lives on the visitor's device (content.js: loadVisitor/saveVisitor).
 import * as THREE from 'three';
 import * as content from './content.js';
 import { t } from './i18n.js';
-
-const LIBRARY_AFTER = 3;              // thoughts read before the invitation to the library
 
 export function createPlay({ scene, world, avatar, toast, isOwner }) {
   const v = content.loadVisitor();
   const today = new Date().toISOString().slice(0, 10);
   if (v.lastVisit !== today) { v.visits += 1; v.lastVisit = today; }
   content.saveVisitor(v);
-  let invited = false;
 
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
@@ -99,17 +96,5 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
   const growthOf = (n) => Math.min(1, n / 30);
   Promise.resolve(content.loadPlay()).then((p) => world.setGrowth(growthOf(p.water)));
 
-  /* ---------- thoughts: a few of them open the ideas library ---------- */
-  function libraryUnlocked() { return isOwner() || v.thoughtsRead >= LIBRARY_AFTER; }
-  function readThought() {
-    v.thoughtsRead += 1; content.saveVisitor(v);
-    if (v.thoughtsRead >= LIBRARY_AFTER && !invited) { invited = true; setTimeout(inviteToLibrary, 1600); }
-  }
-  function inviteToLibrary() {
-    const m = document.getElementById('invite');
-    m.hidden = false;
-    m.querySelector('[data-no]').onclick = () => { m.hidden = true; };
-  }
-
-  return { petCat, wave, water, step, busy, libraryUnlocked, readThought, visitor: v };
+  return { petCat, wave, water, step, busy, visitor: v };
 }

@@ -1,4 +1,4 @@
-/* Styles for the panels in js/panels/ owned by B: ideas, timeline, calendar, music, card, collection, note.
+/* Styles for the panels in js/panels/ owned by B: timeline, calendar, music, card, collection, note.
    Everything is prefixed .pn- so it cannot clash with style.css. Colors come from tokens.css. */
 
 /* ---------- shared bits ---------- */
@@ -33,23 +33,6 @@
 }
 .pn-toast.on { opacity: 1; transform: translate(-50%, 0); }
 @keyframes pn-pop { 0% { transform: scale(.92) rotate(-1deg); opacity: .3; } 60% { transform: scale(1.03) rotate(.5deg); } 100% { transform: none; opacity: 1; } }
-
-/* ---------- ideas (the jar) ---------- */
-.pn-ideas-draw {
-  background: var(--paper); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 22px 20px 16px;
-  box-shadow: var(--shadow); position: relative;
-}
-.pn-ideas-draw::before { content: '✦'; position: absolute; top: -12px; left: 18px; color: var(--accent); font-size: 20px; }
-.pn-ideas-draw.pop { animation: pn-pop .35s ease-out; }
-.pn-ideas-draw-text { font: 500 18px/1.7 var(--font-body); margin: 0 0 10px; }
-.pn-ideas-draw-meta, .pn-ideas-note-meta { font: 12px var(--font-body); color: var(--muted); }
-.pn-ideas-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
-.pn-ideas-note {
-  background: #FFF4C2; padding: 14px 14px 10px; border-radius: 3px; transform: rotate(var(--tilt, 0deg));
-  box-shadow: 0 2px 0 rgba(0,0,0,.06), 0 6px 14px rgba(0,0,0,.06); transition: transform .15s;
-}
-.pn-ideas-note:hover { transform: rotate(0deg) translateY(-2px); }
-.pn-ideas-note p { margin: 0 0 8px; font: 14px/1.6 var(--font-body); }
 
 /* timeline and calendar styles live in css/timeline.css and css/calendar.css */
 
@@ -142,9 +125,8 @@
 
 @media (max-width: 640px) {
   .pn-cal-flip { min-height: 380px; }
-  .pn-ideas-draw-text { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pn-cal-flip, .pn-music-arm, .pn-col-item, .pn-ideas-note { transition: none; }
-  .pn-music-deck.playing .pn-music-disc, .pn-ideas-draw.pop, .pn-note-found { animation: none; }
+  .pn-cal-flip, .pn-music-arm, .pn-col-item { transition: none; }
+  .pn-music-deck.playing .pn-music-disc, .pn-note-found { animation: none; }
 }

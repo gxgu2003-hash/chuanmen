@@ -18,7 +18,7 @@ document.documentElement.lang = isEn ? 'en' : 'zh-CN';
 const STR = {
   zh: {
     'brand.sub': '顾湘的世界',
-    'nav.note': '✎ 留便签', 'nav.card': '名片', 'nav.timeline': '时间轴', 'nav.ideas': '想法',
+    'nav.note': '✎ 留便签', 'nav.card': '名片', 'nav.timeline': '时间轴', 'nav.mind': '✦ 精神世界',
     'mode.visitor': '访客', 'mode.owner': '我', 'lang.switch': 'EN',
     'scene.home': '家', 'scene.garden': '菜园', 'scene.studio': '工作室', 'scene.office': '公司',
     'loading': '正在打开小屋的门……',
@@ -34,7 +34,7 @@ const STR = {
     'water.done': (n) => `💧 菜园喝饱了水！（大家一共浇了 ${n} 次，菜长大了一点）`,
     'hi': ['嗨～欢迎来玩！', '你来啦 ✿', '随便逛逛，东西都可以点开'], 'hi.sleep': '……zZ（翻了个身）',
     'note.place': '点一下房间里任何地方，把便签贴上去（Esc 取消）', 'note.done': '贴好啦！她下次回来会在房间里找到它 ✿', 'note.fail': '没贴上，网络好像有问题。再点一下试试（Esc 取消）', 'cancelled': '取消了',
-    'invite.title': '你已经读到我好几个想法了', 'invite.body': '脑子里还有很多这样的东西。想不想走进去看看？', 'invite.go': '走进我的精神世界 →', 'invite.no': '下次吧',
+    'invite.title': '这扇门为你打开了', 'invite.body': '我们已经聊了十条，每一条我都认真回了。进来看看我的脑子里都有什么吧。', 'invite.go': '走进我的精神世界 →', 'invite.no': '下次吧',
     'panel.drag': '拖动转一转', 'panel.count': (n) => `${n} 篇`, 'panel.empty': '这里还空着。', 'panel.soon': (h) => `很快会放上「${h}」。`, 'panel.wip': '这个角落还在布置中。',
     'article.back': (n) => `← 返回${n}`,
     'status.of': (name, label) => `${name}${label}`,
@@ -43,7 +43,7 @@ const STR = {
   },
   en: {
     'brand.sub': "Xiang's little world",
-    'nav.note': '✎ Leave a note', 'nav.card': 'Card', 'nav.timeline': 'Timeline', 'nav.ideas': 'Ideas',
+    'nav.note': '✎ Leave a note', 'nav.card': 'Card', 'nav.timeline': 'Timeline', 'nav.mind': '✦ Inner world',
     'mode.visitor': 'Visitor', 'mode.owner': 'Me', 'lang.switch': '中文',
     'scene.home': 'Home', 'scene.garden': 'Garden', 'scene.studio': 'Studio', 'scene.office': 'Office',
     'loading': 'Opening the door…',
@@ -59,7 +59,7 @@ const STR = {
     'water.done': (n) => `💧 The garden had a good drink! (watered ${n} times by everyone — the veggies grew a little)`,
     'hi': ['Hi~ welcome!', 'Oh, you came ✿', 'Look around — you can open almost anything'], 'hi.sleep': '…zZ (rolls over)',
     'note.place': 'Click anywhere in the room to stick your note (Esc to cancel)', 'note.done': "Stuck! She'll find it next time she's home ✿", 'note.fail': 'Could not stick it — maybe the connection. Click to try again (Esc to cancel)', 'cancelled': 'Cancelled',
-    'invite.title': "You've read a few of my thoughts", 'invite.body': 'There are many more in my head. Want to step inside?', 'invite.go': 'Enter my inner world →', 'invite.no': 'Maybe later',
+    'invite.title': 'This door is open for you', 'invite.body': 'We have talked ten times over, and I answered every one. Come and see what is in my head.', 'invite.go': 'Enter my inner world →', 'invite.no': 'Maybe later',
     'panel.drag': 'drag to turn', 'panel.count': (n) => `${n} ${n === 1 ? 'post' : 'posts'}`, 'panel.empty': 'Nothing here yet.', 'panel.soon': (h) => `Soon: ${h}.`, 'panel.wip': 'This corner is still being set up.',
     'article.back': (n) => `← Back to ${n}`,
     'status.of': (name, label) => `${name} is ${label}`,

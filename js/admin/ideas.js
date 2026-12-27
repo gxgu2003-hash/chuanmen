@@ -1,9 +1,9 @@
-// Admin tab: ideas. As light as possible: type, add tags, press Enter.
+// Admin tab: my inner world (the ideas). As light as possible: type, add tags, press Enter.
 import { h, toast } from '../dom.js';
 import { ideaTalk } from '../idea-talk.js';
 import { loadReplies, loadIdeas, saveIdea, deleteIdea, uid, fmtDate } from '../content.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString('sv');
 const splitTags = (s) => s.split(/[,，、\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean);
 
 export async function render(root) {
@@ -14,7 +14,7 @@ export async function render(root) {
     const t = text.value.trim();
     if (!t) return;
     await saveIdea({ id: uid('idea'), date: today(), text: t, tags: splitTags(tags.value) });
-    toast('放进想法罐了');
+    toast('放进精神世界了');
     render(root);
   };
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(); });
@@ -38,8 +38,8 @@ export async function render(root) {
   };
 
   root.replaceChildren(h('div', { class: 'ad-narrow' },
-    h('div', { class: 'pg-card ad-idea-new' }, text, tags, h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: add }, '放进想法罐'))),
-    h('div', { class: 'list-head' }, `罐子里有 ${ideas.length} 条`),
+    h('div', { class: 'pg-card ad-idea-new' }, text, tags, h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: add }, '放进精神世界'), h('a', { class: 'pn-link', href: 'ideas.html' }, '✦ 进去看看'))),
+    h('div', { class: 'list-head' }, `精神世界里有 ${ideas.length} 个想法`),
     h('div', { class: 'ad-ideas' }, ideas.map(row)),
   ));
   setTimeout(() => text.focus(), 30);

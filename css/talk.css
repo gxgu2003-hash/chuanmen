@@ -49,3 +49,6 @@
 }
 @keyframes cue-hop { to { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .thought-cue { animation: none; } }
+
+.tk-who em.tk-wait { background: none; color: var(--accent); }
+.tk-door { color: var(--accent); }

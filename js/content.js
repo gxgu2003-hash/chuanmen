@@ -42,6 +42,7 @@ const KEYS = {
   play: 'xw-play-v1',
   room: 'xw-local-room-v1',
   answers: 'xw-seen-answers-v1',
+  invited: 'xw-door-invited-v1',
 };
 export const POSTS_KEY = KEYS.posts;
 export const IDEAS_KEY = KEYS.ideas;
@@ -384,6 +385,20 @@ export function seeAnswers(list) {
   if (fresh.length) localStorage.setItem(KEYS.answers, JSON.stringify([...seen, ...fresh.map((r) => r.id)].slice(-500)));
 }
 
+// Answered = I made it public and said something after it in the same conversation. `all` = every reply, or those to one idea.
+export function isAnswered(r, all) {
+  return !!r.published && all.some((a) => a.byOwner && a.parent === (r.parent || r.id) && a.createdAt > r.createdAt);
+}
+// The door to my inner world (ideas.html): it opens for someone once I have answered this many of their replies.
+// Public replies are read from the database, so this cannot be reached by replying alone. Counted per device, like everything a visitor does.
+export const DOOR_NEEDS = 10;
+export async function innerDoor() {
+  if (isOwner()) return { open: true, count: 0, needs: DOOR_NEEDS };
+  const all = await loadReplies();
+  const count = all.filter((r) => r.mine && !r.byOwner && isAnswered(r, all)).length;
+  return { open: count >= DOOR_NEEDS, count, needs: DOOR_NEEDS };
+}
+
 export function onNotesChange(fn) {
   return onContentChange((key) => { if (key === KEYS.notes || key === KEYS.owner || key === 'all' || key === 'xw-notes' || key === 'xw-owner') fn(); });
 }
@@ -437,9 +452,11 @@ export function bookingCounts() {
 }
 
 /* ------------------------------------------------------------------ visitor progress (this device) */
-// { visits, lastVisit, seconds, thoughtsRead, found:[objectIds], badges:[ids], waves, pets, waters }
-const VISITOR0 = { visits: 0, lastVisit: '', seconds: 0, thoughtsRead: 0, found: [], badges: [], waves: 0, pets: 0, waters: 0 };
+// { visits, lastVisit, seconds, found:[objectIds], badges:[ids], waves, pets, waters }
+const VISITOR0 = { visits: 0, lastVisit: '', seconds: 0, found: [], badges: [], waves: 0, pets: 0, waters: 0 };
 export function loadVisitor() { return { ...VISITOR0, ...readKey(KEYS.visitor, {}) }; }
+export function wasInvited() { return readKey(KEYS.invited, false); } // told once that the door is open
+export function setInvited() { localStorage.setItem(KEYS.invited, 'true'); }
 export function saveVisitor(v) { localStorage.setItem(KEYS.visitor, JSON.stringify(v)); } // silent: no change event
 
 // Earlier stories this visitor has unlocked (unlock.js): { ids: [postIds], lastVisit: n }
