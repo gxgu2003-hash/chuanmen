@@ -36,6 +36,7 @@ export function localNow(tz, date = new Date()) {
   return { minutes: h * 60 + m, weekday: wd, hour: h + m / 60 };
 }
 
+export const AT_DESK = { id: 'desk', ...ACTIVITIES.desk };
 export function activityAt(minutes, weekday) {
   const weekend = weekday === 0 || weekday === 6;
   for (const r of RULES) {
@@ -45,5 +46,5 @@ export function activityAt(minutes, weekday) {
     const hit = a <= b ? minutes >= a && minutes < b : minutes >= a || minutes < b;
     if (hit) return { id: r.act, ...ACTIVITIES[r.act] };
   }
-  return { id: 'desk', ...ACTIVITIES.desk };
+  return AT_DESK;
 }

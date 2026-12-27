@@ -16,7 +16,9 @@ import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
 import { esc } from './dom.js';
 import { showNeighbours } from './neighbours.js';
-import { localNow, activityAt } from './schedule.js';
+import { localNow, activityAt, AT_DESK } from './schedule.js';
+import { cutWalls } from './walls.js';
+import { mountAccount } from './account.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
@@ -63,6 +65,7 @@ function storyEvent(type, text = '') {
 $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
 $('#nav-visit').hidden = !content.isCloud();
 $('#nav-visit').addEventListener('click', showNeighbours);
+if (content.isCloud()) mountAccount($('#account'));
 $('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
 
 /* ---------------- renderer + camera ---------------- */
@@ -148,6 +151,9 @@ registerHouse(house);
 const world = buildWorld(scene, { posts: [], house });
 studio = buildStudio(scene);
 const office = buildOffice(scene);
+const hasScene = (id) => !Array.isArray(house?.scenes) || house.scenes.includes(id);
+studio.root.visible = hasScene('studio'); office.root.visible = hasScene('office');
+for (const b of document.querySelectorAll('#scenes button')) b.hidden = !hasScene(b.dataset.scene);
 const areas = [world, studio, office];
 const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
@@ -332,13 +338,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
-function updateWalls() {
-  for (const w of allWalls) {
-    const outside = camera.position.clone().sub(w.mid).dot(w.n) > 0;
-    const cut = w.interior || outside;
-    w.full.visible = !cut; w.stub.visible = cut;
-  }
-}
+const updateWalls = () => cutWalls(allWalls, camera);
 
 /* ---------------- time of day ---------------- */
 let preview = null; // { minutes, weekday } while scrubbing the clock
@@ -386,7 +386,8 @@ function applyTime(h) {
 let currentAct = { id: 'desk', label: '' };
 function placeMe() {
   const { minutes, weekday } = nowLocal();
-  const act = activityAt(minutes, weekday);
+  let act = activityAt(minutes, weekday);
+  if (!hasScene(act.scene) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
   currentAct = act;
   const spot = spots[act.spot];
   avatar.group.visible = !!spot && !editor.isOpen();
@@ -959,6 +960,7 @@ window.__xw = {
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);
+  if (sessionStorage.getItem('cm-new')) { sessionStorage.removeItem('cm-new'); toast('欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能往里放照片和文字', 9000); }
   if (location.hash) panel.route();
   if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

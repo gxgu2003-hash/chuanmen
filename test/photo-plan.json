@@ -1,0 +1,15 @@
+{ "is_room": true, "w": 4.1, "l": 3.6, "h": 2.7, "wall_color": "#dfe6e2", "floor": { "kind": "boards", "color": "#c99f6c" },
+  "openings": [
+    { "wall": "north", "kind": "window", "center": 2.6, "width": 1.5, "sill": 0.8, "height": 1.4, "style": "two", "curtain": true },
+    { "wall": "east", "kind": "door", "center": 3.0, "width": 0.85, "sill": 0, "height": 2.05, "style": "two", "curtain": false } ],
+  "items": [
+    { "name": "大床", "type": "bed", "w": 1.5, "h": 0.95, "d": 2.05, "x": 0.8, "z": 1.1, "facing": "south", "wall": "none", "on": -1, "y": 0, "color": "#7d8fa8", "photos": [1] },
+    { "name": "书桌", "type": "desk", "w": 1.3, "h": 0.75, "d": 0.6, "x": 2.7, "z": 0.4, "facing": "south", "wall": "none", "on": -1, "y": 0, "color": "#c49a6c", "photos": [1, 2] },
+    { "name": "显示器", "type": "computer", "w": 0.6, "h": 0.45, "d": 0.2, "x": 2.6, "z": 0.3, "facing": "south", "wall": "none", "on": 1, "y": 0.75, "color": "#222428", "photos": [2] },
+    { "name": "转椅", "type": "chair", "w": 0.55, "h": 1.0, "d": 0.55, "x": 2.7, "z": 1.05, "facing": "north", "wall": "none", "on": -1, "y": 0, "color": "#35363c", "photos": [2] },
+    { "name": "书架", "type": "bookshelf", "w": 0.8, "h": 1.8, "d": 0.3, "x": 0.2, "z": 2.8, "facing": "east", "wall": "none", "on": -1, "y": 0, "color": "#f0ece2", "photos": [3] },
+    { "name": "海报", "type": "picture", "w": 0.5, "h": 0.7, "d": 0.02, "x": 1.2, "z": 0, "facing": "south", "wall": "north", "on": -1, "y": 1.4, "color": "#d9744a", "photos": [1] },
+    { "name": "吉他", "type": "instrument", "w": 0.4, "h": 1.0, "d": 0.3, "x": 3.8, "z": 1.6, "facing": "west", "wall": "none", "on": -1, "y": 0, "color": "#b5562c", "photos": [2] },
+    { "name": "地毯", "type": "rug", "w": 1.6, "h": 0.01, "d": 1.1, "x": 2.3, "z": 2.4, "facing": "south", "wall": "none", "on": -1, "y": 0, "color": "#b8604c", "photos": [3] },
+    { "name": "绿植", "type": "plant", "w": 0.45, "h": 1.1, "d": 0.45, "x": 3.7, "z": 0.4, "facing": "south", "wall": "none", "on": -1, "y": 0, "color": "#5f9c4a", "photos": [1] },
+    { "name": "怪东西", "type": "nonsense", "w": -4, "h": 99, "d": null, "x": 90, "z": -3, "facing": "up", "wall": "roof", "on": 40, "y": -1, "color": "blue", "photos": "x" } ] }

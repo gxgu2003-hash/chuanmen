@@ -208,6 +208,30 @@ const cabinet = (body, front, handle, legs) => (p) => {
   for (const sx of [-1, 1]) { B(p, 0.37, 0.7 - y0, 0.012, front, sx * 0.193, y0 + 0.04, 0.2, 0.004); B(p, 0.015, 0.12, 0.02, handle, sx * 0.04, 0.42, 0.212, 0.004); }
 };
 
+/* ---------------- sofas, closets, bedside tables, televisions ---------------- */
+const sofa = (seat, cushion, legs) => (p) => {
+  for (const [sx, sz] of FOUR) B(p, 0.05, 0.1, 0.05, legs, sx * 0.72, 0, sz * 0.32, 0.006);
+  B(p, 1.6, 0.26, 0.8, seat, 0, 0.1, 0, 0.05);
+  B(p, 1.6, 0.46, 0.2, seat, 0, 0.32, -0.3, 0.07);
+  for (const sx of [-1, 1]) { B(p, 0.17, 0.46, 0.8, seat, sx * 0.72, 0.1, 0, 0.06); B(p, 0.61, 0.13, 0.56, cushion, sx * 0.315, 0.33, 0.1, 0.05); }
+};
+const closet = (body, front, handle) => (p) => {
+  B(p, 1.2, 1.95, 0.56, body, 0, 0, 0, 0.012);
+  for (const sx of [-1, 1]) { B(p, 0.57, 1.83, 0.014, front, sx * 0.293, 0.07, 0.281, 0.004); B(p, 0.018, 0.3, 0.025, handle, sx * 0.05, 0.86, 0.294, 0.004); }
+};
+const bedside = (body, front, legs) => (p) => {
+  if (legs) for (const [sx, sz] of FOUR) C(p, 0.014, 0.01, 0.14, legs, sx * 0.17, 0, sz * 0.14, 8);
+  const y = legs ? 0.14 : 0;
+  B(p, 0.42, 0.48 - y, 0.36, body, 0, y, 0, 0.012);
+  B(p, 0.37, 0.16, 0.012, front, 0, 0.29, 0.182, 0.004); C(p, 0.012, 0.012, 0.02, COL.metal, 0, 0.36, 0.195, 8);
+};
+const television = (body, front) => (p) => {
+  B(p, 1.4, 0.4, 0.36, body, 0, 0, 0, 0.012);
+  for (let i = -1; i <= 1; i++) B(p, 0.44, 0.28, 0.012, front, i * 0.46, 0.06, 0.181, 0.004);
+  B(p, 0.3, 0.02, 0.18, COL.black, 0, 0.4, 0, 0.004); B(p, 0.05, 0.08, 0.04, COL.black, 0, 0.42, -0.02, 0.004);
+  B(p, 1.1, 0.63, 0.035, COL.black, 0, 0.49, -0.02, 0.008); B(p, 1.06, 0.59, 0.004, '#23303f', 0, 0.51, 0, 0);
+};
+
 /* ---------------- catalogue ---------------- */
 export const KINDS = {
   bed: { name: '床', styles: [['box', '木箱床', bedBox], ['slats', '木栏床', bedSlats], ['metal', '铁架床', bedMetal]], params: { w: 1, l: 1.9, h: 0.48, duvet: '#d8c3b0', throwColor: '#f4efe4' }, add: true },
@@ -219,6 +243,10 @@ export const KINDS = {
   plant: { name: '植物', styles: [['bushy', '小盆栽', plantBushy], ['tall', '高绿植', plantTall], ['cactus', '仙人掌', plantCactus]], add: true },
   table: { name: '小桌', styles: [['round', '小圆桌', tableRound], ['square', '小方桌', tableSquare], ['glass', '玻璃桌', tableGlass]], add: true },
   cabinet: { name: '柜子', styles: [['wood', '木柜', cabinet(COL.woodLight, '#dcb68a', '#5b4031')], ['white', '白柜', cabinet(COL.white, '#ebe6dc', COL.metal)], ['green', '绿柜', cabinet('#6f8a72', '#7f9a82', '#d6b25a', '#c9a24a')]], add: true },
+  sofa: { name: '沙发', styles: [['cream', '米色沙发', sofa('#e6dcc8', '#f1e9da', COL.wood)], ['green', '绿沙发', sofa('#6f8a72', '#84a086', '#5b4031')], ['brown', '棕沙发', sofa('#8a5a3b', '#a06f4c', COL.black)]], add: true },
+  closet: { name: '大衣柜', styles: [['white', '白衣柜', closet(COL.white, '#ebe6dc', COL.metal)], ['wood', '木衣柜', closet(COL.woodLight, '#dcb68a', '#5b4031')], ['dark', '深色衣柜', closet('#6e4c36', '#7f5940', '#d6b25a')]], add: true },
+  bedside: { name: '床头柜', styles: [['wood', '木床头柜', bedside(COL.woodLight, '#dcb68a')], ['white', '白床头柜', bedside(COL.white, '#ebe6dc')], ['legs', '细脚床头柜', bedside(COL.wood, '#c99a6c', COL.black)]], add: true },
+  tv: { name: '电视', styles: [['wood', '木柜电视', television(COL.woodLight, '#dcb68a')], ['white', '白柜电视', television(COL.white, '#ebe6dc')], ['dark', '黑柜电视', television('#3a3a3e', '#4a4a50')]], add: true },
 };
 
 export function buildKind(parent, kind, style, params) {

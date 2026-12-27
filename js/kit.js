@@ -71,6 +71,25 @@ export function rng(seed = 7) {
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
+// Floors and walls: wooden boards, square tiles.
+export const boardTex = (base, w = 128, boards = 6, rot = false) => canvasTex(w, w, (g, W, Hh) => {
+  const r = rng(3);
+  const bw = W / boards;
+  for (let i = 0; i < boards; i++) {
+    const c = new THREE.Color(base).offsetHSL(0, 0, (r() - 0.5) * 0.06);
+    g.fillStyle = '#' + c.getHexString();
+    if (rot) g.fillRect(0, i * bw, W, bw); else g.fillRect(i * bw, 0, bw, Hh);
+    g.fillStyle = 'rgba(0,0,0,0.18)';
+    if (rot) g.fillRect(0, i * bw, W, 1.5); else g.fillRect(i * bw, 0, 1.5, Hh);
+  }
+}, { repeat: [1, 1] });
+
+export const tileTex = (a, b) => canvasTex(64, 64, (g, W) => {
+  g.fillStyle = a; g.fillRect(0, 0, W, W);
+  g.fillStyle = b; g.fillRect(0, 0, W / 2, W / 2); g.fillRect(W / 2, W / 2, W / 2, W / 2);
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, W, W);
+}, { repeat: [1, 1] });
+
 export function shadows(root) {
   root.traverse((o) => {
     if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; }

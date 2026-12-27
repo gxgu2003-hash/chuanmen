@@ -7,7 +7,9 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 
 ## 怎么进来
 
-- 用邮箱、密码和邀请码注册，自动得到一间自己的小屋。之后同一台设备会记住登录。
+- 用邮箱、密码和邀请码注册（邀请链接会自动填好邀请码）。之后同一台设备会记住登录。
+- 第一次进来先搭自己的小屋：上传房间照片生成，或者自己选大小、颜色和家具。已经有小屋文件的可以直接上传。
+- 右上角的头像：看现在是哪个账号，改名字、改密码、重新搭小屋、退出登录。
 - 第一个注册的人是管理员，能在「⌂ 串门」里看到和更换邀请码。
 - 主人能改自己家里的一切；在别人家里只能看、留便签、回复想法、约时间、浇水、打招呼。
 
@@ -29,11 +31,21 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 2. Authentication → URL Configuration：Site URL 填网站地址。
 3. Project URL 和 publishable key 填进 `js/config.js`。secret key 绝不放进来。
 
+## 打开「上传照片生成」
+
+照片由 Claude 来看，用的是管理员自己的 Anthropic API key，按用量收费。没设置好之前，网页会说「还没开通」，自己搭不受影响。
+
+1. 在 Claude Console 建一个 API key，并设好每月上限（Spend limits）。
+2. Supabase → Edge Functions → Secrets：名字 `ANTHROPIC_API_KEY`，值填 key。key 只放在这里，绝不放进仓库。
+3. 部署函数 `supabase/functions/read-room`。
+
+只有成员能调用。照片只转发给 Anthropic，串门不保存；Anthropic 可能保留最多 30 天。
+
 ## 要知道的
 
 - 照片、音频、视频在私有的文件夹里，每个文件最大 25 MB，每人 150 MB。
 - 草稿和藏起来的物品别人看不到，但它们的照片文件本身，懂技术的成员有办法打开。太私密的照片不要传。
-- 小屋有两种：默认的木屋，或者按自己房间量出来的一间（`js/own-room.js`）。真实尺寸和家具清单只存在数据库里，不进这个公开仓库。
+- 小屋有两种：管理员的木屋，和成员自己搭的、照片生成的或量出来的（`js/own-room.js`）。真实尺寸和家具清单只存在数据库里，不进这个公开仓库。
 
 ## 文件
 
@@ -43,7 +55,8 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/world.js`, `js/studio.js`, `js/office.js`, `js/avatar.js`, `js/kit.js` | 建模 |
 | `js/room.js`, `js/room-editor.js`, `js/room-plan.js`, `js/house.js`, `js/furniture.js`, `js/walls.js` | 编辑房间（家、菜园、工作室、公司，看着哪个就编辑哪个）：尺寸（`house.js`），在平面图上拖（`room-plan.js`），每件家具、窗户、门的位置、尺寸和款式，以及点它能不能打开（`content`）。布局存在 `site` 表 id 为 `room` 的一行，菜园、工作室、公司各占其中一块 |
 | `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
-| `js/gate.js`, `js/login.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；「⌂ 串门」里的邻居列表 |
+| `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表 |
+| `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |

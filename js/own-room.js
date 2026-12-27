@@ -1,28 +1,31 @@
-// A house built from its owner's own scan instead of the cottage: one L-shaped room (a main room and a small entry, the
-// front door in the entry) with exactly the pieces that stand in it. Garden, studio, office and everything clickable stay.
+// A house of its owner's own instead of the cottage: put together in the setup (setup.js, starter.js), read from photos, or measured.
+// One square room, or an L (a main room and a small entry with the front door), with exactly the pieces that stand in it.
 // The numbers and the furniture are private: they are only in the database (site row `house`), never in this repository.
 //
 // house = {
-//   size:   { w, l, h, a, d }      main room west to east and north to south, ceiling, entry width and depth (metres)
-//   look:   { wall, floor }        a colour; floor may also be the number of a material
+//   size:   { w, l, h, a, d }      main room west to east and north to south, ceiling, entry width and depth (metres); no a, d: no entry
+//   look:   { wall, floor }        a colour; floor: a colour, the number of a material, or { kind: 'boards' | 'tiles', color }
+//   scenes: ['home', 'garden', …]  the places this house has (missing = all of them)
 //   walls:  { <wall id>: [{ id, u0, u1, sill, head, kind, style, curtain }] }   north, east, south, step, door, west
 //   mats:   [{ c, r, m, o, t, rep, e, i, s }]   colour, roughness, metalness, opacity, picture (a key of tex), repeats, glow, strength, both sides
 //   tex:    { <key>: 'data:image/…' }
 //   items:  [{ id, name, cat, wall, on, at: [x, y, z], r, hs, parts: [{ g, at, r, s, m }] }]   hs: the object (objects.js) it opens
+//           or kind, style, params instead of parts: furniture that comes in several styles (furniture.js)
 //   keep:   { <piece of the cottage>: { at, r, cat, wall, on } }   pieces of the cottage that stand here too
 //   absent: [object ids]           objects that have no place in this house
 //   me:     { desk, bed, kitchen, guitar: { at, r, pose, on, gone } }   where the little me is
 //   cats, hides: [{ p, sit, on }] · lamps: [{ on, at, color, power }] · slots: { <shelf>: { on, y, x0, step, z, max } } · front: { mat, plant, note }
 // }
 import * as THREE from 'three';
-import { B, mat, shadows, bakeStatic } from './kit.js';
+import { B, mat, shadows, bakeStatic, boardTex, tileTex } from './kit.js';
 import { T } from './walls.js';
 import { shiftIn, rect, mid } from './house.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const RANGE = { w: [2, 6], l: [2, 6], h: [2, 3.4], a: [0.6, 3], d: [0.3, 3] };
 const BEHIND = 0.75; // how deep a closet behind the south wall may be
-export const isOwnRoom = (house) => !!house?.size && ['w', 'l', 'h', 'a', 'd'].every((k) => Number.isFinite(house.size[k])) && Array.isArray(house.items);
+export const isOwnRoom = (house) => !!house?.size && ['w', 'l', 'h'].every((k) => Number.isFinite(house.size[k])) && Array.isArray(house.items);
+export const planOf = (size) => (Number.isFinite(size.a) && Number.isFinite(size.d) ? ownPlan : boxPlan)(size);
 
 /* ---------------- the plan (house.js: plans) ---------------- */
 export function ownPlan(original) {
@@ -87,6 +90,45 @@ export function ownPlan(original) {
   };
 }
 
+// One square room; the front door is usually in the south wall.
+function boxPlan(original) {
+  const KEYS = ['w', 'l', 'h'], limits = (s, key) => RANGE[key];
+  const clean = (size) => Object.fromEntries(KEYS.map((k) => [k, r3(Math.max(RANGE[k][0], Math.min(RANGE[k][1], Number.isFinite(size?.[k]) ? size[k] : original[k])))]));
+  original = clean(original);
+  const up = { axis: 'y', keys: { h: -1 } };
+  return {
+    original, clean, limits, same: (a, b) => KEYS.every((k) => Math.abs(a[k] - b[k]) < 0.0005),
+    extent: (s) => [s.w, s.l],
+    specs(s) {
+      const e = T / 2, W = s.w + e, L = s.l + e, center = [s.w / 2, s.l / 2], top = () => s.h;
+      return { north: { a: [-e, -e], b: [W, -e], center, top }, east: { a: [W, -e], b: [W, L], center, top }, south: { a: [-e, L], b: [W, L], center, top }, west: { a: [-e, -e], b: [-e, L], center, top } };
+    },
+    shiftU: (wall, u) => u,
+    shiftBox: (box, from, to) => shiftIn(box, [0, from.w, 0, from.l], [0, to.w, 0, to.l]),
+    bounds: (s) => ({ x0: 0, x1: s.w, z0: 0, z1: s.l, h: s.h }), ground: () => 0, put: [r3(original.w / 2), 0, r3(original.l * 0.6)],
+    wallNames: { north: '北墙', east: '东墙', south: '南墙', west: '西墙' },
+    flat: (s) => ({
+      box: [0, s.w, 0, s.l], rooms: [{ name: '房间', shape: rect(0, s.w, 0, s.l), at: mid(0, s.w, 0, s.l) }],
+      edges: [
+        { id: 'north', name: '北墙', a: [0, 0], b: [s.w, 0], key: 'w', out: [0, -1], move: { axis: 'z', keys: { l: -1 }, anchor: true } },
+        { id: 'west', name: '西墙', a: [0, 0], b: [0, s.l], key: 'l', out: [-1, 0], move: { axis: 'x', keys: { w: -1 }, anchor: true } },
+        { id: 'south', name: '南墙', a: [0, s.l], b: [s.w, s.l], key: 'w', out: [0, 1], move: { axis: 'z', keys: { l: 1 } } },
+        { id: 'east', name: '东墙', a: [s.w, 0], b: [s.w, s.l], key: 'l', out: [1, 0], move: { axis: 'x', keys: { w: 1 } } },
+      ],
+      dims: { w: [[0, s.l * 0.45], [s.w, s.l * 0.45]], l: [[s.w * 0.45, 0], [s.w * 0.45, s.l]] },
+    }),
+    side: (s) => ({
+      box: [0, s.w, -s.h, 0], rooms: [{ name: '房间', shape: rect(0, s.w, -s.h, 0), at: [s.w / 2, -s.h / 2] }],
+      edges: [
+        { id: 'left', name: '西墙', a: [0, 0], b: [0, -s.h], key: 'h', keyName: '墙高', out: [-1, 0], move: up },
+        { id: 'right', name: '东墙', a: [s.w, 0], b: [s.w, -s.h], key: 'h', keyName: '墙高', out: [1, 0], move: up },
+        { id: 'top', name: '墙顶', a: [0, -s.h], b: [s.w, -s.h], quiet: true, key: 'h', keyName: '墙高', out: [0, -1], move: up },
+      ],
+      dims: { h: [[s.w / 2, 0], [s.w / 2, -s.h]] },
+    }),
+  };
+}
+
 /* ---------------- drawing ---------------- */
 const num = (v, d = 0, a = -20, b = 20) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 const color = (c, d = '#cccccc') => (/^#[0-9a-f]{6}$/i.test(c) ? c : d);
@@ -133,18 +175,29 @@ export function painter(house) {
     }
   }
   const wall = new THREE.MeshStandardMaterial({ color: color(house.look?.wall, '#e9dcc0'), roughness: 0.95 });
+  function setLook(look) { house.look = { ...house.look, ...look }; wall.color.set(color(house.look.wall, '#e9dcc0')); }
+  const grounds = new Map();
+  function ground(f) { // boards or tiles in any colour; [material, metres of floor one picture covers]
+    const c = color(f.color, '#b98a5e'), id = f.kind + c;
+    if (!grounds.has(id)) {
+      const tiles = f.kind === 'tiles', map = tiles ? tileTex(c, '#' + new THREE.Color(c).offsetHSL(0, 0, -0.05).getHexString()) : boardTex(c, 128, 8, false);
+      grounds.set(id, [new THREE.MeshStandardMaterial({ map, roughness: tiles ? 0.65 : 0.85 }), tiles ? 0.6 : 1.1]);
+    }
+    return grounds.get(id);
+  }
   // foundation and floor, drawn again for every size
   function shell(g, s) {
     g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); });
     g.clear();
     B(g, s.w + 0.2, 0.3, s.l + 0.2, '#8b7d68', s.w / 2, -0.3, s.l / 2, 0.01);
-    B(g, s.a + 0.2, 0.3, s.d + 0.1, '#8b7d68', s.a / 2, -0.3, s.l + s.d / 2 + 0.05, 0.01);
-    const f = house.look?.floor, floor = Number.isInteger(f) ? material(f) : mat(color(f, '#d8c7a4'));
-    for (const [x0, x1, z0, z1] of [[0, s.w, 0, s.l], [0, s.a, s.l, s.l + s.d]]) {
+    if (s.a) B(g, s.a + 0.2, 0.3, s.d + 0.1, '#8b7d68', s.a / 2, -0.3, s.l + s.d / 2 + 0.05, 0.01);
+    const f = house.look?.floor, [floor, unit] = Number.isInteger(f) ? [material(f)] : f?.kind ? ground(f) : [mat(color(f, '#d8c7a4'))];
+    for (const [x0, x1, z0, z1] of [[0, s.w, 0, s.l], ...(s.a ? [[0, s.a, s.l, s.l + s.d]] : [])]) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), floor);
+      if (unit) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (x1 - x0)) / unit, (uv.getY(i) * (z1 - z0)) / unit); }
       m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.001, (z0 + z1) / 2); m.userData.floor = true; g.add(m);
     }
     shadows(g); bakeStatic(g);
   }
-  return { parts, wall, shell };
+  return { parts, wall, shell, setLook };
 }

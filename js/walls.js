@@ -145,6 +145,14 @@ function curtains(p, o, side) {
 // A wall from a [x, z] to b [x, z]. top(u) gives its height along the way.
 // openings: [{ id, u0, u1, sill, head, kind: 'window' | 'door', style, curtain, glass, hot }], u measured from the start.
 // `hot` is a group (a clickable thing) that holds the door leaf, so it stays the same when the wall is rebuilt.
+// Walls between the camera and the room are cut low.
+export function cutWalls(walls, camera) {
+  for (const w of walls) {
+    const cut = w.interior || camera.position.clone().sub(w.mid).dot(w.n) > 0;
+    w.full.visible = !cut; w.stub.visible = cut;
+  }
+}
+
 export function addWall(parent, walls, spec) {
   const { id, cut = 0.22, interior = false, frame, doorFrame, at = [0, 0] } = spec; // at: where the room itself stands
   let len, top, side;

@@ -2,35 +2,16 @@
 // Plan axes: x runs east (west wall at x = 0), z runs south (entry wall at z = 0).
 // House size follows the structural model; furniture follows the Berkeley room plan.
 import * as THREE from 'three';
-import { B, C, S, group, mat, glass, canvasTex, rng, shadows, bakeStatic } from './kit.js';
+import { B, C, S, group, mat, glass, canvasTex, boardTex, tileTex, rng, shadows, bakeStatic } from './kit.js';
 import { addWall } from './walls.js';
-import { COL, plant, books, woodChair } from './furniture.js';
+import { KINDS, COL, plant, books, woodChair } from './furniture.js';
 import { createRoom, partOf } from './room.js';
 import { ORIGINAL, eastOf, widest, lengthOf, ridgeX, housePlan, fixedPlan } from './house.js';
-import { isOwnRoom, ownPlan, painter, at3 } from './own-room.js';
+import { isOwnRoom, planOf, painter, at3 } from './own-room.js';
 
 // The furniture below is placed in the house as built; when I change its size (house.js), room.js moves it along.
 const ROOM_W = ORIGINAL.w, ROOM_L = lengthOf(ORIGINAL);
 // With a house of its owner's own (own-room.js) the walls and pieces come from there; the cottage's pieces it does not keep are taken out again.
-
-/* ---------------- textures ---------------- */
-const boardTex = (base, w = 128, boards = 6, rot = false) => canvasTex(w, w, (g, W, Hh) => {
-  const r = rng(3);
-  const bw = W / boards;
-  for (let i = 0; i < boards; i++) {
-    const c = new THREE.Color(base).offsetHSL(0, 0, (r() - 0.5) * 0.06);
-    g.fillStyle = '#' + c.getHexString();
-    if (rot) g.fillRect(0, i * bw, W, bw); else g.fillRect(i * bw, 0, bw, Hh);
-    g.fillStyle = 'rgba(0,0,0,0.18)';
-    if (rot) g.fillRect(0, i * bw, W, 1.5); else g.fillRect(i * bw, 0, 1.5, Hh);
-  }
-}, { repeat: [1, 1] });
-
-const tileTex = (a, b) => canvasTex(64, 64, (g, W) => {
-  g.fillStyle = a; g.fillRect(0, 0, W, W);
-  g.fillStyle = b; g.fillRect(0, 0, W / 2, W / 2); g.fillRect(W / 2, W / 2, W / 2, W / 2);
-  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, W, W);
-}, { repeat: [1, 1] });
 
 /* ---------------- furniture ---------------- */
 function screenTex(kind) {
@@ -312,8 +293,9 @@ function tree(p, x, z, s = 1, seed = 1) {
 
 /* ---------------- build ---------------- */
 export function buildWorld(scene, { posts = [], house = null } = {}) {
-  const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? ownPlan(house.size) : housePlan;
+  const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? planOf(house.size) : housePlan;
   const root = group(scene);
+  let front = []; // what stands before the front door of a house of its owner's own
   const walls = [];
   const hotspots = [];
   const anim = [];
@@ -734,13 +716,16 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
 
   // A house of its owner's own: their pieces in, the cottage's pieces out, except the ones it keeps (each at its new place).
   function furnish() {
+    // a piece of theirs may have the name of one of the cottage's (bookcase, rug): the cottage's steps aside under another name
+    for (const { id } of own.items) if (room.items.has(id) && !own.keep?.[id]) { room.items.set(`cottage:${id}`, room.items.get(id)); room.items.delete(id); }
     const old = [...room.items.keys()], place = (g, p) => {
       (p.on && room.items.get(p.on)?.group || root).add(g);
       g.position.set(...at3(p.at)); g.rotation.set(0, Number(p.r) || 0, 0);
     };
     for (const it of own.items) {
       if (!it?.id || room.items.has(it.id)) continue;
-      const g = item(String(it.id), String(it.name || '家具'), group(root), { cat: ['floor', 'wall', 'top'].includes(it.cat) ? it.cat : 'floor', wall: at0[it.wall] ? it.wall : null });
+      const g = item(String(it.id), String(it.name || '家具'), group(root), { cat: ['floor', 'wall', 'top'].includes(it.cat) ? it.cat : 'floor', wall: at0[it.wall] ? it.wall : null,
+        ...(KINDS[it.kind] ? { kind: it.kind, style: it.style, params: it.params } : {}) });
       place(g, it);
       own.paint.parts(g, it.parts);
       if (it.hs) { g.userData.hotspot = it.hs; hotspots.unshift({ id: it.hs, group: g }); } // first, so what stands on it keeps its own
@@ -756,7 +741,11 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
     hotspots.splice(0, hotspots.length, ...hotspots.filter((h) => here(h.group)));
     lamps.splice(0, lamps.length, ...(own.lamps || []).map((l) => ({ on: room.items.has(l.on) ? l.on : null, pos: new THREE.Vector3(...at3(l.at)), color: l.color, power: Number(l.power) || 1 })));
     step.visible = false; step.removeFromParent();
-    const f = own.front || {};
+    front = [doormat, frontPlant, note];
+    for (const g of front) { g.userData.noBake = true; bakeStatic(g); } // they move with the wall
+    setFront(own.front);
+  }
+  function setFront(f = {}) {
     doormat.position.set(...at3(f.mat)); frontPlant.position.set(...at3(f.plant));
     note.position.set(...at3(f.note)); note.rotation.y = Number(f.note?.[3]) || 0;
   }
@@ -812,6 +801,7 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
   }
   function moveYard(s) {
     const [w, l] = plan.extent(s);
+    for (const g of front) { g.userData.z0 ??= g.position.z; if (g.userData.z0 > plan.extent(plan.original)[1]) g.position.z = g.userData.z0 + l - plan.extent(plan.original)[1]; } // in front of a door in the back wall
     away = l - ROOM_L;
     yard.position.z = away;
     side.position.x = Math.max(0, w - widest(ORIGINAL));
@@ -838,5 +828,7 @@ export function buildWorld(scene, { posts = [], house = null } = {}) {
   }
   setLayout(null);
 
-  return { own: !!own, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
+  const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
+
+  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
 }

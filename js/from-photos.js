@@ -1,0 +1,149 @@
+// Photos of a room → the pieces of a house (starter.js: makeHouse). The photos go to our own server function
+// (supabase/functions/read-room), which shows them to Claude; 串门 does not keep them.
+// Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
+// Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
+import { askRoom } from './content.js';
+import { shrinkImage } from './admin/editor.js';
+import { r3 } from './room.js';
+import { standardOpenings } from './starter.js';
+
+export const MAX_PHOTOS = 8;
+const SAY = {
+  no_key: '照片生成还没开通', bad_key: '照片生成的设置有问题，告诉管理员一声', limit: '这个月的照片生成次数用完了，先自己搭，下个月再试', busy: '现在用的人太多，等一两分钟再试',
+  offline: '连不上，检查一下网络再试', not_member: '要先登录', refusal: '这些照片处理不了，换几张只有房间的试试', bad_image: '有照片打不开或者太大，换一张试试', not_a_room: '没看出这是一个房间。换几张能看到墙、地板和家具的照片试试',
+};
+const problem = (e) => new Error(SAY[e?.message] || '这次没生成好，再试一次');
+export const canRead = () => askRoom({ step: 'hello' }).then((r) => !!r?.ready, () => false);
+
+const num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
+const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : d);
+const IN = { north: 0, west: Math.PI / 2, east: -Math.PI / 2, south: Math.PI };           // on a wall, looking into the room
+const LOOKS = { south: 0, east: Math.PI / 2, west: -Math.PI / 2, north: Math.PI };        // where the front looks
+// What a kind of thing opens (objects.js), and which piece of starter.js it stands for.
+const MEANS = {
+  bed: [null, 'bed'], desk: [null, 'desk'], computer: ['computer', null], chair: [null, null], bookshelf: ['books', 'bookcase'], wardrobe: ['wardrobe', 'wardrobe'], clothes_rack: ['wardrobe', 'wardrobe'],
+  drawers: ['dresser', 'dresser'], storage_boxes: ['bins', 'bins'], fridge: ['kitchen', 'fridge'], record_player: ['music', 'music'], speaker: ['music', 'music'], instrument: ['guitar', 'guitar'],
+  printer_3d: ['printer', 'printer'], notebook: ['notebook', 'notebook'], knitting: ['yarn', 'yarn'], calendar: ['calendar', 'calendar'], map: ['map', 'map'], lamp: [null, 'lamp'],
+};
+
+export async function readRoom(files, onStep = () => {}) {
+  const images = [];
+  try { for (const f of files.slice(0, MAX_PHOTOS)) images.push((await shrinkImage(f, 1568, 0.8)).split(',')[1]); } catch { throw problem({ message: 'bad_image' }); }
+  onStep('look', 0);
+  let plan;
+  try { plan = (await askRoom({ step: 'room', images })).plan; } catch (e) { throw problem(e); }
+  if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' });
+  const room = layOut(plan);
+  onStep('build', 0, room);
+  // the shapes: a few pieces per question, with only the photos they are in
+  const todo = room.items.map((it, i) => ({ i, it })), groups = [];
+  for (let i = 0; i < todo.length; i += 5) groups.push(todo.slice(i, i + 5));
+  let done = 0, failed = 0;
+  const ask = async (g) => {
+    const seen = [...new Set(g.flatMap(({ it }) => it.photos))].filter((n) => images[n]).slice(0, 3), pics = (seen.length ? seen : [0]).map((n) => images[n]);
+    const list = g.map(({ it }) => ({ name: it.name, type: it.type, w: it.dim[0], h: it.dim[1], d: it.dim[2], color: it.color }));
+    try {
+      const { pieces } = await askRoom({ step: 'pieces', images: pics, items: list });
+      for (const p of pieces || []) { const it = g[p.index]?.it, parts = it && cleanParts(p.parts, it.dim, room.mats); if (parts?.length) it.parts = parts; }
+    } catch (e) { console.warn('pieces', e); failed += g.length; } // they keep their simple shape
+    onStep('build', (done += g.length) / todo.length);
+  };
+  const line = [...groups];
+  await Promise.all([0, 1, 2].map(async () => { while (line.length) await ask(line.shift()); }));
+  return { ...room, simple: failed };
+}
+
+/* ---------------- the room and where things stand ---------------- */
+export function layOut(plan) {
+  const size = { w: r3(num(plan.w, 3.6, 2, 6)), l: r3(num(plan.l, 4.2, 2, 6)), h: r3(num(plan.h, 2.6, 2, 3.4)) };
+  const mats = [], wallLen = (w) => (w === 'north' || w === 'south' ? size.w : size.l);
+  const f = plan.floor || {}, color = hex(f.color, '#b98457');
+  const look = { wall: hex(plan.wall_color, '#f1e8d6'), floor: ['boards', 'tiles'].includes(f.kind) ? { kind: f.kind, color } : color };
+  let doors = 0, wins = 0;
+  const openings = (Array.isArray(plan.openings) ? plan.openings : []).slice(0, 10).filter((o) => IN[o?.wall] !== undefined).map((o) => {
+    const door = o.kind === 'door', len = wallLen(o.wall), w = num(o.width, door ? 0.85 : 1.1, 0.3, len - 0.3), h = num(o.height, door ? 2 : 1.2, 0.3, size.h - 0.1);
+    return { id: door ? (doors++ ? `door-${doors}` : 'door-front') : `win-${++wins}`, wall: o.wall, kind: door ? 'door' : 'window', u: r3(num(o.center, len / 2, w / 2 + 0.1, len - w / 2 - 0.1)), w: r3(w),
+      sill: door ? 0 : r3(num(o.sill, 0.9, 0.05, size.h - h - 0.05)), h: r3(h), style: door ? 'wood' : ['two', 'grid', 'arch', 'round', 'tall'].includes(o.style) ? o.style : 'two', ...(o.curtain && !door ? { curtain: true } : {}) };
+  });
+  if (!doors) openings.push(standardOpenings(size).find((o) => o.kind === 'door')); // a house needs a front door
+  const items = [], covers = {}, taken = [], opened = new Set();
+  const raw = (Array.isArray(plan.items) ? plan.items : []).slice(0, 30);
+  raw.forEach((p, i) => {
+    const hung = IN[p?.wall] !== undefined, on = Number.isInteger(p?.on) && p.on >= 0 && p.on < i ? items[p.on] : null;
+    const w = r3(num(p?.w, 0.4, 0.02, 5)), d = r3(num(p?.d, 0.4, 0.01, 4)), h = r3(num(p?.h, 0.5, 0.01, size.h)), type = String(p?.type || 'other');
+    const it = { id: `ph-${i + 1}`, name: String(p?.name || '东西').slice(0, 12), type, dim: [w, h, d], color: hex(p?.color, '#b9b2a6'), photos: (Array.isArray(p?.photos) ? p.photos : []).filter(Number.isInteger).map((n) => n - 1).slice(0, 2) };
+    let r = hung ? IN[p.wall] : LOOKS[p?.facing] ?? 0, x = num(p?.x, size.w / 2, 0, size.w), z = num(p?.z, size.l / 2, 0, size.l), y = 0;
+    const side = Math.abs(Math.sin(r)) > 0.7, a = Math.min((side ? d : w) / 2, size.w / 2), b = Math.min((side ? w : d) / 2, size.l / 2);
+    x = num(x, 0, a, size.w - a); z = num(z, 0, b, size.l - b);
+    if (hung) {
+      y = r3(num(p.y, 1.2, 0, Math.max(0, size.h - h)));
+      if (p.wall === 'north') z = d / 2 + 0.004; if (p.wall === 'south') z = size.l - d / 2 - 0.004; if (p.wall === 'west') x = d / 2 + 0.004; if (p.wall === 'east') x = size.w - d / 2 - 0.004;
+      Object.assign(it, { cat: 'wall', wall: p.wall });
+    } else if (!on) { // its back is almost at a wall: against it
+      const gap = { 0: z - b, 1: size.w - a - x, 2: size.l - b - z, 3: x - a }, back = [0, 3, 2, 1][Math.round(((r + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 2)) % 4];
+      if (gap[back] < 0.3) { if (back === 0) z = b + 0.005; if (back === 1) x = size.w - a - 0.005; if (back === 2) z = size.l - b - 0.005; if (back === 3) x = a + 0.005; }
+    }
+    if (on && !hung) { // measured on the thing it stands on
+      const dx = x - on.world[0], dz = z - on.world[2], c = Math.cos(on.world[3]), s = Math.sin(on.world[3]), lx = dx * c - dz * s, lz = dx * s + dz * c;
+      it.world = [x, 0, z, r];
+      Object.assign(it, { cat: 'top', on: on.id, at: [r3(num(lx, 0, -on.dim[0] / 2, on.dim[0] / 2)), r3(num(p.y, on.dim[1], 0, on.world[1] + on.dim[1]) - on.world[1]), r3(num(lz, 0, -on.dim[2] / 2, on.dim[2] / 2))], r: r3(r - on.world[3]) });
+      if (it.at[1] < 0.05) it.at[1] = on.dim[1];
+      it.world[1] = on.world[1] + it.at[1];
+    } else {
+      it.world = [x, y, z, r];
+      Object.assign(it, { cat: it.cat || 'floor', at: [r3(x), type === 'rug' ? 0.003 : y, r3(z)], r: r3(r) });
+      if (type !== 'rug') taken.push([x - a, x + a, z - b, z + b, y + h, y, it.id]);
+    }
+    const [opens, stands] = MEANS[type] || [];
+    if (opens && !opened.has(opens)) { opened.add(opens); it.hs = opens; }
+    if (stands && !covers[stands]) covers[stands] = it.id;
+    it.role = { wardrobe: null, chair: 'chair', bed: 'bed', desk: 'desk', fridge: 'fridge', lamp: 'lamp' }[type] || undefined;
+    if (type === 'bed') it.top = r3(Math.min(0.55, h));
+    if (type === 'desk') it.top = r3(Math.min(0.78, h));
+    it.parts = simpleParts(type, w, h, d, matOf(mats, it.color, 'matte'), mats);
+    items.push(it);
+  });
+  const desk = items.find((i) => i.type === 'desk'); // no computer in sight: the desk itself opens
+  if (desk && !opened.has('computer')) desk.hs = 'computer';
+  return { size, look, openings, items, mats, covers, taken };
+}
+
+/* ---------------- shapes ---------------- */
+const FINISH = { matte: { r: 0.88 }, shiny: { r: 0.3 }, metal: { r: 0.35, m: 0.7 }, glass: { r: 0.12, o: 0.35 }, glow: { r: 0.6 } };
+function matOf(mats, c, finish = 'matte') {
+  const m = { c, ...(FINISH[finish] || FINISH.matte), ...(finish === 'glow' ? { e: c, i: 0.8 } : {}) }, key = JSON.stringify(m);
+  let i = mats.findIndex((x) => JSON.stringify(x) === key);
+  if (i < 0) i = mats.push(m) - 1;
+  return i;
+}
+// Parts as the AI gives them: { shape, size: [x, y, z], at: centre, turn: degrees, color, finish }, from the middle of the footprint.
+export function cleanParts(list, [w, h, d], mats) {
+  const out = [];
+  for (const p of (Array.isArray(list) ? list : []).slice(0, 24)) {
+    if (![p?.size, p?.at].every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))) continue;
+    const s = p.size.map((v, i) => num(v, 0.05, 0.002, [w, h, d][i] * 1.25 + 0.05)), at = p.at;
+    if (Math.abs(at[0]) > w * 0.7 + 0.1 || at[1] < -0.02 || at[1] > h * 1.2 + 0.1 || Math.abs(at[2]) > d * 0.7 + 0.1) continue; // not part of this piece
+    const m = matOf(mats, hex(p.color, '#b9b2a6'), p.finish), pos = at.map(r3), more = {};
+    const t = Array.isArray(p.turn) ? p.turn.slice(0, 3).map((v) => num(v, 0, -360, 360)) : [];
+    if (t.length === 3 && t.some(Boolean)) more.r = t.map((v) => r3((v * Math.PI) / 180));
+    if (p.shape === 'ball') out.push({ g: ['s', 0.5], s: s.map(r3), at: pos, m, ...more });
+    else if (p.shape === 'cylinder' || p.shape === 'cone') out.push({ g: ['c', p.shape === 'cone' ? 0.3 : 0.5, 0.5, 1, 20], s: s.map(r3), at: pos, m, ...more });
+    else out.push({ g: ['b', ...s.map(r3)], at: pos, m, ...more });
+  }
+  return out;
+}
+// A plain stand-in for a kind of thing, used until its real shape arrives.
+export function simpleParts(type, w, h, d, m, mats) {
+  const box = (sx, sy, sz, x, y, z, mm = m) => ({ g: ['b', r3(sx), r3(sy), r3(sz)], at: [r3(x), r3(y), r3(z)], m: mm });
+  const legs = (y, t = 0.04) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => box(t, y, t, a * (w / 2 - t), y / 2, b * (d / 2 - t)));
+  const light = () => matOf(mats, '#f4f0e6'), dark = () => matOf(mats, '#2e2f34', 'shiny');
+  if (type === 'bed') { const y = Math.min(0.5, h); return [box(w, y * 0.6, d, 0, y * 0.3, 0), box(w * 0.96, y * 0.4, d * 0.97, 0, y * 0.8, 0, light()), box(w, h, 0.05, 0, h / 2, -d / 2 + 0.025), box(w * 0.98, 0.08, d * 0.66, 0, y + 0.02, d * 0.15), box(w * 0.7, 0.1, 0.3, 0, y + 0.05, -d / 2 + 0.25, light())]; }
+  if (['desk', 'table'].includes(type)) { const y = type === 'desk' ? Math.min(0.78, h) : h; return [box(w, 0.04, d, 0, y - 0.02, 0), ...legs(y - 0.04)]; }
+  if (type === 'chair') { const y = Math.min(0.46, h * 0.55); return [box(w, 0.06, d, 0, y, 0), ...legs(y - 0.03), box(w, Math.max(0.1, h - y), 0.05, 0, (h + y) / 2, -d / 2 + 0.025)]; }
+  if (type === 'sofa') return [box(w, h * 0.5, d, 0, h * 0.25, 0), box(w, h, d * 0.25, 0, h / 2, -d * 0.375), box(0.16, h * 0.7, d, -w / 2 + 0.08, h * 0.35, 0), box(0.16, h * 0.7, d, w / 2 - 0.08, h * 0.35, 0)];
+  if (type === 'bookshelf') { const n = Math.max(1, Math.round(h / 0.36)); return [box(0.03, h, d, -w / 2 + 0.015, h / 2, 0), box(0.03, h, d, w / 2 - 0.015, h / 2, 0), box(w, h, 0.015, 0, h / 2, -d / 2 + 0.008), ...Array.from({ length: n + 1 }, (_, i) => box(w - 0.06, 0.025, d, 0, 0.0125 + ((h - 0.025) * i) / n, 0))]; }
+  if (type === 'lamp') return [{ g: ['c', 0.5, 0.5, 1, 20], s: [r3(w * 0.7), 0.03, r3(d * 0.7)], at: [0, 0.015, 0], m }, { g: ['c', 0.5, 0.5, 1, 8], s: [0.025, r3(h * 0.8), 0.025], at: [0, r3(h * 0.4), 0], m }, { g: ['c', 0.35, 0.5, 1, 20], s: [w, r3(h * 0.22), d], at: [0, r3(h * 0.89), 0], m: matOf(mats, '#f6e7c4', 'glow') }];
+  if (type === 'plant') return [{ g: ['c', 0.5, 0.38, 1, 16], s: [r3(w * 0.5), r3(h * 0.3), r3(d * 0.5)], at: [0, r3(h * 0.15), 0], m: matOf(mats, '#b9704f') }, { g: ['s', 0.5], s: [w, r3(h * 0.7), d], at: [0, r3(h * 0.65), 0], m: matOf(mats, '#5f9c4a') }];
+  if (['computer', 'tv'].includes(type)) return [box(w, h * 0.8, Math.min(d, 0.04), 0, h * 0.6, 0, dark()), box(w * 0.3, 0.02, d, 0, 0.01, 0, dark()), box(0.04, h * 0.25, 0.03, 0, h * 0.12, 0, dark())];
+  return [box(w, h, d, 0, h / 2, 0)];
+}

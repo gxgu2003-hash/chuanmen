@@ -1,0 +1,72 @@
+/* 搭小屋 (js/setup.js) */
+body.at-setup .loading { display: none; }
+.su { position: fixed; z-index: 20; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.su-acct { position: fixed; z-index: 30; }
+.su h1, .su h2 { margin: 0; font: 700 24px var(--font-pixel); }
+.su h2 { font-size: 20px; }
+.su h3 { margin: 18px 0 8px; font-size: 14px; }
+.su-body > h3:first-child { margin-top: 4px; }
+.su .pn-btn--main { width: 100%; justify-content: center; min-height: 48px; box-sizing: border-box; font-size: 16px; }
+.su .pn-btn:disabled { opacity: .5; cursor: default; transform: none; }
+.su :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.su-back { border: 0; background: none; padding: 8px 10px 8px 0; color: var(--muted); font: 14px var(--font-body); cursor: pointer; white-space: nowrap; }
+.su-back:hover { color: var(--ink); }
+
+/* the first question, the photos, the waiting: a card in the middle */
+.su--start, .su--photos, .su--work { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 130px); overflow: auto; padding: 28px 26px 20px; border-radius: 24px; }
+.su--photos, .su--work { width: min(440px, calc(100vw - 32px)); }
+.su--start h1 { margin-bottom: 6px; }
+.su-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.su-way { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 18px 16px; border: 1.5px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .15s, transform .15s; }
+.su-way:hover { border-color: var(--accent); transform: translateY(-2px); }
+.su-way i { width: 44px; height: 44px; margin-bottom: 4px; color: var(--accent); }
+.su-way b { font-size: 17px; }
+.su-way span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.su-tips { margin: 10px 0 16px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.75; }
+.su-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.su-photo, .su-add { position: relative; aspect-ratio: 1; border-radius: 12px; background: center / cover no-repeat var(--paper); }
+.su-photo button { position: absolute; right: 4px; top: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--scrim); color: var(--scrim-ink); font-size: 18px; line-height: 1; cursor: pointer; }
+.su-add { display: grid; place-content: center; justify-items: center; gap: 2px; border: 1.5px dashed var(--line); color: var(--muted); font: 13px var(--font-body); cursor: pointer; }
+.su-add:first-child { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
+.su-add b { color: var(--accent); font-size: 26px; font-weight: 500; line-height: 1; }
+.su-add:hover { border-color: var(--accent); }
+.su-note { margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--bg); font-size: 14px; line-height: 1.6; }
+.su-note .pn-link { display: block; color: var(--ink); font-weight: 600; }
+.su-bar { height: 10px; margin: 18px 0 14px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.su-bar i { display: block; width: 4%; height: 100%; border-radius: 99px; background: var(--accent); transition: width .6s ease; }
+
+@media (min-width: 1000px) { .su--start, .su--photos, .su--work { left: auto; right: 40px; transform: translateY(-50%); } .su--start { width: 520px; } }
+
+/* choosing: a side sheet, on phones the lower half */
+.su--make { right: 16px; top: 74px; bottom: 16px; width: 368px; display: flex; flex-direction: column; padding: 16px 18px; border-radius: 22px; }
+.su-head { display: flex; align-items: center; gap: 4px; }
+.su-tabs { flex: none; margin-top: 10px; }
+.su-body { flex: 1; min-height: 0; overflow: auto; margin: 12px -18px 0; padding: 0 18px 12px; }
+.su-foot { flex: none; margin-top: auto; padding-top: 12px; }
+.su-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.su-chip { display: inline-flex; align-items: baseline; gap: 6px; min-height: 40px; padding: 9px 14px; border: 1.5px solid var(--line); border-radius: 99px; background: var(--card); color: var(--muted); font: 500 14px var(--font-body); cursor: pointer; }
+.su-chip small { color: var(--muted); font-size: 12px; }
+.su-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); color: var(--ink); }
+.su-three { display: grid; grid-template-columns: repeat(3, 1fr); }
+.su-three .su-chip { justify-content: center; }
+.su-hint { margin: -4px 0 10px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.su-chips + .su-hint { margin-top: 16px; }
+.su-range { display: grid; gap: 6px; margin-top: 16px; font-size: 14px; }
+.su-range span { display: flex; justify-content: space-between; font-weight: 600; }
+.su-range output { color: var(--muted); font-weight: 400; }
+.su-range input { width: 100%; height: 26px; margin: 0; accent-color: var(--accent); }
+.su-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.su-swatch { position: relative; width: 44px; height: 44px; box-sizing: border-box; border: 1px solid rgba(42, 40, 40, .18); border-radius: 12px; background: var(--c); cursor: pointer; }
+.su-swatch.boards { background: repeating-linear-gradient(90deg, transparent 0 9px, rgba(0, 0, 0, .2) 9px 10px), var(--c); }
+.su-swatch.tiles { background: repeating-conic-gradient(rgba(0, 0, 0, .09) 0 25%, transparent 0 50%) 0 0 / 22px 22px, var(--c); }
+.su-swatch.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4.5px var(--accent); }
+.su-own { display: grid; place-items: center; background: var(--card); border-style: dashed; color: var(--muted); font-size: 18px; }
+.su-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+@media (max-width: 759px) {
+  .su--start, .su--photos, .su--work { left: 0; top: auto; bottom: 0; transform: none; width: 100%; max-height: calc(100dvh - 76px); padding: 22px 18px calc(14px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
+  .su-ways { grid-template-columns: 1fr; gap: 10px; }
+  .su-way { grid-template-columns: 44px 1fr; column-gap: 14px; align-items: center; }
+  .su-way i { grid-row: span 2; margin: 0; }
+  .su--make { left: 0; right: 0; top: 46dvh; bottom: 0; width: auto; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
+  .su-body { margin-inline: -16px; padding-inline: 16px; }
+}

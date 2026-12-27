@@ -42,9 +42,10 @@ async function enter() {
   if (!session) return;
   const [m, w] = await Promise.all([sb.from('members').select('user_id, name, is_admin').then(ok), sb.from('worlds').select('id, owner').order('created_at').then(ok)]);
   names = new Map(m.map((x) => [x.user_id, x.name]));
+  const admins = new Set(m.filter((x) => x.is_admin).map((x) => x.user_id));
   const me = m.find((x) => x.user_id === session.user.id), home = w.find((x) => x.owner === session.user.id);
   if (!me || !home) return; // logged in, but no invite code used yet: the database shows nothing
-  houses = w.map((x) => ({ ...x, name: names.get(x.owner) || '' }));
+  houses = w.map((x) => ({ ...x, name: names.get(x.owner) || '', admin: admins.has(x.owner) }));
   mine = { id: me.user_id, name: me.name, admin: me.is_admin, world: home.id };
   const want = new URLSearchParams(location.search).get('w');
   here = houses.find((x) => x.id === want) || houses.find((x) => x.id === home.id);
@@ -55,12 +56,19 @@ export const me = () => mine;
 export const world = () => here;
 export const worlds = () => houses;
 export async function signIn(email, password) { session = ok(await sb.auth.signInWithPassword({ email, password })).session; await enter(); }
-export async function signUp(email, password) {
-  session = ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })).session; // without it the mail leads to the bare domain
+const backHere = () => location.origin + location.pathname; // without it the mail leads to the bare domain
+// The name and the invite code travel with the account, so the link in the mail may be opened on another device.
+export async function signUp(email, password, { name, code }) {
+  const data = ok(await sb.auth.signUp({ email, password, options: { emailRedirectTo: backHere(), data: { join_name: name, join_code: code } } }));
+  if (data.user && !data.session && data.user.identities?.length === 0) throw new Error('already registered'); // the server does not say so itself
+  session = data.session;
   if (!session) throw new Error('confirm email');
 }
+export async function resend(email) { ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: backHere() } })); }
+export const pendingJoin = () => { const m = session?.user?.user_metadata; return m?.join_code ? { code: m.join_code, name: m.join_name || '' } : null; };
+export const email = () => session?.user?.email || '';
 export async function join(code, name) { ok(await sb.rpc('join_village', { p_code: code, p_name: name })); await enter(); }
-export async function forgot(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); }
+export async function forgot(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: backHere() })); }
 export async function setPassword(password) { ok(await sb.auth.updateUser({ password })); }
 export async function signOut() { localStorage.removeItem(MEDIA); await sb.auth.signOut({ scope: 'local' }); }
 export async function rename(name) { ok(await sb.from('members').update({ name }).eq('user_id', mine.id)); mine.name = name; }
@@ -135,6 +143,15 @@ export async function importAll({ posts = [], ideas = [], things = [], site, roo
   if (site) await write('site', [{ id: 'site', data: site }]);
   if (room) await write('site', [{ id: 'room', data: room }]);
   changed('all');
+}
+
+// The AI that reads room photos (supabase/functions/read-room). Throws an Error with a short code.
+export async function askRoom(body) {
+  const { data, error } = await sb.functions.invoke('read-room', { body });
+  if (!error) return data;
+  let code = 'offline';
+  try { code = (await error.context.json()).error || 'api'; } catch { /* no answer at all */ }
+  throw new Error(code);
 }
 
 /* ---------- things ---------- */

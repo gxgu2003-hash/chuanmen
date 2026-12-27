@@ -7,8 +7,11 @@ const json = (v, status = 200) => Response.json(v ?? null, { status });
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const files = new Map();
 const userOf = (req) => { try { return JSON.parse(Buffer.from((req.headers.get('authorization') || '').split('.')[1], 'base64url')).sub || null; } catch { return null; } };
+// Confirming the address by mail, as on the real project: on with /test/mail?on=1, the link is /test/confirm?email=…
+let mailer = false;
+const waiting = new Set(), meta = new Map();
 function session(u) {
-  const exp = Math.floor(Date.now() / 1000) + 3600, user = { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const exp = Math.floor(Date.now() / 1000) + 3600, user = { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: meta.get(u.email) || {}, created_at: new Date().toISOString() };
   return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, exp, role: 'authenticated', email: u.email, aud: 'authenticated' })}.c2ln`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: u.id, user };
 }
 const one = async (sql, p) => (await db.query(sql, p)).rows[0];
@@ -16,10 +19,15 @@ async function auth(req, path, q) {
   const body = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
   if (path === 'signup') {
     if (await one('select 1 from auth.users where email = $1', [body.email])) return json({ code: 422, error_code: 'user_already_exists', msg: 'User already registered' }, 422);
-    return json(session(await one('insert into auth.users (email, pw) values ($1, $2) returning *', [body.email, body.password])));
+    const s = session(await one('insert into auth.users (email, pw) values ($1, $2) returning *', [body.email, body.password]));
+    meta.set(body.email, s.user.user_metadata = body.data || {});
+    if (!mailer) return json(s);
+    waiting.add(body.email);
+    return json({ ...s.user, identities: [{ id: '1' }] });
   }
   if (path === 'token') {
     const u = q.get('grant_type') === 'password' ? await one('select * from auth.users where email = $1 and pw = $2', [body.email, body.password]) : await one('select * from auth.users where id = $1', [body.refresh_token]);
+    if (u && waiting.has(u.email)) return json({ code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' }, 400);
     return u ? json(session(u)) : json({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
   }
   if (path === 'user' && req.method === 'PUT') { const u = await one('update auth.users set pw = $1 where id = $2 returning *', [body.password, userOf(req)]); return json(session(u).user); }
@@ -84,10 +92,31 @@ async function storage(req, path, q) {
   files.set(name, blob);
   return json({ Key: 'media/' + name, Id: crypto.randomUUID() });
 }
+// The photo AI (supabase/functions/read-room) with a made-up answer; switched on with /test/ai.
+let ai = false;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function functions(req) {
+  if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
+  const { step, images, items } = await req.json();
+  if (step === 'hello') return json({ ready: ai });
+  if (!ai) return json({ error: 'no_key' }, 501);
+  if (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i))) return json({ error: 'bad_image' }, 400);
+  await wait(600);
+  if (step === 'room') return json({ plan: (await Bun.file(import.meta.dir + '/photo-plan.json').json()) });
+  if (items.some((i) => i.type === 'plant')) return json({ error: 'api' }, 502); // one group fails: simple shapes stay
+  return json({ pieces: items.map((it, index) => ({ index, parts: [
+    { shape: 'box', size: [it.w, it.h * 0.6, it.d], at: [0, it.h * 0.3, 0], turn: [0, 0, 0], color: it.color, finish: 'matte' },
+    { shape: 'cylinder', size: [it.w * 0.4, it.h * 0.4, it.d * 0.4], at: [0, it.h * 0.8, 0], turn: [0, 0, 0], color: '#d05a3a', finish: 'shiny' },
+    { shape: 'box', size: [9, 9, 9], at: [50, 0, 0], turn: [0, 0, 0], color: 'red', finish: '?' }] })) });
+}
 Bun.serve({ port, hostname: 'localhost', async fetch(req) {
   const { pathname, searchParams: q } = new URL(req.url);
   try {
     if (pathname === '/test/invite') return json(await one('select code from invites'));
+    if (pathname === '/test/mail') return json((mailer = q.get('on') === '1'));
+    if (pathname === '/test/confirm') return json(waiting.delete(q.get('email')));
+    if (pathname === '/test/ai') return json((ai = q.get('on') === '1'));
+    if (pathname === '/functions/v1/read-room') return req.method === 'OPTIONS' ? new Response('ok') : await functions(req);
     for (const [at, run] of [['/auth/v1/', auth], ['/rest/v1/', rest], ['/storage/v1/', storage]]) if (pathname.startsWith(at)) return await run(req, decodeURIComponent(pathname.slice(at.length)), q);
   } catch (e) { console.error(req.method, req.url, e.message); return json({ message: e.message }, 500); }
   const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname, f = Bun.file(root + file);

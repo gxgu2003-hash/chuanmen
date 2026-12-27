@@ -22,14 +22,16 @@ export const isCloud = () => !!C;
 export const isMember = () => backend !== 'cloud' || !!C?.me();
 
 /* ------------------------------------------------------------------ people and houses */
-export const account = () => ({ online: !!C, loggedIn: !!C?.loggedIn(), me: C?.me() || null });
+export const account = () => ({ online: !!C, loggedIn: !!C?.loggedIn(), email: C?.email() || '', me: C?.me() || null });
 export const houses = () => (C ? C.worlds().map((w) => ({ ...w, mine: w.id === C.me().world, here: w.id === C.world().id })) : []);
 // The address of a page about the house on show (or another one); my own needs no ?w=.
 export function pageUrl(page = 'index.html', house = C?.world()?.id) { return house && house !== C.me().world ? `${page}?w=${house}` : page; }
 export const memberName = () => C?.me()?.name || '';
 export const ownerName = () => (C ? C.world().name : '');
 export async function signIn(email, pw) { return cloud().signIn(email, pw); }
-export async function signUp(email, pw) { return cloud().signUp(email, pw); }
+export async function signUp(email, pw, who) { return cloud().signUp(email, pw, who); }
+export async function resendMail(email) { return cloud().resend(email); }
+export const pendingJoin = () => C?.pendingJoin() || null; // { code, name } given when signing up, not used yet
 export async function forgotPassword(email) { return cloud().forgot(email); }
 export async function setPassword(pw) { return cloud().setPassword(pw); }
 export async function signOut() { if (C) return C.signOut(); setOwner(false); }
@@ -169,7 +171,12 @@ export async function saveSite(site) { if (C) return C.saveSite(clean(site)); wr
 export async function loadRoom() { return C ? C.loadRoom() : readKey(KEYS.room, null); }
 export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room); writeKey(KEYS.room, room); }
 // Which house it is (house.js builds the usual one when this is null).
-export async function loadHouse() { return C ? C.loadHouse() : readKey(KEYS.house, null); }
+let ahead; // gate.js already looked: the answer is used once more
+export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } return C ? C.loadHouse() : readKey(KEYS.house, null); }
+export async function peekHouse() { ahead = undefined; return (ahead = await loadHouse()); }
+// The admin's house is the cottage this site began with. Everybody else makes a house first (setup.js).
+export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
+export async function askRoom(body) { return cloud().askRoom(body); }
 export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveHouse(house); writeKey(KEYS.house, house); }
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
