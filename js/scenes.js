@@ -5,7 +5,7 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { modal } from './login.js';
-import { t } from './i18n.js';
+import { T, t } from './i18n.js';
 
 const leave = (url) => { document.getElementById('loading')?.classList.remove('done'); location.href = url; };
 
@@ -15,7 +15,7 @@ export function readyScenes(scenes) {
     e.currentTarget.disabled = true;
     try { await content.saveScenes({ ...scenes, ...next }); leave(url); } catch (err) { console.warn(err); e.target.disabled = false; toast('没存上，再试一次', 4000); }
   } }, text);
-  return [...scenes.list.filter((s) => s.off).map((s) => link(`放回「${s.name}」`, { list: scenes.list.map((x) => (x.id === s.id ? { ...x, off: false } : x)) }, content.sceneUrl(s.id))),
+  return [...scenes.list.filter((s) => s.off).map((s) => link(T`放回「${s.name}」`, { list: scenes.list.map((x) => (x.id === s.id ? { ...x, off: false } : x)) }, content.sceneUrl(s.id))),
     content.placesOf(scenes).includes('garden') ? null : link('要一个现成的菜园', { garden: true }, content.sceneUrl('', 'garden'))].filter(Boolean);
 }
 
@@ -23,7 +23,7 @@ export function readyScenes(scenes) {
 export function createSceneBar(host, { scenes, go, ok = true }) {
   const here = content.sceneId();
   let now = here || 'home', owner = false;
-  const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id);
+  const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id); // h() puts it in the reader's language
   const mayEdit = () => owner && ok && content.isCloud();
   function paint(view = now, isOwner = owner) {
     now = here || view; owner = isOwner;
@@ -44,8 +44,8 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
   function add() {
     if (scenes.list.length < content.MAX_SCENES) return leave(content.sceneUrl('new', '', 'setup'));
     const back = readyScenes(scenes); // full: only what is already there can come back
-    if (!back.length) return toast(`最多加 ${content.MAX_SCENES} 个场景`, 4000);
-    modal(h('h3', {}, '场景')).querySelector('.lg-card').append(h('p', { class: 'lg-msg' }, `最多做 ${content.MAX_SCENES} 个新场景，已经满了。`), h('div', { class: 'gate-links' }, back));
+    if (!back.length) return toast(T`最多加 ${content.MAX_SCENES} 个场景`, 4000);
+    modal(h('h3', {}, '场景')).querySelector('.lg-card').append(h('p', { class: 'lg-msg' }, T`最多做 ${content.MAX_SCENES} 个新场景，已经满了。`), h('div', { class: 'gate-links' }, back));
   }
 
   function settings(id) {
@@ -62,13 +62,13 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
     const change = (more) => ({ list: scenes.list.map((s) => (s.id === id ? { ...s, ...more } : s)) });
     function draw() {
       const shut = scenes.hidden.includes(id);
-      title.textContent = nameOf(id);
+      title.textContent = T(nameOf(id));
       who.replaceChildren(...[[false, '公开'], [true, '🔒 私密']].map(([v, text]) => h('button', { type: 'button', class: 'su-chip' + (shut === v ? ' on' : ''), 'aria-pressed': String(shut === v), onclick: () => { if (shut !== v) save({ hidden: v ? [...scenes.hidden, id] : scenes.hidden.filter((x) => x !== id) }); } }, text)));
-      note.textContent = shut ? '只有你能看到，里面的内容和便签也一样。' : '来串门的朋友都能看到。';
+      note.textContent = shut ? T('只有你能看到，里面的内容和便签也一样。') : T('来串门的朋友都能看到。');
     }
-    const name = own ? h('input', { class: 'pn-input', maxlength: 12, value: own.name, 'aria-label': '名字', onchange: () => { const v = name.value.trim(); if (v && v !== scenes.list.find((s) => s.id === id).name) save(change({ name: v })); else name.value = nameOf(id); } }) : null;
-    const away = own ? () => { if (confirm(`把「${nameOf(id)}」收起来？里面的摆设都留着，点 ＋ 随时能放回来。`)) save(change({ off: true }), content.sceneUrl()); }
-      : id === 'garden' && !cottage ? () => { if (confirm('把菜园收起来？写过的种菜日志都留着，点 ＋ 随时能放回来。')) save({ garden: false }, content.sceneUrl()); } : null;
+    const name = own ? h('input', { class: 'pn-input', maxlength: 24, value: T(own.name), 'aria-label': '名字', onchange: () => { const v = name.value.trim(); if (v && v !== scenes.list.find((s) => s.id === id).name) save(change({ name: v })); else name.value = nameOf(id); } }) : null;
+    const away = own ? () => { if (confirm(T`把「${nameOf(id)}」收起来？里面的摆设都留着，点 ＋ 随时能放回来。`)) save(change({ off: true }), content.sceneUrl()); }
+      : id === 'garden' && !cottage ? () => { if (confirm(T('把菜园收起来？写过的种菜日志都留着，点 ＋ 随时能放回来。'))) save({ garden: false }, content.sceneUrl()); } : null;
     draw();
     box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note), away ? h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: away }, '收起来')) : '');
   }

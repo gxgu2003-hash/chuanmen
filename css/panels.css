@@ -130,3 +130,10 @@
   .pn-cal-flip, .pn-music-arm, .pn-col-item { transition: none; }
   .pn-music-deck.playing .pn-music-disc, .pn-note-found { animation: none; }
 }
+
+/* what was written in the other language: js/i18n.js bilingual() */
+.article-lang { font: 12px/1.5 var(--font-body); color: var(--muted); background: var(--paper); border: 1px dashed var(--line); border-radius: 8px; padding: 6px 10px; margin: 0 0 16px; }
+.article-lang--small { display: inline-block; border: 0; background: none; padding: 0; margin: 2px 0 6px; font-size: 11px; }
+.article-lang[hidden] { display: none; }
+.article-lang button { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; padding: 0; }
+.article-lang a { color: var(--accent); }

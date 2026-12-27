@@ -1,4 +1,5 @@
 // 我的小人: how the little person in my house looks. A small preview and a few choices; saved with the site's data (content.js: saveLook).
+import { T } from './i18n.js';
 import * as THREE from 'three';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
@@ -41,8 +42,8 @@ export function showAvatarSetup({ look, first = false, onSave = () => {} }) {
   /* the choices */
   const set = (more) => { now = { ...now, ...more }; me.setLook(now); paint(); };
   const chips = (list, key) => h('div', { class: 'su-chips' }, list.map(([id, name]) => h('button', { type: 'button', class: 'su-chip' + (now[key] === id ? ' on' : ''), 'aria-pressed': String(now[key] === id), onclick: () => set({ [key]: id }) }, name)));
-  const colors = (list, key, name, own = true) => h('div', { class: 'su-swatches', role: 'group', 'aria-label': name }, list.map((c, i) => h('button', { type: 'button', class: 'su-swatch' + (now[key] === c ? ' on' : ''), style: { '--c': c }, 'aria-label': `${name} ${i + 1}`, 'aria-pressed': String(now[key] === c), onclick: () => set({ [key]: c }) })),
-    own ? h('label', { class: 'su-swatch su-own' + (list.includes(now[key]) ? '' : ' on'), title: '自己挑' }, h('input', { type: 'color', value: now[key], 'aria-label': `自己挑${name}`, onchange: (e) => set({ [key]: e.target.value }) }), '＋') : null);
+  const colors = (list, key, name, own = true) => h('div', { class: 'su-swatches', role: 'group', 'aria-label': name }, list.map((c, i) => h('button', { type: 'button', class: 'su-swatch' + (now[key] === c ? ' on' : ''), style: { '--c': c }, 'aria-label': `${T(name)} ${i + 1}`, 'aria-pressed': String(now[key] === c), onclick: () => set({ [key]: c }) })),
+    own ? h('label', { class: 'su-swatch su-own' + (list.includes(now[key]) ? '' : ' on'), title: '自己挑' }, h('input', { type: 'color', value: now[key], 'aria-label': T`自己挑${name}`, onchange: (e) => set({ [key]: e.target.value }) }), '＋') : null);
   function paint() {
     const top = body.scrollTop, dress = now.wear === 'dress';
     body.replaceChildren(h('h4', {}, '发型'), chips(HAIRS, 'hair'), h('h4', {}, '头发颜色'), colors(HAIR_COLORS, 'hairColor', '头发颜色'), h('h4', {}, '肤色'), colors(SKINS, 'skin', '肤色', false),

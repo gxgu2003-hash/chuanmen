@@ -1,6 +1,7 @@
 // Supabase backend: accounts, houses and what is in them. Used by content.js when js/config.js has a project URL; never
 // imported directly by pages. Tables and access rules: supabase/schema.sql (that file decides, not this one).
-import { SUPABASE } from './config.js';
+import { SUPABASE, AI_TRANSLATE } from './config.js';
+import { lang, setTranslator } from './i18n.js';
 
 let sb = null, session = null;
 let mine = null;                 // { id, name, admin, world } once logged in and joined
@@ -152,12 +153,17 @@ export async function importAll({ posts = [], ideas = [], things = [], site, roo
 
 // The AI that makes rooms from photos or words (supabase/functions/read-room). Throws an Error with a short code.
 export async function askRoom(body) {
-  const { data, error } = await sb.functions.invoke('read-room', { body });
+  const { data, error } = await sb.functions.invoke('read-room', { body: { ...body, lang } });
   if (!error) return data;
   let code = 'offline';
   try { code = (await error.context.json()).error || 'api'; } catch { /* no answer at all */ }
   throw new Error(code);
 }
+
+if (AI_TRANSLATE) setTranslator((texts, to) => askRoom({ step: 'translate', texts, to }).then((r) => r.texts, (e) => {
+  if (['no_key', 'bad_key', 'limit', 'not_member', 'bad_request'].includes(e.message)) setTranslator(null); // no use asking again
+  throw e;
+}));
 
 /* ---------- things ---------- */
 export async function loadThings() {

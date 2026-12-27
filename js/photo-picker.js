@@ -2,6 +2,7 @@
 // Each photo is shrunk and uploaded as soon as it is picked, so saving is instant.
 // Used by the moment form and the "add a thing" form.
 //   photoPicker(urls) → { el, get() → urls in order, busy() → still uploading? }
+import { T } from './i18n.js';
 import { h, toast } from './dom.js';
 import { isCloud, uploadMedia } from './content.js';
 import { shrinkImage } from './admin/editor.js';
@@ -20,7 +21,7 @@ export function photoPicker(initial = [], { max = 12, label = '加照片' } = {}
       const small = await shrinkImage(f, 1600);
       it.url = isCloud() ? await uploadMedia(await (await fetch(small)).blob(), 'photo.jpg') : small;
     } catch (e) {
-      toast('有一张照片没传上去：' + (e.message || e));
+      toast(T('有一张照片没传上去：') + (e.message || e));
       items = items.filter((x) => x !== it);
     }
     paint();

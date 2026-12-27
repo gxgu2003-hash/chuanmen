@@ -1,6 +1,7 @@
 // Add or edit a thing: photograph it, name it, say something about it, choose where it goes.
 // Optional: a sound (upload a recording or record right here) and a link to somewhere outside.
 // thingForm({ thing, defaults: { in }, things, onSaved(thing|null), onCancel }) → element
+import { T } from './i18n.js';
 import { h, toast, safeUrl } from './dom.js';
 import { saveThing, deleteThing, uid, isCloud, uploadMedia } from './content.js';
 import { placeChoices, inside } from './things.js';
@@ -32,7 +33,7 @@ export function thingForm({ thing, defaults = {}, things = [], onSaved, onCancel
     if (blob.size > 50 * 1024 * 1024) { toast('超过 50MB，剪短一点再传'); return; }
     audioBusy = true; paintAudio(); paintBtn();
     try { audio = await uploadMedia(blob, name); toast('声音传好了'); }
-    catch (e) { toast('没传上去：' + (e.message || e)); }
+    catch (e) { toast(T('没传上去：') + (e.message || e)); }
     audioBusy = false; paintAudio(); paintBtn();
   }
   audioFile.addEventListener('change', () => { const file = audioFile.files[0]; audioFile.value = ''; if (file) putAudio(file, file.name); });
@@ -69,7 +70,7 @@ export function thingForm({ thing, defaults = {}, things = [], onSaved, onCancel
   const paintBtn = () => {
     const busy = photos.busy() || audioBusy;
     saveBtn.disabled = busy;
-    saveBtn.textContent = busy ? '上传中…' : isNew ? '放进去' : '保存';
+    saveBtn.textContent = busy ? T('上传中…') : isNew ? T('放进去') : T('保存');
   };
   photos.onChange(paintBtn);
 
@@ -86,15 +87,15 @@ export function thingForm({ thing, defaults = {}, things = [], onSaved, onCancel
       hidden: f.hidden.checked || undefined,
     };
     saveBtn.disabled = true;
-    try { await saveThing(out); } catch (e) { toast('没保存成功：' + (e.message || e)); paintBtn(); return; }
+    try { await saveThing(out); } catch (e) { toast(T('没保存成功：') + (e.message || e)); paintBtn(); return; }
     toast(isNew ? '放好了' : '已保存');
     onSaved && onSaved(out);
   }
   async function remove() {
     const n = inside(t.id, things).length;
-    if (n) { toast(`它里面还有 ${n} 件东西，先把它们移到别处`); return; }
-    if (!confirm(`把「${t.name || '它'}」从世界里拿走？`)) return;
-    try { await deleteThing(t.id); } catch (e) { toast('没删掉：' + (e.message || e)); return; }
+    if (n) { toast(T`它里面还有 ${n} 件东西，先把它们移到别处`); return; }
+    if (!confirm(T`把「${t.name || T('它')}」从世界里拿走？`)) return;
+    try { await deleteThing(t.id); } catch (e) { toast(T('没删掉：') + (e.message || e)); return; }
     toast('拿走了');
     onSaved && onSaved(null);
   }

@@ -8,3 +8,7 @@ export const SUPABASE = {
 
 // The personal site this one grew out of. Its public content can be copied into the admin's house once (发布台 → 发布).
 export const PERSONAL_SITE = { url: 'https://swpopljvfliedgsfefya.supabase.co', anonKey: 'sb_publishable_Zp2Z09q8s1CSIfg8OThLqQ_nMuIEwgt' };
+
+// Readers see what friends wrote in the other language translated (i18n.js). The browser does it by itself where it can (Chrome on a
+// computer). true: our server function (read-room, step 'translate') does it everywhere else, paid with the admin's Anthropic key.
+export const AI_TRANSLATE = false;

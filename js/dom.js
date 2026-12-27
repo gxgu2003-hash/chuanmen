@@ -1,5 +1,7 @@
 // Small DOM helpers shared by panels and pages.
 
+import { say } from './i18n.js'; // plain interface text finds its English by itself
+
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Only http(s) and mailto links are allowed into href/src.
@@ -11,6 +13,7 @@ export function safeUrl(url, { mail = true } = {}) {
   return '';
 }
 
+const SPOKEN = new Set(['title', 'placeholder', 'aria-label', 'alt', 'label']);
 // h('div', { class: 'x', onclick: fn }, child, 'text') → element
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -25,9 +28,10 @@ export function h(tag, attrs = {}, ...children) {
       }
     }
     else if (k === 'html') el.innerHTML = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else el.setAttribute(k, v === true ? '' : SPOKEN.has(k) ? say(v) : v);
   }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  const own = tag === 'textarea'; // what is being written is never touched
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(own ? String(c) : say(String(c))));
   return el;
 }
 
@@ -37,7 +41,7 @@ export function toast(msg, ms = 2400) {
     el = h('div', { id: 'pn-toast', class: 'pn-toast', role: 'status' });
     document.body.appendChild(el);
   }
-  el.textContent = msg;
+  el.textContent = say(msg);
   el.classList.add('on');
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove('on'), ms);

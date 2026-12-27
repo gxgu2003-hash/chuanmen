@@ -2,6 +2,7 @@
 // Plan axes: x runs east (west wall at x = 0), z runs south (entry wall at z = 0).
 // House size follows the structural model; furniture follows the Berkeley room plan.
 import * as THREE from 'three';
+import { L } from './i18n.js';
 import { B, C, S, group, mat, glass, canvasTex, boardTex, tileTex, rng, shadows, bakeStatic } from './kit.js';
 import { addWall } from './walls.js';
 import { KINDS, COL, plant, books, woodChair } from './furniture.js';
@@ -486,7 +487,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const calTex = canvasTex(160, 180, (g, W, Hh) => {
     g.fillStyle = '#fffdf8'; g.fillRect(0, 0, W, Hh);
     g.fillStyle = '#d9534f'; g.fillRect(0, 0, W, 38);
-    g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText(`${now.getMonth() + 1} 月`, W / 2, 27);
+    g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText(L(`${now.getMonth() + 1} 月`, now.toLocaleString('en', { month: 'long' })), W / 2, 27);
     const first = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
     const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
     g.font = '12px sans-serif';
@@ -555,7 +556,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   ['#FFE58A', '#FFB8B0', '#B8E3C9'].forEach((c, i) => { const s = B(pad, 0.11, 0.03 - i * 0.008, 0.11, c, -0.11 + i * 0.11, 0, 0, 0.004); s.rotation.y = (i - 1) * 0.2; });
   const penN = B(pad, 0.01, 0.01, 0.15, '#3d6e8f', 0.12, 0.03, 0.05, 0); penN.rotation.y = 0.8;
   // little sign: "留一张便签吧"
-  const signTex = canvasTex(128, 48, (g, w, hh) => { g.fillStyle = '#fbf6ea'; g.fillRect(0, 0, w, hh); g.fillStyle = '#5b4031'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center'; g.fillText('留张便签吧 ✎', w / 2, 31); });
+  const signTex = canvasTex(128, 48, (g, w, hh) => { g.fillStyle = '#fbf6ea'; g.fillRect(0, 0, w, hh); g.fillStyle = '#5b4031'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center'; g.fillText(L('留张便签吧 ✎', 'Leave a note ✎'), w / 2, 31); });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.9 }));
   sign.position.set(0, 0.8, 0.035); sign.rotation.y = Math.PI; note.add(sign);
   B(note, 0.38, 0.15, 0.02, COL.wood, 0, 0.725, 0.02, 0.004);

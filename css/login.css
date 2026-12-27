@@ -77,3 +77,5 @@ a.nb-house:hover { border-color: var(--accent); }
 .sc-set .su-chips { justify-content: flex-start; }
 .sc-lock { font-size: 11px; }
 .sc-more { margin-left: 6px; opacity: .6; }
+.gate-acct { display: flex; align-items: center; gap: 10px; }
+.gate-acct .lang { border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); padding: 7px 14px; font: 13px var(--font-body); cursor: pointer; }

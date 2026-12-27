@@ -2,6 +2,7 @@
 // The same screens make every further scene (?setup&s=new) and make one again (?setup&s=<id>).
 // Three ways: photos of a real room, a few words (both from-photos.js, by AI), or put together here. All end in the same screen,
 // where colours and furniture are chosen, and become the same kind of house (starter.js). Nothing is saved before 住进去.
+import { T } from './i18n.js';
 import { readyScenes } from './scenes.js';
 import { keepOwn } from './room.js';
 import * as THREE from 'three';
@@ -52,19 +53,19 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     state.away.clear();
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => fromFile(file.files[0]) });
     const way = (icon, title, text, fn) => h('button', { type: 'button', class: 'su-way', onclick: fn }, h('i', { html: icon, 'aria-hidden': 'true' }), h('b', {}, title), h('span', {}, text));
-    screen('su--start', h('h1', {}, first ? '搭一间你的小屋' : scene?.isNew ? '加一个新场景' : scene ? `重新搭「${scene.name}」` : '重新搭一间小屋'), h('p', { class: 'lg-msg' }, '选一种方式开始，之后随时能改。'),
+    screen('su--start', h('h1', {}, first ? '搭一间你的小屋' : scene?.isNew ? '加一个新场景' : scene ? T`重新搭「${scene.name}」` : '重新搭一间小屋'), h('p', { class: 'lg-msg' }, '选一种方式开始，之后随时能改。'),
       h('div', { class: 'su-ways' },
         way(ICON.photo, '上传照片', '拍几张真实的房间，照着搭出来', photos),
         way(ICON.words, '用文字描述', '说说想要什么样的，AI 帮你想好再搭', words),
         way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); })),
       scene?.isNew ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,
-      h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, `我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
+      h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, T`我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
   }
   function notReady(note, go) { // says so when the AI is not switched on
     asked.then(() => {
       if (ready || !note.isConnected) return;
       note.hidden = false; go.disabled = true;
-      note.replaceChildren('AI 生成现在用不了。可以先自己搭一间，之后再换掉。', h('button', { type: 'button', class: 'pn-link', onclick: () => { draw(true); make(); } }, '先自己搭 ›'));
+      note.replaceChildren(T('AI 生成现在用不了。可以先自己搭一间，之后再换掉。'), h('button', { type: 'button', class: 'pn-link', onclick: () => { draw(true); make(); } }, '先自己搭 ›'));
     });
   }
 
@@ -73,13 +74,13 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   function photos() {
     const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => {
       const more = [...input.files].filter((f) => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name));
-      if (picked.length + more.length > MAX_PHOTOS) toast(`最多 ${MAX_PHOTOS} 张`);
+      if (picked.length + more.length > MAX_PHOTOS) toast(T`最多 ${MAX_PHOTOS} 张`);
       picked.push(...more.slice(0, MAX_PHOTOS - picked.length).map((f) => ({ file: f, src: URL.createObjectURL(f) })));
       input.value = ''; paint();
     } });
     const grid = h('div', { class: 'su-photos' }), go = mainBtn('开始生成', () => run((step) => readRoom(picked.map((p) => p.file), step), photos, '正在看照片，认出墙、窗户和家具……')), note = h('p', { class: 'su-note', hidden: true });
     function paint() {
-      grid.replaceChildren(...picked.map((p, i) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }, h('button', { type: 'button', 'aria-label': `去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.src); picked.splice(i, 1); paint(); } }, '×'))),
+      grid.replaceChildren(...picked.map((p, i) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }, h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.src); picked.splice(i, 1); paint(); } }, '×'))),
         ...(picked.length < MAX_PHOTOS ? [h('button', { type: 'button', class: 'su-add', onclick: () => input.click() }, h('b', {}, '＋'), picked.length ? '再加几张' : '选照片')] : []));
       go.disabled = !picked.length || ready === false;
     }
@@ -119,14 +120,14 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   function questions({ understood, questions: list }) {
     const said = list.map(() => '');
     const block = (q, i) => {
-      const own = h('input', { class: 'pn-input', maxlength: 100, 'aria-label': `${q.ask} 自己写`, placeholder: q.options.length ? '或者自己写' : '写在这里' });
+      const own = h('input', { class: 'pn-input', maxlength: 100, 'aria-label': T`${q.ask} 自己写`, placeholder: q.options.length ? '或者自己写' : '写在这里' });
       const chips = q.options.map((o) => h('button', { type: 'button', class: 'su-chip', 'aria-pressed': 'false', onclick: () => { said[i] = said[i] === o ? '' : o; own.value = ''; mark(); } }, o));
       const mark = () => chips.forEach((c, k) => { const on = said[i] === q.options[k]; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
       own.addEventListener('input', () => { said[i] = own.value; mark(); });
       return h('div', { class: 'su-q' }, h('h3', {}, q.ask), h('div', { class: 'su-chips' }, chips), own);
     };
     const answers = () => list.map((q, i) => ({ ask: q.ask, answer: said[i].trim() })).filter((x) => x.answer);
-    screen('su--photos', back(words), h('h2', {}, list.length > 1 ? `先问你 ${list.length} 个小问题` : '先问你一个小问题'), understood ? h('p', { class: 'lg-msg' }, understood) : null,
+    screen('su--photos', back(words), h('h2', {}, list.length > 1 ? T`先问你 ${list.length} 个小问题` : '先问你一个小问题'), understood ? h('p', { class: 'lg-msg' }, understood) : null,
       list.map(block), mainBtn('下一步', () => think(answers())), h('p', { class: 'gate-small' }, '没选的，AI 会帮你定。'));
   }
   function agree() {
@@ -153,7 +154,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     try {
       const room = await job((step, k, found) => {
         if (stop) return;
-        if (found) { clearInterval(creep); text.textContent = `有 ${found.items.length} 样东西，正在一件一件做出来……`; set(0.48); use(found); }
+        if (found) { clearInterval(creep); text.textContent = T`有 ${found.items.length} 样东西，正在一件一件做出来……`; set(0.48); use(found); }
         if (step === 'build') set(0.48 + 0.5 * k);
       });
       if (stop) return;
@@ -173,8 +174,8 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       if (!isOwnRoom(house) || JSON.stringify(house).length > 900000) throw new Error('not a house');
       view.show({ house, room: {} }, true);
       const go = mainBtn('就用这间，住进去', () => save(go, { house, room: {} }));
-      screen('su--make', h('div', { class: 'su-head' }, back(start), h('h2', {}, `这是文件里的${what}`)), h('p', { class: 'lg-msg' }, '拖动画面可以转着看。住进去以后，家具和尺寸都还能改。'), h('div', { class: 'su-foot' }, nameField(), go));
-    } catch (e) { console.warn(e); toast(`这个文件不是${what}文件，或者坏了`, 4000); }
+      screen('su--make', h('div', { class: 'su-head' }, back(start), h('h2', {}, T`这是文件里的${what}`)), h('p', { class: 'lg-msg' }, '拖动画面可以转着看。住进去以后，家具和尺寸都还能改。'), h('div', { class: 'su-foot' }, nameField(), go));
+    } catch (e) { console.warn(e); toast(T`这个文件不是${what}文件，或者坏了`, 4000); }
   }
 
   /* ---------- 3. colours and furniture ---------- */
@@ -183,28 +184,28 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     const body = h('div', { class: 'su-body' }), names = state.room ? ['家具', '颜色'] : ['大小', '颜色', '家具'];
     if (!state.room) tab = '大小'; else tab = '家具';
     const bar = h('div', { class: 'gate-tabs su-tabs', role: 'tablist' }), go = mainBtn('搭好了，住进去', () => save(go, shown));
-    const change = (fresh) => { const before = new Set(shown.full), full = draw(fresh).filter((id) => !before.has(id)); if (full.length) toast(`${full.map((id) => pieceById(id).name).join('、')}放不下了，房间大一点就能放`, 4000); paint(); };
+    const change = (fresh) => { const before = new Set(shown.full), full = draw(fresh).filter((id) => !before.has(id)); if (full.length) toast(T`${full.map((id) => pieceById(id).name).join('、')}放不下了，房间大一点就能放`, 4000); paint(); };
     const chip = (name, on, fn, does) => h('button', { type: 'button', class: 'su-chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: fn }, name, does ? h('small', {}, does) : null);
     function toggle(id) {
       const p = pieceById(id), w = state.wanted;
       if (w.has(id)) { w.delete(id); for (const q of PIECES) if (q.upon === id) w.delete(q.id); }
       else { w.add(id); if (p.upon && !state.room?.covers[p.upon]) w.add(p.upon); }
       change();
-      if (w.has(id) && shown.full.includes(id)) { w.delete(id); toast(`${p.name}放不下，收起一两件或者把房间变大`, 4000); change(); }
+      if (w.has(id) && shown.full.includes(id)) { w.delete(id); toast(T`${p.name}放不下，收起一两件或者把房间变大`, 4000); change(); }
     }
     const pieces = (list) => h('div', { class: 'su-chips' }, list.map((p) => chip(p.name, state.wanted.has(p.id) && !shown.full.includes(p.id), () => toggle(p.id), p.does)));
     const swatch = (value, now, name, fn) => h('button', { type: 'button', class: `su-swatch${same(value, now) ? ' on' : ''} ${value.kind || ''}`, style: { '--c': value.color || value }, 'aria-label': name, 'aria-pressed': String(same(value, now)), onclick: fn });
     const own = (now, fn) => h('label', { class: 'su-swatch su-own', style: { '--c': now }, title: '自己挑' }, h('input', { type: 'color', value: now, 'aria-label': '自己挑颜色', onchange: (e) => fn(e.target.value) }), '＋');
     const look = (more) => { Object.assign(state.look, more); shown = plan(); view.look(state.look); paint(); };
     function slider(key, name) {
-      const out = h('output', {}, `${state.size[key].toFixed(1)} 米`);
-      return h('label', { class: 'su-range' }, h('span', {}, name, out), h('input', { type: 'range', min: key === 'h' ? 2.2 : 2.4, max: key === 'h' ? 3.4 : 6, step: 0.1, value: state.size[key], oninput: (e) => { state.size[key] = +e.target.value; out.textContent = `${state.size[key].toFixed(1)} 米`; draw(); }, onchange: () => change() }));
+      const out = h('output', {}, T`${state.size[key].toFixed(1)} 米`);
+      return h('label', { class: 'su-range' }, h('span', {}, name, out), h('input', { type: 'range', min: key === 'h' ? 2.2 : 2.4, max: key === 'h' ? 3.4 : 6, step: 0.1, value: state.size[key], oninput: (e) => { state.size[key] = +e.target.value; out.textContent = T`${state.size[key].toFixed(1)} 米`; draw(); }, onchange: () => change() }));
     }
     const BODY = {
       大小: () => [h('div', { class: 'su-chips su-three' }, [['small', '小'], ['medium', '中'], ['large', '大']].map(([id, n]) => chip(n, same(state.size, SIZES[id]), () => { state.size = { ...SIZES[id] }; change(); }))),
         slider('w', '宽'), slider('l', '长'), slider('h', '高')],
-      颜色: () => [h('h3', {}, '墙'), h('div', { class: 'su-swatches' }, WALLS.map((c, i) => swatch(c, state.look.wall, `墙的颜色 ${i + 1}`, () => look({ wall: c }))), own(state.look.wall, (c) => look({ wall: c }))),
-        h('h3', {}, '地板'), h('div', { class: 'su-swatches' }, FLOORS.map((f, i) => swatch(f, state.look.floor, `地板 ${i + 1}`, () => look({ floor: f }))), own(state.look.floor.color || state.look.floor, (c) => look({ floor: state.look.floor.kind ? { ...state.look.floor, color: c } : c })))],
+      颜色: () => [h('h3', {}, '墙'), h('div', { class: 'su-swatches' }, WALLS.map((c, i) => swatch(c, state.look.wall, T`墙的颜色 ${i + 1}`, () => look({ wall: c }))), own(state.look.wall, (c) => look({ wall: c }))),
+        h('h3', {}, '地板'), h('div', { class: 'su-swatches' }, FLOORS.map((f, i) => swatch(f, state.look.floor, T`地板 ${i + 1}`, () => look({ floor: f }))), own(state.look.floor.color || state.look.floor, (c) => look({ floor: state.look.floor.kind ? { ...state.look.floor, color: c } : c })))],
       家具: () => [
         state.room ? [h('h3', {}, '房间里的'), h('p', { class: 'su-hint' }, '不对的点一下收起来。'), h('div', { class: 'su-chips' }, state.room.items.map((it) => chip(it.name, !state.away.has(it.id), () => { const on = state.away.has(it.id); if (on) state.away.delete(it.id); else state.away.add(it.id); change(); })))] : null,
         h('h3', {}, '能往里放东西的'), h('p', { class: 'su-hint' }, '以后点开它，就能放照片和文字。'), pieces(PIECES.filter((p) => p.does && !state.room?.covers[p.id])),
@@ -219,17 +220,17 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       body.scrollTop = top;
     }
     paint();
-    screen('su--make', h('div', { class: 'su-head' }, back(() => { if (!state.room || confirm('回去的话，这次生成的房间就没有了。确定吗？')) start(); }), h('h2', {}, state.room ? '看看像不像' : scene ? '搭这个场景' : '搭你的小屋')), bar, body, h('div', { class: 'su-foot' }, nameField(), go));
+    screen('su--make', h('div', { class: 'su-head' }, back(() => { if (!state.room || confirm(T('回去的话，这次生成的房间就没有了。确定吗？'))) start(); }), h('h2', {}, state.room ? '看看像不像' : scene ? '搭这个场景' : '搭你的小屋')), bar, body, h('div', { class: 'su-foot' }, nameField(), go));
   }
 
   /* ---------- 4. move in ---------- */
-  const nameField = () => (scene?.isNew ? h('div', {}, h('label', { class: 'su-name' }, h('span', {}, '名字'), h('input', { class: 'pn-input', maxlength: 12, value: state.name, placeholder: `场景 ${scenes.list.length + 2}`, oninput: (e) => { state.name = e.target.value; } })), whoField()) : null);
+  const nameField = () => (scene?.isNew ? h('div', {}, h('label', { class: 'su-name' }, h('span', {}, '名字'), h('input', { class: 'pn-input', maxlength: 24, value: T(state.name), placeholder: T`场景 ${scenes.list.length + 2}`, oninput: (e) => { state.name = e.target.value; } })), whoField()) : null);
   function whoField() {
     const row = h('div', { class: 'su-name su-who', role: 'group', 'aria-label': '谁能看' }), draw = () => row.replaceChildren(h('span', {}, '谁能看'), ...[[false, '来串门的朋友'], [true, '只有我']].map(([v, t]) => h('button', { type: 'button', class: 'su-chip' + (state.shut === v ? ' on' : ''), 'aria-pressed': String(state.shut === v), onclick: () => { state.shut = v; draw(); } }, t)));
     draw(); return row;
   }
   async function save(btn, { house, room }) {
-    btn.disabled = true; btn.textContent = '正在搬进去……';
+    btn.disabled = true; btn.textContent = T('正在搬进去……');
     try {
       content.setOwner(true);
       if (scene) content.useScene(scene.id);
@@ -239,11 +240,11 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       await content.saveHouse(house);
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
         const all = await content.loadScenes();
-        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...all, hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 12) || `场景 ${all.list.length + 2}` }] });
+        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...all, hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `场景 ${all.list.length + 2}` }] });
       }
       sessionStorage.setItem('cm-new', first ? '1' : 'again');
       location.href = content.sceneUrl(scene?.id || '');
-    } catch (e) { console.warn(e); toast('没存上，网络可能不好。再点一次试试', 5000); btn.disabled = false; btn.textContent = '再试一次'; }
+    } catch (e) { console.warn(e); toast('没存上，网络可能不好。再点一次试试', 5000); btn.disabled = false; btn.textContent = T('再试一次'); }
   }
 
   draw(true); start();

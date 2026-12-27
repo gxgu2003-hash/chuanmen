@@ -1,4 +1,5 @@
 // Admin tab: site info (name, bio, links, playlist, cats, booking link).
+import { T } from '../i18n.js';
 import { h, toast } from '../dom.js';
 import { loadSite, saveSite, hasLocalSite, isCloud } from '../content.js';
 
@@ -55,7 +56,7 @@ export async function render(root) {
     try {
       Intl.DateTimeFormat('en-US', { timeZone: next.timezone });
     } catch { toast('时区写错了，比如 America/Los_Angeles'); return; }
-    try { await saveSite(next); toast('已保存'); } catch (e) { toast('没保存成功：' + (e.message || e)); }
+    try { await saveSite(next); toast('已保存'); } catch (e) { toast(T('没保存成功：') + (e.message || e)); }
   };
 
   const L = (label, el, note) => h('label', { class: 'ad-field' }, h('span', {}, label), el, note ? h('small', {}, note) : null);

@@ -1,4 +1,5 @@
 // Admin tab: my inner world (the ideas). As light as possible: type, add tags, press Enter.
+import { T } from '../i18n.js';
 import { h, toast } from '../dom.js';
 import { ideaTalk } from '../idea-talk.js';
 import { loadReplies, loadIdeas, saveIdea, deleteIdea, uid, fmtDate, loadSite, saveSite, thoughtTimes } from '../content.js';
@@ -27,20 +28,20 @@ export async function render(root) {
       t, g,
       h('div', { class: 'pn-row' },
         h('button', { type: 'button', class: 'pn-btn', onclick: async () => { await saveIdea({ ...it, text: t.value.trim(), tags: splitTags(g.value) }); toast('已保存'); } }, '保存修改'),
-        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm('删掉这条想法？')) { await deleteIdea(it.id); render(root); } } }, '删除')),
+        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删掉这条想法？'))) { await deleteIdea(it.id); render(root); } } }, '删除')),
       talkRow(it));
   };
   const talkRow = (it) => {
     const n = replies.filter((r) => r.ideaId === it.id), fresh = n.filter((r) => !r.read && !r.byOwner).length;
     if (!n.length) return null;
-    const box = h('div', {}), b = h('button', { type: 'button', class: 'pn-link', onclick: () => { b.remove(); box.append(ideaTalk(it)); } }, `看 ${n.length} 条回复${fresh ? `（${fresh} 条新的）` : ''}`);
+    const box = h('div', {}), b = h('button', { type: 'button', class: 'pn-link', onclick: () => { b.remove(); box.append(ideaTalk(it)); } }, T`看 ${n.length} 条回复${fresh ? T`（${fresh} 条新的）` : ''}`);
     return h('div', {}, b, box);
   };
 
   // how often the little me says one of them out loud
   const times = thoughtTimes(site);
   const pick = (key, label, options) => {
-    if (!options.some(([v]) => v === times[key])) options.push([times[key], times[key] + (key === 'first' ? ' 秒' : ' 分钟')]);
+    if (!options.some(([v]) => v === times[key])) options.push([times[key], times[key] + (key === 'first' ? T(' 秒') : T(' 分钟'))]);
     const sel = h('select', { class: 'pn-input' }, options.map(([v, l]) => h('option', { value: v, selected: v === times[key] }, l)));
     sel.addEventListener('change', async () => {
       const before = times[key];
@@ -57,7 +58,7 @@ export async function render(root) {
   root.replaceChildren(h('div', { class: 'ad-narrow' },
     h('div', { class: 'pg-card ad-idea-new' }, text, tags, h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: add }, '放进精神世界'), h('a', { class: 'pn-link', href: 'ideas.html' }, '✦ 进去看看'))),
     often,
-    h('div', { class: 'list-head' }, `精神世界里有 ${ideas.length} 个想法`),
+    h('div', { class: 'list-head' }, T`精神世界里有 ${ideas.length} 个想法`),
     h('div', { class: 'ad-ideas' }, ideas.map(row)),
   ));
   setTimeout(() => text.focus(), 30);

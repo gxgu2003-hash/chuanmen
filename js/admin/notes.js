@@ -1,4 +1,5 @@
 // Admin tab: visitor notes. Unfound notes stay secret (only a count) so finding them in the room is still fun.
+import { T, bilingual, } from '../i18n.js';
 import { h, toast } from '../dom.js';
 import { loadNotes, noteCounts, isOwner, setOwner, setNotePublished, markNoteRead, deleteNote, isCloud } from '../content.js';
 
@@ -29,17 +30,18 @@ export async function render(root) {
   const found = notes.filter((n) => n.found);
 
   const stat = (n, label, cls) => h('div', { class: `ad-stat ${cls || ''}` }, h('b', {}, String(n)), h('span', {}, label));
+  const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
   const card = (n) => {
     const pub = h('button', { type: 'button', class: 'pn-btn' + (n.published ? '' : ' pn-btn--main') }, n.published ? '改为不公开' : '公开');
     pub.addEventListener('click', () => save(root, () => setNotePublished(n.id, !n.published), n.published ? '已设为不公开' : '已公开'));
     return h('div', { class: 'ad-note' + (n.read ? '' : ' unread'), style: { '--note': n.color } },
-      h('p', {}, n.text),
-      h('div', { class: 'ad-note-meta' }, `${n.author || '一位访客'}  ${when(n.createdAt)}`, n.read ? null : h('em', {}, '未读')),
+      ...said(n.text),
+      h('div', { class: 'ad-note-meta' }, `${n.author || T('一位访客')}  ${when(n.createdAt)}`, n.read ? null : h('em', {}, '未读')),
       h('div', { class: 'pn-row' },
         pub,
         n.read ? null : h('button', { type: 'button', class: 'pn-link', onclick: () => save(root, () => markNoteRead(n.id)) }, '标为已读'),
         h('span', { class: 'ad-note-state' }, n.published ? '所有人可见' : '只有你可见'),
-        h('button', { type: 'button', class: 'pn-link ad-del', onclick: () => { if (confirm('删除这张便签？')) save(root, () => deleteNote(n.id)); } }, '删除')));
+        h('button', { type: 'button', class: 'pn-link ad-del', onclick: () => { if (confirm(T('删除这张便签？'))) save(root, () => deleteNote(n.id)); } }, '删除')));
   };
 
   root.replaceChildren(h('div', { class: 'ad-narrow' },
@@ -49,7 +51,7 @@ export async function render(root) {
       stat(c.unread, '张找到了没读', c.unread ? 'hot' : ''),
       stat(c.published, '张已公开'),
     ),
-    c.unfound ? h('a', { class: 'pn-btn pn-btn--main ad-hunt', href: 'index.html' }, `去房间里找那 ${c.unfound} 张 →`) : null,
+    c.unfound ? h('a', { class: 'pn-btn pn-btn--main ad-hunt', href: 'index.html' }, T`去房间里找那 ${c.unfound} 张 →`) : null,
     h('div', { class: 'list-head' }, found.length ? '找到的便签' : '还没有找到任何便签'),
     h('div', { class: 'ad-notes' }, found.map(card)),
   ));

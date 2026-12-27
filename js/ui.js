@@ -2,7 +2,7 @@
 // Right-hand content comes from js/panels/<kind>.js (see handoff/STATUS.md for the contract).
 import * as THREE from 'three';
 import { OBJECTS, objName, objHint } from './objects.js';
-import { t } from './i18n.js';
+import { T, t } from './i18n.js';
 import { renderArticle, postCard } from './article.js';
 import { fmtDate, fmtRange, isOwner } from './content.js';
 import { postForm } from './post-form.js';
@@ -169,7 +169,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     const objectId = (post && post.object) || defaults.object || 'computer';
     if (root.hidden || !OBJECTS[objectId]?.wide) show(objectId);
     const form = postForm({
-      post, defaults, title: post ? '编辑' : `发到「${OBJECTS[objectId]?.name || ''}」`,
+      post, defaults, title: post ? '编辑' : T`发到「${OBJECTS[objectId]?.name || ''}」`,
       onCancel: () => backTo(),
       onSaved: async (np) => {
         if (reload) await reload();

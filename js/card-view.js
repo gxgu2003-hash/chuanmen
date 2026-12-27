@@ -1,7 +1,7 @@
 // The business card. Used by the door panel (panels/card.js) and the QR landing page (card.html).
 import { h, safeUrl } from './dom.js';
 import { pixelFrames } from './pixel.js';
-import { L, field } from './i18n.js';
+import { L, field, isEn, bilingual } from './i18n.js';
 
 function avatar(site) {
   const url = safeUrl(site.avatar, { mail: false });
@@ -18,12 +18,14 @@ export function renderCard(site, { enterHref = 'index.html', showEnter = true } 
     .filter((l) => l.url)
     .map((l) => h('a', { class: 'cv-link', href: l.url, target: l.url.startsWith('mailto:') ? null : '_blank', rel: 'noopener' }, l.label || l.url));
 
+  const line = (tag, cls, text) => { if (!text) return null; const e = h(tag, { class: cls }); e.textContent = text; return e; };
+  const title = line('div', 'cv-title', field(site, 'title').text), bio = line('p', 'cv-bio', field(site, 'bio').text);
+  const [first, second] = isEn && site.nameEn ? [site.nameEn, site.name] : [site.name || '', site.nameEn];
   return h('section', { class: 'cv' },
     avatar(site),
-    h('h1', { class: 'cv-name' }, site.name || ''),
-    site.nameEn ? h('div', { class: 'cv-name-en' }, site.nameEn) : null,
-    site.title ? h('div', { class: 'cv-title' }, field(site, 'title').text) : null,
-    site.bio ? h('p', { class: 'cv-bio' }, field(site, 'bio').text) : null,
+    h('h1', { class: 'cv-name' }, first),
+    second && second !== first ? h('div', { class: 'cv-name-en' }, second) : null,
+    title, bio, bilingual([title, bio], { small: true }),
     links.length ? h('nav', { class: 'cv-links' }, links) : null,
     showEnter ? h('div', { class: 'cv-actions' },
       h('a', { class: 'cv-btn cv-btn--main', href: enterHref }, L('进入我的房间 →', 'Step into my room →')),

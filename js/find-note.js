@@ -1,5 +1,6 @@
 // One-tap "take me to the note" (owner mode). Each tap flies to the next sticky note and puts a pin on it.
 // The pin is a normal page button drawn over the room, so it shows even when furniture covers the note; tapping it opens the note.
+import { T } from './i18n.js';
 import * as THREE from 'three';
 
 const DIST = 2.7;                       // metres from the note (closer than this the orbit controls push back)
@@ -53,7 +54,7 @@ export function createNoteFinder({ el, camera, getNotes, flyTo, updateWalls, blo
     clear();
     const pos = new THREE.Vector3(...note.pos), normal = new THREE.Vector3(...note.normal).normalize();
     flyTo(pos, bestSpot(pos, normal), 1100, () => { at = pos; });
-    el.textContent = list.length > 1 ? `便签在这里 ${i + 1}/${list.length}` : '便签在这里';
+    el.textContent = list.length > 1 ? T`便签在这里 ${i + 1}/${list.length}` : T('便签在这里');
     return note;
   }
 

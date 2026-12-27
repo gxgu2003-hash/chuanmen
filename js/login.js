@@ -1,4 +1,5 @@
 // Logging in, signing up, confirming the email, joining with an invite code, choosing a password.
+import { T } from './i18n.js';
 import { h, toast } from './dom.js';
 import { signIn, signUp, join, forgotPassword, setPassword, resendMail, pendingJoin, account, hostHouse } from './content.js';
 import { mountAccount } from './account.js';
@@ -8,7 +9,7 @@ const SAY = [
   [/at least \d+ char|weak/i, '密码太短或太简单，至少 8 位'], [/different from the old/i, '新密码和旧的一样'], [/not the same/, '两次输入的密码不一样'],
   [/rate|seconds|limit/i, '试得太频繁了，过一会儿再来'], [/valid.*email|email.*invalid/i, '邮箱好像写错了'], [/fetch|network/i, '网络连不上，等一下再试'],
 ];
-const say = (e) => (SAY.find(([re]) => re.test(e?.message || '')) || [, '没成功：' + (e?.message || e)])[1];
+const say = (e) => (SAY.find(([re]) => re.test(e?.message || '')) || [, T('没成功：') + (e?.message || e)])[1];
 const unconfirmed = (e) => /confirm email|not confirmed/i.test(e?.message || '');
 
 /* ---------------- parts of a form ---------------- */
@@ -20,21 +21,21 @@ export function field(label, type, autocomplete, more = {}) {
 }
 function labelled(el) {
   if (el.type !== 'password') return h('label', { class: 'fd' }, h('span', {}, el.label), el);
-  const eye = h('button', { type: 'button', class: 'fd-eye', 'aria-label': '显示密码', onclick: () => { const on = el.type === 'password'; el.type = on ? 'text' : 'password'; eye.textContent = on ? '隐藏' : '显示'; eye.setAttribute('aria-label', on ? '隐藏密码' : '显示密码'); el.focus(); } }, '显示');
+  const eye = h('button', { type: 'button', class: 'fd-eye', 'aria-label': T('显示密码'), onclick: () => { const on = el.type === 'password'; el.type = on ? 'text' : 'password'; eye.textContent = on ? T('隐藏') : T('显示'); eye.setAttribute('aria-label', on ? T('隐藏密码') : T('显示密码')); el.focus(); } }, T('显示'));
   return h('div', { class: 'fd' }, h('span', {}, el.label), h('div', { class: 'fd-pw' }, el, eye));
 }
 // A real <form>, so password managers offer to save and fill.
 export function form(fields, label, run, under = null) {
   const go = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, label), note = h('p', { class: 'lg-err', role: 'alert', hidden: true });
-  const tell = (text) => { note.textContent = text; note.hidden = !text; };
+  const tell = (text) => { note.textContent = T(text); note.hidden = !text; };
   const el = h('form', { class: 'gate-form', novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     if (go.disabled) return;
     const empty = fields.find((f) => !f.value.trim());
-    if (empty) { empty.focus(); return tell('还没填' + empty.label); }
-    tell(''); go.disabled = true; go.textContent = '稍等……';
+    if (empty) { empty.focus(); return tell(T('还没填') + empty.label); }
+    tell(''); go.disabled = true; go.textContent = T('稍等……');
     try { await run(); } catch (err) { tell(say(err)); }
-    go.disabled = false; go.textContent = label;
+    go.disabled = false; go.textContent = T(label);
   } }, ...fields.map(labelled), note, go, under);
   el.tell = tell;
   return el;
@@ -87,7 +88,7 @@ function showCheckMail(email, password) {
     again.disabled = true;
     try { await resendMail(email); toast('又发了一封'); count(60); } catch (e) { toast(say(e), 4000); again.disabled = false; }
   } }, '重新发送');
-  function count(s) { again.disabled = s > 0; again.textContent = s > 0 ? `重新发送（${s} 秒）` : '重新发送'; if (s > 0 && again.isConnected !== false) setTimeout(count, 1000, s - 1); }
+  function count(s) { again.disabled = s > 0; again.textContent = s > 0 ? T`重新发送（${s} 秒）` : T('重新发送'); if (s > 0 && again.isConnected !== false) setTimeout(count, 1000, s - 1); }
   async function tryIn(quiet) {
     if (busy) return;
     busy = true;

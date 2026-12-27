@@ -212,7 +212,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     }
     for (const a of extra.values()) if (isOwn(a)) { // what it is called, where it may stand, and on what
       const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
-      it.name = String(a.name || '物品').slice(0, 12);
+      it.name = String(a.name || '物品').slice(0, 24);
       it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
       it.inset = num(a.model.dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
       let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;

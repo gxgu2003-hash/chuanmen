@@ -6,7 +6,7 @@ import { renderMoment, momentCard } from './moment.js';
 import { OBJECTS } from './objects.js';
 import { fmtRange } from './content.js';
 import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3.1.7/+esm';
-import { t, isEn, field, autoText, autoElement, googleTranslateUrl } from './i18n.js';
+import { T, t, say, field, bilingual } from './i18n.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -28,11 +28,6 @@ function cleanHTML(html) {
   return tpl.innerHTML;
 }
 
-// For English readers: swap a Chinese string for a labelled machine translation, if the browser can.
-function autoInto(el, text) {
-  autoText(text).then((out) => { if (out && out !== text) { el.textContent = out; el.classList.add('is-auto'); el.title = 'Auto-translated from Chinese'; } });
-}
-
 export function postCard(post, ctx = {}) {
   return momentCard(post, ctx);
 }
@@ -48,12 +43,10 @@ export function articleCard(post, ctx = {}) {
   el.innerHTML = `
     ${post.cover ? `<div class="post-card-cover" style="background-image:url('${esc(post.cover)}')"></div>` : `<div class="post-card-cover post-card-cover--blank"><span>${esc((post.title || '·').slice(0, 1))}</span></div>`}
     <div class="post-card-body">
-      <div class="post-card-meta"><span class="dot"></span>${esc(objName(post.object))} · ${esc(fmtRange(post))}${post._local ? ' · <em>本机预览</em>' : ''}</div>
-      <div class="post-card-title">${esc(title.text)}</div>
-      ${sum.text ? `<div class="post-card-sum">${esc(sum.text)}</div>` : ''}
+      <div class="post-card-meta"><span class="dot"></span>${esc(objName(post.object))} · ${esc(fmtRange(post))}${post._local ? T(' · <em>本机预览</em>') : ''}</div>
+      <div class="post-card-title">${esc(say(title.text))}</div>
+      ${sum.text ? `<div class="post-card-sum">${esc(say(sum.text))}</div>` : ''}
     </div>`;
-  if (isEn && !title.mine) autoInto(el.querySelector('.post-card-title'), title.text);
-  if (isEn && sum.text && !sum.mine) autoInto(el.querySelector('.post-card-sum'), sum.text);
   el.addEventListener('click', () => ctx.openPost && ctx.openPost(post.id));
   return el;
 }
@@ -73,35 +66,17 @@ function renderLong(post, ctx = {}) {
       <button type="button" class="article-back">${esc(t('article.back', objName(post.object)))}</button>
       <div class="article-meta"><span class="dot"></span>${esc(objName(post.object))} · ${esc(fmtRange(post))}</div>
       <h1 class="article-title">${esc(title.text)}</h1>
-      ${(post.tags || []).length ? `<div class="article-tags">${post.tags.map((x) => `<span>#${esc(x)}</span>`).join('')}</div>` : ''}
+      ${(post.tags || []).length ? `<div class="article-tags">${post.tags.map((x) => `<span>#${esc(say(x))}</span>`).join('')}</div>` : ''}
     </header>
     ${post.cover ? `<img class="article-cover" src="${esc(post.cover)}" alt="">` : ''}
     <div class="article-body">${cleanHTML(body.text)}</div>`;
   el.querySelector('.article-back').addEventListener('click', () => ctx.openObject && ctx.openObject(post.object));
 
-  // English reader + no English version written by me → translate in the browser, clearly labelled
-  if (isEn && !body.mine) {
-    const bodyEl = el.querySelector('.article-body');
-    const original = bodyEl.innerHTML, originalTitle = title.text;
-    const note = document.createElement('div');
-    note.className = 'article-lang';
-    note.textContent = 'Translating from Chinese…';
-    el.querySelector('.article-head').after(note);
-    (async () => {
-      const ok = await autoElement(bodyEl);
-      if (ok) {
-        await autoElement(el.querySelector('.article-title'));
-        note.innerHTML = 'Auto-translated from Chinese by your browser. <button type="button">Show original</button>';
-        note.querySelector('button').onclick = () => { bodyEl.innerHTML = original; el.querySelector('.article-title').textContent = originalTitle; note.textContent = 'Original (Chinese).'; };
-      } else {
-        note.innerHTML = `Written in Chinese. <a target="_blank" rel="noopener" href="${googleTranslateUrl(originalTitle + '\n\n' + bodyEl.innerText)}">Read it with Google Translate ↗</a>`;
-      }
-    })();
-  }
+  el.querySelector('.article-head').after(bilingual([el.querySelector('.article-title'), el.querySelector('.article-body')]));
 
   if (ctx.editPost && ctx.isOwner && ctx.isOwner()) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'owner-edit'; b.textContent = '✎ 编辑这篇';
+    b.type = 'button'; b.className = 'owner-edit'; b.textContent = T('✎ 编辑这篇');
     b.addEventListener('click', () => ctx.editPost(post.id));
     el.querySelector('.article-head').prepend(b);
   }
@@ -113,7 +88,7 @@ export function ownerNewButton(ctx) {
   if (!(ctx.isOwner && ctx.isOwner() && ctx.newPost)) return null;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'owner-new';
-  b.innerHTML = `<span>＋</span> 发一条到「${esc(ctx.object.name)}」`;
+  b.innerHTML = T`<span>＋</span> 发一条到「${esc(say(ctx.object.name))}」`;
   b.addEventListener('click', () => ctx.newPost({ object: ctx.objectId }));
   return b;
 }

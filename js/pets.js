@@ -79,7 +79,7 @@ export const COTTAGE = [{ id: 'cat-1', kind: 'cat', style: 'calico' }, { id: 'ca
 // What a layout says about pets, checked: somebody else wrote it.
 export function cleanPets(list) {
   return (Array.isArray(list) ? list : []).slice(0, MAX_PETS).filter((p) => p && p.id && (Object.hasOwn(PETS, p.kind) || (p.kind === 'own' && Array.isArray(p.model?.parts))))
-    .map((p) => ({ ...p, name: String(p.name || '').slice(0, 12), scale: Number.isFinite(p.scale) ? Math.max(0.5, Math.min(2, p.scale)) : 1 }));
+    .map((p) => ({ ...p, name: String(p.name || '').slice(0, 24), scale: Number.isFinite(p.scale) ? Math.max(0.5, Math.min(2, p.scale)) : 1 }));
 }
 export function buildPet(p) {
   const g = new THREE.Group(), inner = group(g);

@@ -10,7 +10,7 @@ import { thingsStatus } from '../content.js';
 import { carousel } from '../moment.js';
 import { thingForm } from '../thing-form.js';
 import { ownerNewButton } from '../article.js';
-import { L, isEn, autoText } from '../i18n.js';
+import { L, say, bilingual } from '../i18n.js';
 
 const owner = (ctx) => !!(ctx.isOwner && ctx.isOwner());
 const bg = (src) => ({ backgroundImage: `url("${String(src).replace(/"/g, '')}")` });
@@ -76,7 +76,6 @@ function grid(list, ctx) {
       t.photos?.[0] ? h('span', { class: 'th-tile-photo', style: bg(t.photos[0]) }) : h('span', { class: 'th-tile-photo th-tile-photo--blank' }, (t.name || '·').slice(0, 1)),
       h('span', { class: 'th-tile-marks' }, t.audio ? h('i', { title: L('有声音', 'sound') }, '♪') : null, t.link ? h('i', { title: L('链接', 'link') }, '↗') : null, n ? h('i', {}, `▣${n}`) : null),
       h('span', { class: 'th-tile-name' }, t.name));
-    if (isEn && t.name) autoText(t.name).then((out) => { if (out) tile.querySelector('.th-tile-name').textContent = out; });
     return tile;
   }));
 }
@@ -96,13 +95,9 @@ function addButton(view, placeId, ctx, label) {
 /* ---------- one thing: its photos, its story, its sound, its link, and what is inside it ---------- */
 function thingView(view, t, ctx, stop) {
   if (t.photos?.length) view.append(carousel(t.photos, { alt: t.name }));
-  const name = h('h2', { class: 'th-name' }, t.name);
-  const text = t.text ? h('p', { class: 'mo-text th-text' }, t.text) : null;
-  view.append(h('div', { class: 'th-body' }, name, t.hidden ? h('p', { class: 'ad-flag' }, '藏起来了：只有你看得到') : null, text));
-  if (isEn) {
-    autoText(t.name).then((out) => { if (out && out !== t.name) name.textContent = out; });
-    if (text) autoText(t.text).then((out) => { if (out && out !== t.text) { text.textContent = out; text.classList.add('is-auto'); } });
-  }
+  const name = h('h2', { class: 'th-name' }), text = t.text ? h('p', { class: 'mo-text th-text' }) : null;
+  name.textContent = t.name; if (text) text.textContent = t.text;
+  view.append(h('div', { class: 'th-body' }, name, t.hidden ? h('p', { class: 'ad-flag' }, '藏起来了：只有你看得到') : null, text, bilingual([name, text])));
 
   if (t.audio) {
     const player = h('audio', { class: 'th-audio', controls: true, src: t.audio, preload: 'auto' });
@@ -114,7 +109,7 @@ function thingView(view, t, ctx, stop) {
   if (t.link?.url && /^https?:\/\//i.test(t.link.url)) {
     let host = '';
     try { host = new URL(t.link.url).hostname.replace(/^www\./, ''); } catch {}
-    view.append(h('a', { class: 'pn-btn pn-btn--main th-link', href: t.link.url, target: '_blank', rel: 'noopener' }, (t.link.label || L(`去看看 · ${host}`, `Open · ${host}`)) + ' ↗'));
+    view.append(h('a', { class: 'pn-btn pn-btn--main th-link', href: t.link.url, target: '_blank', rel: 'noopener' }, (say(t.link.label) || L(`去看看 · ${host}`, `Open · ${host}`)) + ' ↗'));
   }
 
   const kids = inside(t.id, ctx.things);

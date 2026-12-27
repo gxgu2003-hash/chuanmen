@@ -1,8 +1,10 @@
-// Chinese / English. UI text lives in STR below. My own writing stays as I wrote it:
-//  - if a post has title_en / summary_en / body_en, English readers see those;
-//  - otherwise English readers get a machine translation done in their own browser (Chrome's
-//    built-in Translator), always labelled "Auto-translated", with a one-click way back to the original;
-//  - if the browser cannot translate, they see the Chinese with a note and a Google Translate link.
+// Two languages, for people who read only one of them.
+//  - The interface: every reader sees it in their own language. The text in the code is Chinese; en.js has the English. dom.js h() and
+//    toast() look plain strings up by themselves; text with values in it is written T`还有 ${n} 张`. L('中文', 'English') is for one-offs.
+//    Names of furniture and places are saved in Chinese and looked up too, so a room reads right for everybody.
+//  - What people write stays as they wrote it. A post can carry a second version (title_en / text_en …, "another language"): each reader
+//    gets the one they can read. Everything else that is not in the reader's language is translated for them, always labelled, with the
+//    original one tap away: see "what people write" below.
 const KEY = 'xw-lang';
 
 export function getLang() {
@@ -14,6 +16,7 @@ export function setLang(l) { localStorage.setItem(KEY, l); location.reload(); }
 export const lang = getLang();
 export const isEn = lang === 'en';
 document.documentElement.lang = isEn ? 'en' : 'zh-CN';
+const EN = isEn ? (await import('./en.js')).EN : null;
 
 const STR = {
   zh: {
@@ -85,49 +88,149 @@ export function applyDom(root = document) {
   root.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18n_title || el.dataset.i18nTitle); });
 }
 
-/* ---------- my content ---------- */
-// Pick the right language for one field of a post / idea / site: { text, mine } where mine = I wrote this version.
-export function field(item, name) {
-  if (!item) return { text: '', mine: true };
-  if (isEn && item[name + '_en']) return { text: item[name + '_en'], mine: true };
-  return { text: item[name] || '', mine: !isEn };
+/* ---------- the interface ---------- */
+const known = new Map(); // short words of people (names of things, titles) that were translated: original → translation
+// One plain string in the reader's language, if there is one; anything unknown comes back as it is.
+export function say(text) {
+  if (typeof text !== 'string' || !text) return text;
+  if (known.has(text)) return known.get(text);
+  if (!EN || !/[\u4e00-\u9fff]/.test(text)) return text;
+  if (EN[text] != null) return EN[text];
+  const nums = text.match(/\d+/g), out = nums && EN[text.replace(/\d+/g, '{}')]; // 场景 3, 树 2
+  if (out) return fill(out, nums);
+  const numbered = text.match(/^(.+) (\d+)$/); // 西墙 2
+  if (numbered && EN[numbered[1]] != null) return `${EN[numbered[1]]} ${numbered[2]}`;
+  return text.includes(' · ') ? text.split(' · ').map(say).join(' · ') : text; // 画室 · 书柜
+}
+const fill = (s, vals) => { let i = 0; return s.replace(/\{(\d*)\}/g, (_, n) => vals[n === '' ? i++ : +n] ?? ''); };
+// T`还有 ${n} 张` or T('保存')
+export function T(parts, ...vals) {
+  if (typeof parts === 'string') return say(parts);
+  vals = vals.map((v) => say(v) ?? '');
+  const key = parts.join('{}');
+  return EN && EN[key] != null ? fill(EN[key], vals) : parts.reduce((a, s, i) => a + vals[i - 1] + s);
+}
+// The words that stand in the html files themselves.
+applyDom();
+if (isEn) {
+  document.title = say(document.title);
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) { const n = walk.currentNode, s = n.nodeValue.trim(); if (s && say(s) !== s) n.nodeValue = n.nodeValue.replace(s, say(s)); }
+  for (const el of document.body.querySelectorAll('[title], [aria-label]')) for (const k of ['title', 'aria-label']) if (el.hasAttribute(k)) el.setAttribute(k, say(el.getAttribute(k)));
+}
+// The other language, one tap away (the front door; index.html has its own).
+export function langButton() {
+  const b = document.createElement('button');
+  Object.assign(b, { type: 'button', className: 'lang', textContent: t('lang.switch'), onclick: () => setLang(isEn ? 'zh' : 'en') });
+  return b;
 }
 
-let translatorP = null;
-async function translator() {
-  if (translatorP) return translatorP;
-  const timeout = new Promise((r) => setTimeout(() => r(null), 3000)); // never make a reader wait long
-  translatorP = Promise.race([timeout, (async () => {
-    try {
-      const T = self.Translator;
-      if (!T || !T.create) return null;
-      const ok = await T.availability({ sourceLanguage: 'zh', targetLanguage: 'en' });
-      if (ok !== 'available') return null; // not downloaded yet: don't make the reader wait for a download
-      return await T.create({ sourceLanguage: 'zh', targetLanguage: 'en' });
-    } catch { return null; }
-  })()]);
-  return translatorP;
+/* ---------- what people write ---------- */
+// Is this in the language the reader does not read? Links, numbers and single names do not count.
+export function foreign(text) {
+  const s = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\S+(:\/\/|@)\S+/g, ' ');
+  const zh = (s.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (isEn) return zh > 0;
+  const en = (s.match(/[A-Za-z\u00c0-\u024f][A-Za-z\u00c0-\u024f'’]+/g) || []).length;
+  return en > 1 && en > zh;
 }
-const cache = new Map();
-// Plain text → English, or null if this browser cannot translate.
-export async function autoText(text) {
-  if (!text || !/[\u4e00-\u9fff]/.test(text)) return text;
-  if (cache.has(text)) return cache.get(text);
-  const tr = await translator();
-  if (!tr) return null;
-  try { const out = await tr.translate(text); cache.set(text, out); return out; } catch { return null; }
+// One field of a post / idea / site, in the version this reader can read: { text, mine }, mine = no translation needed.
+export function field(item, name) {
+  const main = item?.[name] || '', other = item?.[name + '_en'] || '';
+  const text = other && (!main || (foreign(main) && !foreign(other))) ? other : main;
+  return { text, mine: !foreign(text) };
 }
-// Translate every text node inside an element (keeps images, links, layout). Returns false if not possible.
-export async function autoElement(el) {
-  const tr = await translator();
-  if (!tr) return false;
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walker.nextNode()) if (/[\u4e00-\u9fff]/.test(walker.currentNode.nodeValue)) nodes.push(walker.currentNode);
-  for (const n of nodes) { const out = await autoText(n.nodeValue); if (out) n.nodeValue = out; }
-  return true;
+
+// Who translates: first the browser itself (Chrome on a computer has it built in; nothing leaves the device), then, where the site has
+// it switched on (config.js: AI_TRANSLATE), our server function. Neither: the reader gets a button, see bilingual().
+const DIR = isEn ? { sourceLanguage: 'zh', targetLanguage: 'en' } : { sourceLanguage: 'en', targetLanguage: 'zh' };
+let remote = null, local = null;
+export const setTranslator = (fn) => { remote = fn; }; // fn([texts], 'zh' | 'en') → [texts]
+async function browser(tapped = false) {
+  if (local) return local;
+  try {
+    const st = await Promise.race([self.Translator?.availability(DIR), new Promise((r) => setTimeout(r, 3000))]);
+    if (st === 'available' || (tapped && (st === 'downloadable' || st === 'downloading'))) local = await self.Translator.create(DIR); // a download only when they asked for it
+  } catch {}
+  return local;
 }
-export const googleTranslateUrl = (text) => `https://translate.google.com/?sl=zh-CN&tl=en&op=translate&text=${encodeURIComponent(String(text).slice(0, 4000))}`;
+const MEMO = 'xw-tr-' + lang, memo = new Map(); // translations are kept on the device
+try { for (const [k, v] of JSON.parse(localStorage.getItem(MEMO) || '[]')) memo.set(k, v); } catch {}
+function keep() {
+  const all = [...memo]; let size = 0, i = all.length;
+  while (i > 0 && size < 250000) { i--; size += all[i][0].length + all[i][1].length; }
+  try { localStorage.setItem(MEMO, JSON.stringify(all.slice(i))); } catch {}
+}
+// Texts asked for at about the same time go to the server together.
+let waiting = null;
+function ask(text) {
+  if (!waiting) { waiting = { list: new Map() }; const w = waiting; w.done = new Promise((r) => setTimeout(r, 60)).then(() => { waiting = null; return sendAll([...w.list.keys()]); }); }
+  waiting.list.set(text, 1);
+  return waiting.done.then((got) => got.get(text) ?? null);
+}
+async function sendAll(texts) {
+  const got = new Map(), groups = [[]];
+  let size = 0;
+  for (const s of texts) { if (groups.at(-1).length >= 40 || (size && size + s.length > 6000)) { groups.push([]); size = 0; } groups.at(-1).push(s); size += s.length; }
+  await Promise.all(groups.map(async (g) => {
+    try { const out = await remote(g, lang); if (Array.isArray(out) && out.length === g.length) g.forEach((s, i) => { if (typeof out[i] === 'string' && out[i].trim()) got.set(s, out[i]); }); } catch (e) { console.warn('translate', e); }
+  }));
+  return got;
+}
+// Plain text → the reader's language; the text itself when they can read it; null when nobody can translate it now.
+export async function autoText(text, tapped = false) {
+  if (!foreign(text)) return text;
+  if (say(text) !== text) return say(text);
+  if (memo.has(text)) return memo.get(text);
+  const tr = await browser(tapped);
+  let out = null;
+  if (tr) try { out = await tr.translate(text); } catch {}
+  if (!out && remote && text.length <= 6000) out = await ask(text);
+  if (out) { memo.set(text, out); keep(); }
+  return out || null;
+}
+// Short words shown in many places (names of things, titles): from now on say() and h() know them. → true if there is something new.
+export async function learn(list) {
+  const todo = [...new Set(list)].filter((s) => s && s.length < 200 && foreign(s) && say(s) === s);
+  const out = await Promise.all(todo.map((s) => autoText(s)));
+  todo.forEach((s, i) => { if (out[i] && out[i] !== s) known.set(s, out[i]); });
+  return todo.some((s) => known.has(s));
+}
+const textNodes = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) if (foreign(w.currentNode.nodeValue) || (isEn && /[\u4e00-\u9fff]/.test(w.currentNode.nodeValue))) out.push(w.currentNode); return out; };
+
+// Something somebody wrote, on show in el (or several: title and text). Translates it in place and returns the line that goes under it:
+// "auto-translated · see the original", or a button when it has to be asked for. Hidden when the reader can read it as it is.
+export function bilingual(els, { small = false } = {}) {
+  els = [els].flat().filter(Boolean);
+  const note = document.createElement('div');
+  note.className = 'article-lang' + (small ? ' article-lang--small' : '');
+  note.hidden = true;
+  const nodes = els.flatMap(textNodes).map((n) => ({ n, was: n.nodeValue, now: null }));
+  if (!nodes.length) return note;
+  const link = (label, fn) => Object.assign(document.createElement('button'), { type: 'button', textContent: label, onclick: (e) => { e.stopPropagation(); fn(e); } });
+  const show = (translated) => {
+    for (const x of nodes) x.n.nodeValue = translated ? x.now ?? x.was : x.was;
+    note.replaceChildren(translated ? L('自动翻译 · ', 'Auto-translated · ') : L('原文 · ', 'Original · '), link(translated ? L('看原文', 'See original') : L('看翻译', 'See translation'), () => show(!translated)));
+    note.hidden = false;
+  };
+  const run = async (tapped) => {
+    await Promise.all(nodes.map(async (x) => { const lead = x.was.match(/^\s*/)[0], tail = x.was.match(/\s*$/)[0], out = await autoText(x.was.trim(), tapped); x.now = out ? lead + out.trim() + tail : null; }));
+    return nodes.some((x) => x.now && x.now !== x.was);
+  };
+  const offer = () => {
+    note.replaceChildren(link(L('翻译', 'Translate'), async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = L('翻译中…', 'Translating…');
+      const all = nodes.map((x) => x.was.trim()).join('\n');
+      if (self.Translator || remote) { if (await run(true)) return show(true); }
+      b.disabled = false; b.textContent = L('用 Google 翻译打开 ↗', 'Open in Google Translate ↗');
+      b.onclick = (ev) => { ev.stopPropagation(); window.open(googleTranslateUrl(all), '_blank', 'noopener'); };
+    }));
+    note.hidden = false;
+  };
+  run(false).then((ok) => (ok ? show(true) : offer()));
+  return note;
+}
+export const googleTranslateUrl = (text) => `https://translate.google.com/?sl=${isEn ? 'zh-CN' : 'en'}&tl=${isEn ? 'en' : 'zh-CN'}&op=translate&text=${encodeURIComponent(String(text).slice(0, 1500))}`;
 
 // Inline pair for one-off UI strings: L('中文', 'English')
 export const L = (zh, en) => (isEn ? en : zh);

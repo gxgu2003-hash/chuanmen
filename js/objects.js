@@ -1,4 +1,4 @@
-import { isEn } from './i18n.js';
+import { isEn, say } from './i18n.js';
 
 // Every clickable thing in the world. `object` on a post must be one of these ids.
 // `kind`: "posts" = shows the posts filed under it; "things" = a container you open layer by layer
@@ -106,8 +106,8 @@ const EN = {
   seal: ['Seals', 'Seals I carved'], jewelry: ['Jewelry stand', 'Handmade necklaces'], collection: ['Display board', 'Medals, merch, souvenirs'],
   office: ['Work desk', 'Things I made at work'],
 };
-export const objName = (id) => (isEn && EN[id] ? EN[id][0] : OBJECTS[id]?.name || id);
-export const objHint = (id) => (isEn && EN[id] ? EN[id][1] : OBJECTS[id]?.hint || '');
+export const objName = (id) => (isEn && EN[id] ? EN[id][0] : say(OBJECTS[id]?.name) || id);
+export const objHint = (id) => (isEn && EN[id] ? EN[id][1] : say(OBJECTS[id]?.hint) || '');
 
 // The shelves / drawers of a container object: [{ id: 'books/2', key: '2', name }]
 export const partsOf = (objectId) => (OBJECTS[objectId]?.parts || []).map(([key, zh, en]) => ({ id: `${objectId}/${key}`, key, name: isEn ? en : zh }));

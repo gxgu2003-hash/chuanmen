@@ -3,7 +3,7 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { ideaTalk } from './idea-talk.js';
-import { L, field, isEn, autoText, applyDom } from './i18n.js';
+import { T, L, field, say, bilingual, learn, applyDom } from './i18n.js';
 
 applyDom();
 const main = document.getElementById('ip-main');
@@ -58,16 +58,16 @@ async function locked(preview = false) {
 function openCard(idea) {
   card.hidden = false;
   const tx = field(idea, 'text');
-  const textEl = h('p', { class: 'ip-text' }, tx.text);
-  if (isEn && !tx.mine) autoText(tx.text).then((o) => { if (o && o !== tx.text) { textEl.textContent = o; textEl.append(h('small', { class: 'ip-auto' }, ' · auto-translated')); } });
+  const textEl = h('p', { class: 'ip-text' });
+  textEl.textContent = tx.text;
   card.replaceChildren(h('div', { class: 'ip-card-in' },
     h('button', { type: 'button', class: 'ip-x', onclick: () => (card.hidden = true) }, '×'),
-    textEl,
-    h('div', { class: 'ip-meta' }, [content.fmtDate(idea.date), ...(idea.tags || []).map((t) => '#' + t)].filter(Boolean).join('  ')),
+    textEl, bilingual(textEl, { small: true }),
+    h('div', { class: 'ip-meta' }, [content.fmtDate(idea.date), ...(idea.tags || []).map((t) => '#' + say(t))].filter(Boolean).join('  ')),
     h('div', { class: 'ip-row' },
       h('button', { type: 'button', class: 'ip-btn', onclick: () => openCard(ideas[Math.floor(Math.random() * ideas.length)]) }, L('再看一颗 ✦', 'Another star ✦')),
       owner ? h('button', { type: 'button', class: 'ip-btn', onclick: () => editCard(idea) }, '编辑') : null,
-      owner ? h('button', { type: 'button', class: 'ip-link', onclick: async () => { if (confirm('删掉这个想法？')) { await content.deleteIdea(idea.id); card.hidden = true; start(); } } }, '删除') : null),
+      owner ? h('button', { type: 'button', class: 'ip-link', onclick: async () => { if (confirm(T('删掉这个想法？'))) { await content.deleteIdea(idea.id); card.hidden = true; start(); } } }, '删除') : null),
     h('div', { class: 'ip-talk' }, ideaTalk(idea)),
   ));
 }
@@ -101,7 +101,7 @@ function paint() {
   const shown = ideas.filter((i) => !tag || (i.tags || []).includes(tag));
   const tags = [...new Set(ideas.flatMap((i) => i.tags || []))];
   const chips = h('div', { class: 'ip-chips' }, ['', ...tags].map((t) => h('button', { type: 'button', class: 'ip-chip' + (t === tag ? ' on' : ''), onclick: () => { tag = t; paint(); } }, t ? '#' + t : L('全部', 'All'))));
-  const add = owner ? h('div', {}, addForm(), h('p', { class: 'ip-rule' }, `访客的回复被你回满 ${content.DOOR_NEEDS} 条，才能进到这里。`, h('button', { type: 'button', class: 'ip-link', onclick: () => locked(true) }, '看看没打开时的门'))) : null;
+  const add = owner ? h('div', {}, addForm(), h('p', { class: 'ip-rule' }, T`访客的回复被你回满 ${content.DOOR_NEEDS} 条，才能进到这里。`, h('button', { type: 'button', class: 'ip-link', onclick: () => locked(true) }, '看看没打开时的门'))) : null;
   if (view === 'stars') {
     const field = h('div', { class: 'ip-field' }, shown.map((i) => {
       const x = 6 + hash(i.id) * 88, y = 6 + hash(i.id + 'y') * 80, s = 10 + Math.min(18, i.text.length / 4);
@@ -110,7 +110,7 @@ function paint() {
     main.replaceChildren(h('p', { class: 'ip-lead' }, L(`这里有 ${ideas.length} 颗星星，每一颗都是我脑子里的一个想法。`, `${ideas.length} stars here — each one is a thought from my head.`)), chips, add, field);
   } else {
     main.replaceChildren(chips, add, h('div', { class: 'ip-list' }, shown.map((i) => h('button', { type: 'button', class: 'ip-item', onclick: () => openCard(i) },
-      h('p', {}, i.text), h('small', {}, [content.fmtDate(i.date), ...(i.tags || []).map((t) => '#' + t)].join('  '))))));
+      h('p', {}, i.text), h('small', {}, [content.fmtDate(i.date), ...(i.tags || []).map((t) => '#' + say(t))].join('  '))))));
   }
 }
 

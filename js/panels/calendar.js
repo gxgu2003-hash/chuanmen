@@ -4,11 +4,12 @@
 // Times are in MY time zone (site.timezone); the booking form also shows the visitor's own time.
 import { h, toast } from '../dom.js';
 import * as content from '../content.js';
-import { L, isEn } from '../i18n.js';
+import { T, L, isEn, bilingual } from '../i18n.js';
 
 const HOURS = Array.from({ length: 14 }, (_, i) => 8 + i); // 8:00 … 21:00
 const WD = isEn ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const WEEKS = 6;
+const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
 const pad = (n) => String(n).padStart(2, '0');
 
 // Wall-clock "now" in a time zone → { date: 'YYYY-MM-DD', hour }
@@ -32,7 +33,7 @@ function visitorTime(slot, tz) {
     return Date.parse(`${g('year')}-${g('month')}-${g('day')}T${pad(Number(g('hour')) % 24)}:${g('minute')}:00Z`);
   };
   const utc = guess - (wall(guess) - guess);
-  return new Date(utc).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(utc).toLocaleString(isEn ? 'en' : 'zh-CN', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 export function render(el, ctx) {
@@ -141,7 +142,7 @@ export function render(el, ctx) {
         h('div', { class: 'pn-row' },
           h('button', { type: 'button', class: 'pn-btn', onclick: copyWeek }, '把这一周复制到下一周'),
           h('button', { type: 'button', class: 'pn-link', onclick: clearWeek }, '清空这一周'),
-          c.pending ? h('span', { class: 'cal-badge' }, `${c.pending} 个新请求`) : null),
+          c.pending ? h('span', { class: 'cal-badge' }, T`${c.pending} 个新请求`) : null),
       );
       return;
     }
@@ -164,7 +165,7 @@ export function render(el, ctx) {
     }
     content.saveAvailability(avail);
     week = Math.min(WEEKS - 1, week + 1);
-    toast(`复制了 ${n} 个小时到下一周`);
+    toast(T`复制了 ${n} 个小时到下一周`);
     paint();
   }
   function clearWeek() {
@@ -216,7 +217,7 @@ export function render(el, ctx) {
         list.length ? h('div', { class: 'cal-reqs' }, list.map((b) => h('div', { class: 'cal-req ' + b.status },
           h('div', {}, h('b', {}, b.name), ' · ', `${md(b.slot.slice(0, 10))} ${Number(b.slot.slice(11))}:00`),
           h('div', { class: 'muted' }, b.contact),
-          b.topic ? h('p', {}, b.topic) : null,
+          ...(b.topic ? said(b.topic) : []),
           b.status === 'pending'
             ? h('div', { class: 'pn-row' },
                 h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async () => { await content.setBookingStatus(b.id, 'accepted'); refresh(); paint(); } }, '接受'),

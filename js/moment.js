@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 import { OBJECTS, objName } from './objects.js';
 import { fmtRange } from './content.js';
-import { t, isEn, field, autoText } from './i18n.js';
+import { T, t, field, say, bilingual } from './i18n.js';
 import { photosOf, textOf, labelOf } from './post-model.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -42,35 +42,25 @@ export function carousel(photos, { alt = '' } = {}) {
   return wrap;
 }
 
-// English reader + no English version written by me → translate in the browser, clearly labelled.
-function translateInto(el, text, note) {
-  autoText(text).then((out) => {
-    if (!out || out === text) return;
-    el.textContent = out;
-    note.hidden = false;
-    note.replaceChildren('Auto-translated from Chinese. ', h('button', { type: 'button', onclick: () => { el.textContent = text; note.textContent = 'Original (Chinese).'; } }, 'Show original'));
-  });
-}
-
 export function renderMoment(post, ctx = {}) {
   const o = OBJECTS[post.object] || { color: '#999' };
   const title = field(post, 'title'), words = textOf(post);
   const photos = photosOf(post);
   const back = h('button', { type: 'button', class: 'article-back', onclick: () => ctx.openObject && ctx.openObject(post.object) }, t('article.back', objName(post.object)));
   const text = h('p', { class: 'mo-text' }, words.text);
-  const note = h('div', { class: 'article-lang', hidden: true });
+  const head = title.text ? h('h1', { class: 'mo-title' }) : null;
+  if (head) head.textContent = title.text;
+  const note = bilingual([head, words.text ? text : null]);
   const el = h('article', { class: 'mo', style: { '--obj': o.color } },
     h('header', { class: 'mo-head' }, back,
       h('div', { class: 'article-meta' }, h('span', { class: 'dot' }), `${objName(post.object)} · ${fmtRange(post)}`)),
     photos.length ? carousel(photos, { alt: title.text }) : null,
     h('div', { class: 'mo-body' },
-      title.text ? h('h1', { class: 'mo-title' }, title.text) : null,
-      note,
+      head,
       words.text ? text : null,
-      (post.tags || []).length ? h('div', { class: 'article-tags' }, post.tags.map((x) => h('span', {}, '#' + x))) : null),
+      note,
+      (post.tags || []).length ? h('div', { class: 'article-tags' }, post.tags.map((x) => h('span', {}, '#' + say(x)))) : null),
   );
-  if (isEn && words.text && !words.mine) translateInto(text, words.text, note);
-  if (isEn && title.text && !title.mine) autoText(title.text).then((out) => { if (out && out !== title.text) el.querySelector('.mo-title').textContent = out; });
   if (ctx.editPost && ctx.isOwner && ctx.isOwner()) {
     el.querySelector('.mo-head').prepend(h('button', { type: 'button', class: 'owner-edit', onclick: () => ctx.editPost(post.id) }, '✎ 编辑这篇'));
   }
@@ -91,8 +81,7 @@ export function momentCard(post, ctx = {}) {
     photos.length > 1 ? h('span', { class: 'mo-card-many', title: `${photos.length}` }, '❐') : null,
     h('span', { class: 'mo-card-cap' },
       h('b', {}, labelOf(post)),
-      h('small', {}, fmtRange(post) + (post._local ? ' · 本机预览' : '') + (post.draft ? ' · 草稿' : ''))),
+      h('small', {}, fmtRange(post) + (post._local ? T(' · 本机预览') : '') + (post.draft ? T(' · 草稿') : ''))),
   );
-  if (isEn && !field(post, 'title').mine) autoText(labelOf(post)).then((out) => { if (out) el.querySelector('.mo-card-cap b').textContent = out; });
   return el;
 }

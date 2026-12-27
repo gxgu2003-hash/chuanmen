@@ -1,4 +1,5 @@
 // Admin tab: posts. Pick an object, write, save. Saved posts show on the site right away (in this browser).
+import { T } from '../i18n.js';
 import { h } from '../dom.js';
 import { loadAllPostsForAdmin, fmtRange } from '../content.js';
 import { OBJECTS, POSTABLE, SCENES } from '../objects.js';
@@ -27,7 +28,7 @@ export async function render(root) {
 
   const objSel = h('select', { class: 'pn-input ad-filter' },
     h('option', { value: '' }, '全部物件'),
-    POSTABLE.map((o) => h('option', { value: o.id }, `${SCENES[o.scene]?.name || ''}  ${o.name}`)));
+    POSTABLE.map((o) => h('option', { value: o.id }, `${T(SCENES[o.scene]?.name || '')}  ${T(o.name)}`)));
   objSel.addEventListener('change', () => { filter = objSel.value; paintList(); });
   const search = h('input', { class: 'pn-input ad-filter', type: 'search', placeholder: '搜索' });
   search.addEventListener('input', () => { q = search.value.trim().toLowerCase(); paintList(); });
@@ -39,7 +40,7 @@ export async function render(root) {
       const [st, label] = stateOf(p.id, base, local);
       return h('button', { type: 'button', class: 'ad-item' + (p.id === activeId ? ' on' : '') + (p._deleted ? ' gone' : ''), style: { '--obj': o.color }, onclick: () => edit(p) },
         h('span', { class: 'ad-item-title' }, labelOf(p, 30)),
-        h('span', { class: 'ad-item-meta' }, h('i', { class: 'ad-dot' }), `${o.name}  ${fmtRange(p)}`),
+        h('span', { class: 'ad-item-meta' }, h('i', { class: 'ad-dot' }), `${T(o.name)}  ${fmtRange(p)}`),
         h('span', { class: `ad-badge ad-badge--${st}` }, p.draft && st !== 'del' ? '草稿' : label),
       );
     }));
@@ -63,5 +64,5 @@ export async function render(root) {
   const [, a1, a2] = location.hash.slice(1).split('/');
   if (a1 === 'new') { filter = a2 || ''; return edit(null); }
   if (a1) { const p = all.find((x) => x.id === a1); if (p) return edit(p); }
-  pane.append(h('div', { class: 'ad-hello' }, h('p', {}, '左边点一篇来编辑，或者写一篇新的。'), h('p', { class: 'muted' }, `一共 ${all.filter((p) => !p._deleted).length} 篇。`)));
+  pane.append(h('div', { class: 'ad-hello' }, h('p', {}, '左边点一篇来编辑，或者写一篇新的。'), h('p', { class: 'muted' }, T`一共 ${all.filter((p) => !p._deleted).length} 篇。`)));
 }

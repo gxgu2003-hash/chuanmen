@@ -2,6 +2,7 @@
 // (supabase/functions/read-room), which shows them to Claude; 串门 does not keep them.
 // Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
 // Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
+import { T } from './i18n.js';
 import { askRoom } from './content.js';
 import { shrinkImage } from './admin/editor.js';
 import { r3 } from './room.js';
@@ -13,7 +14,7 @@ const SAY = {
   offline: '连不上，检查一下网络再试', not_member: '要先登录', refusal: '这些照片处理不了，换几张只有房间的试试', bad_image: '有照片打不开或者太大，换一张试试', not_a_room: '没看出这是一个房间。换几张能看到墙、地板和家具的照片试试',
 };
 const SAY_WORDS = { refusal: '这段描述处理不了，换个说法试试', not_a_room: '没看出想要什么样的地方。说说这个房间是做什么用的、想要什么感觉', bad_text: '描述太长或者是空的，改一改再试' };
-const problem = (e, words = false) => new Error((words && SAY_WORDS[e?.message]) || SAY[e?.message] || '这次没生成好，再试一次');
+const problem = (e, words = false) => new Error((words && SAY_WORDS[e?.message]) || SAY[e?.message] || T('这次没生成好，再试一次'));
 export const canRead = () => askRoom({ step: 'hello' }).then((r) => !!r?.ready, () => false);
 
 // One thing, or one animal, from one to three photos → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
@@ -26,8 +27,8 @@ export async function readThing(files, what = 'item') {
   try { t = (await askRoom({ step: 'thing', what, images })).thing; } catch (e) { throw SAY_THING[e?.message] ? new Error(SAY_THING[e.message]) : problem(e); }
   const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
   const parts = t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => (pet ? { ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' } : x))) : [];
-  if (!parts.length) throw new Error(pet ? '没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里' : '没看清要做哪件东西。让它占满画面，再拍一张');
-  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 12), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
+  if (!parts.length) throw new Error(pet ? T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里') : T('没看清要做哪件东西。让它占满画面，再拍一张'));
+  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
 }
 
 const num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
@@ -51,7 +52,7 @@ export async function readWish(text, answers = null) {
   if (!b?.is_room) throw problem({ message: 'not_a_room' }, true);
   const questions = answers ? [] : (Array.isArray(b.questions) ? b.questions : []).slice(0, 3)
     .map((q) => ({ ask: str(q?.ask, 80), options: (Array.isArray(q?.options) ? q.options : []).map((o) => str(o, 40)).filter(Boolean).slice(0, 4) })).filter((q) => q.ask);
-  const out = { understood: str(b.understood, 200), name: str(b.name, 12), questions, description: str(b.description, 1500) };
+  const out = { understood: str(b.understood, 200), name: str(b.name, 24), questions, description: str(b.description, 1500) };
   if (!questions.length && !out.description) throw problem({ message: 'api' });
   return out;
 }
@@ -106,7 +107,7 @@ export function layOut(plan) {
   raw.forEach((p, i) => {
     const hung = IN[p?.wall] !== undefined, on = Number.isInteger(p?.on) && p.on >= 0 && p.on < i ? items[p.on] : null;
     const w = r3(num(p?.w, 0.4, 0.02, 5)), d = r3(num(p?.d, 0.4, 0.01, 4)), h = r3(num(p?.h, 0.5, 0.01, size.h)), type = String(p?.type || 'other');
-    const it = { id: `ph-${i + 1}`, name: String(p?.name || '东西').slice(0, 12), type, dim: [w, h, d], color: hex(p?.color, '#b9b2a6'), photos: (Array.isArray(p?.photos) ? p.photos : []).filter(Number.isInteger).map((n) => n - 1).slice(0, 2) };
+    const it = { id: `ph-${i + 1}`, name: String(p?.name || '东西').slice(0, 24), type, dim: [w, h, d], color: hex(p?.color, '#b9b2a6'), photos: (Array.isArray(p?.photos) ? p.photos : []).filter(Number.isInteger).map((n) => n - 1).slice(0, 2) };
     let r = hung ? IN[p.wall] : LOOKS[p?.facing] ?? 0, x = num(p?.x, size.w / 2, 0, size.w), z = num(p?.z, size.l / 2, 0, size.l), y = 0;
     const side = Math.abs(Math.sin(r)) > 0.7, a = Math.min((side ? d : w) / 2, size.w / 2), b = Math.min((side ? w : d) / 2, size.l / 2);
     x = num(x, 0, a, size.w - a); z = num(z, 0, b, size.l - b);

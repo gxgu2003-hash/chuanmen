@@ -1,5 +1,6 @@
 // The 2D view of 编辑房间: the room drawn from above (or from the side, for heights). Tap an edge to see how long it is,
 // drag it to move that wall. What can be dragged and what changes with it comes from the plan (house.js: flat, side).
+import { T as say } from './i18n.js';
 import * as THREE from 'three';
 import { T } from './walls.js';
 
@@ -11,7 +12,7 @@ const cm = (m) => `${Math.round(m * 100)} cm`;
 export function createPlanView({ host, resize, onPick }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('re-plan'); svg.toggleAttribute('hidden', true);
-  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', '房间平面图');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', say('房间平面图'));
   host.append(svg);
   let room = null, mode = 'flat', picked = null, view = null, drag = null, glide = null;
 
@@ -28,7 +29,7 @@ export function createPlanView({ host, resize, onPick }) {
 
   /* ---------------- drawing ---------------- */
   const line = (a, b, cls, w) => `<line class="${cls}" x1="${X(a[0]).toFixed(1)}" y1="${Y(a[1]).toFixed(1)}" x2="${X(b[0]).toFixed(1)}" y2="${Y(b[1]).toFixed(1)}"${w ? ` stroke-width="${w.toFixed(1)}"` : ''}/>`;
-  const text = (x, y, s, cls) => `<text class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${esc(s)}</text>`;
+  const text = (x, y, s, cls) => `<text class="${cls}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${esc(say(s))}</text>`;
   function pill(x, y, s, cls) {
     const w = s.length * 8.4 + 18;
     x = Math.max(w / 2 + 4, Math.min(host.clientWidth - w / 2 - 4, x)); y = Math.max(18, Math.min(host.clientHeight - 18, y));
@@ -46,7 +47,7 @@ export function createPlanView({ host, resize, onPick }) {
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
       const flat = b.max.y - b.min.y < 0.03;
       const s = `<polygon class="${flat ? 'pl-rug' : 'pl-item'}" points="${pts.map((p) => p.map((n) => n.toFixed(1)).join()).join(' ')}"/>`
-        + (w > it.name.length * 10 + 4 && h > 14 && !flat ? text((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, it.name, 'pl-name') : '');
+        + (w > [...say(it.name)].reduce((n, c) => n + (c > '\u2fff' ? 10 : 6), 4) && h > 14 && !flat ? text((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, it.name, 'pl-name') : '');
       if (flat) out.unshift(s); else out.push(s);
     }
     return out.join('');

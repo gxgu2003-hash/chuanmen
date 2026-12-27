@@ -1,4 +1,5 @@
 // Which account is logged in, in the top right corner of every screen, and what can be done with it.
+import { T } from './i18n.js';
 import * as content from './content.js';
 import { h } from './dom.js';
 import { showSetPassword, modal, form, field } from './login.js';
@@ -10,7 +11,7 @@ export function mountAccount(host) {
   let menu = null;
   const close = () => { menu?.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); };
   const row = (text, fn, cls = '') => h('button', { type: 'button', role: 'menuitem', class: 'ac-row ' + cls, onclick: () => { close(); fn(); } }, text);
-  const btn = h('button', { type: 'button', class: 'ac-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `账号：${name}`, onclick: () => {
+  const btn = h('button', { type: 'button', class: 'ac-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': T`账号：${name}`, onclick: () => {
     if (menu) return close();
     const mine = content.canBeOwner(), setup = new URLSearchParams(location.search).has('setup');
     menu = h('div', { class: 'ac-menu', role: 'menu' },

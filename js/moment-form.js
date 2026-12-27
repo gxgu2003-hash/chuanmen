@@ -1,6 +1,7 @@
 // Write a moment: a few photos + some words, like Instagram / 朋友圈. Phone first.
 // Everything else (title, end date, tags, English, draft) is folded under 「更多」.
 // momentForm({ post, defaults, onSaved, onCancel, state, title }) → element. post = null makes a new one.
+import { T } from './i18n.js';
 import { h, toast } from './dom.js';
 import { savePost, deletePost, revertPost, uid, isCloud } from './content.js';
 import { POSTABLE, SCENES } from './objects.js';
@@ -22,12 +23,12 @@ export function momentForm({ post, defaults = {}, onSaved, onCancel, state = nul
     title: h('input', { class: 'pn-input', value: p.title || '', placeholder: '可以不写；时间轴上会显示它' }),
     dateEnd: h('input', { class: 'pn-input', type: 'date', value: p.dateEnd || '' }),
     tags: h('input', { class: 'pn-input', value: (p.tags || []).join('，'), placeholder: '用逗号分开，比如：木作，模型' }),
-    titleEn: h('input', { class: 'pn-input', value: p.title_en || '', placeholder: 'English title (optional)' }),
-    textEn: h('textarea', { class: 'pn-input', rows: '3', placeholder: 'English text (optional). Without it, English readers see a labelled auto-translation.' }, p.text_en || ''),
+    titleEn: h('input', { class: 'pn-input', value: p.title_en || '', placeholder: '另一种语言的标题（可以不写）' }),
+    textEn: h('textarea', { class: 'pn-input', rows: '3', placeholder: '另一种语言的文字（可以不写）。不写的话，网站会帮朋友翻译。' }, p.text_en || ''),
     draft: h('input', { type: 'checkbox', checked: !!p.draft }),
   };
   const saveBtn = h('button', { type: 'button', class: 'pn-btn pn-btn--main mf-save', onclick: () => save() }, '发布');
-  const paintBtn = () => { saveBtn.disabled = photos.busy(); saveBtn.textContent = photos.busy() ? '照片上传中…' : f.draft.checked ? '存草稿' : isNew ? '发布' : '保存'; };
+  const paintBtn = () => { saveBtn.disabled = photos.busy(); saveBtn.textContent = photos.busy() ? T('照片上传中…') : f.draft.checked ? T('存草稿') : isNew ? T('发布') : T('保存'); };
   photos.onChange(paintBtn); f.draft.addEventListener('change', paintBtn);
 
   const read = () => {
@@ -57,7 +58,7 @@ export function momentForm({ post, defaults = {}, onSaved, onCancel, state = nul
     if (np.dateEnd && np.dateEnd < np.date) { toast('结束日期早于开始日期'); return; }
     saveBtn.disabled = true;
     try { await savePost(np); }
-    catch (e) { toast(isCloud() ? '没保存成功：' + (e.message || e) : '浏览器空间满了：照片太多'); paintBtn(); return; }
+    catch (e) { toast(isCloud() ? T('没保存成功：') + (e.message || e) : '浏览器空间满了：照片太多'); paintBtn(); return; }
     toast(np.draft ? '草稿已保存' : '发好了，网站上马上能看到');
     onSaved && onSaved(np);
   }
@@ -71,17 +72,17 @@ export function momentForm({ post, defaults = {}, onSaved, onCancel, state = nul
     f.text,
     h('div', { class: 'mf-row' }, L('放在哪里', f.object), L('日期', f.date)),
     h('details', { class: 'mf-more', open: p.title || p.dateEnd || (p.tags || []).length || p.title_en || p.text_en ? true : null },
-      h('summary', {}, '更多：标题、一段时间、标签、英文'),
+      h('summary', {}, '更多：标题、一段时间、标签、另一种语言'),
       L('标题', f.title),
       L('结束日期', f.dateEnd, '一段时间的经历才填，时间轴上会画成一条'),
       L('标签', f.tags),
-      L('English', f.titleEn), f.textEn,
+      L('另一种语言的版本（可以不写）', f.titleEn), f.textEn,
       h('label', { class: 'ad-check' }, f.draft, '先存成草稿（网站上不显示）')),
     saveBtn,
     !isNew ? h('div', { class: 'ad-danger' },
       state === 'mod' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复成发布的版本'); onSaved && onSaved(null); } }, '放弃这次修改') : null,
       state === 'del' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复'); onSaved && onSaved(null); } }, '撤销删除') : null,
-      state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm('删除这一条？')) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这条') : null) : null,
+      state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删除这一条？'))) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这条') : null) : null,
   );
   paintBtn();
   return el;

@@ -11,7 +11,7 @@ import { ORIGINAL, housePlan } from './house.js';
 import { createPanel } from './ui.js';
 import { createAvatar } from './avatar.js';
 import { createPlay } from './play.js';
-import { t as tr, applyDom, isEn, setLang, field, autoText } from './i18n.js';
+import { T, t as tr, applyDom, isEn, setLang, field, autoText, learn } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
 import { esc } from './dom.js';
@@ -27,6 +27,7 @@ import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
 import { PETS, COTTAGE } from './pets.js';
 import { readThing, canRead } from './from-photos.js';
+import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { copyInvite } from './neighbours.js';
@@ -37,7 +38,7 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function toast(msg, ms = 2600) {
   const el = $('#toast');
-  el.textContent = msg; el.hidden = false;
+  el.textContent = T(msg); el.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms);
 }
 
@@ -57,6 +58,13 @@ async function reload() {
   avatar.setLook(s.look);
   data.room = room;
   if (!editor.isOpen()) showRoom(room);
+  learnNames();
+}
+// Names and titles in the language this reader does not read: once translated, every list, tooltip and button shows them (i18n.js: learn).
+function learnNames() {
+  const { site, allPosts, things, room } = data;
+  learn([site.title, site.bio, ...allPosts.flatMap((p) => [labelOf(p), textOf(p).text.slice(0, 60), ...(p.tags || [])]), ...things.map((t) => t.name), ...Object.values(room?.content || {}).flatMap((c) => [c?.name, c?.hint]),
+    ...(room?.added || []).map((a) => a?.name), ...scenes.list.map((s) => s.name)]).then((news) => { if (news) sceneBar.paint(); }).catch(() => {});
 }
 // A visitor earned an earlier story (a return visit, a note they left …): tell them, and show it on the scroll.
 function storyEvent(type, text = '') {
@@ -322,10 +330,10 @@ function setHover(t) {
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
   if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
-  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(c.name)}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
-  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = i.name; tip.querySelector('span').textContent = tr('tip.thing'); } }
+  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
@@ -440,7 +448,7 @@ function showThought() {
   bubble.classList.remove('open');
   const icon = currentAct.id === 'sleep' ? '💤 ' : '💭 ';
   bubbleText(icon + short(t), tr('thought.open'));
-  if (isEn && !field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubbleText(icon + short(o), tr('thought.open')); });
+  if (!field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubbleText(icon + short(o), tr('thought.open')); });
   bubble.hidden = false;
   bubbleUntil = performance.now() + THOUGHT_STAYS;
   avatar.look(THOUGHT_STAYS);
@@ -544,7 +552,7 @@ function catInfo(i) {
 const HIDES = world.hides || [{ p: [0.3, 0, 0.75], sit: true }, { p: [2.05, 0, 2.75], sit: true }, { p: [0.95, 0, 5.15], sit: true }];
 function reactCat(i) {
   const c = cats[i], info = catInfo(i);
-  const r = play.petCat(c.g, info.name, info.personality, info.kind);
+  const r = play.petCat(c.g, T(info.name), info.personality, info.kind);
   if (r === 'love' || r === 'sniff') { bounce(c.g); c.path = []; c.wait = 4; }
   if (r === 'roll') { c.path = []; c.wait = 5; c.roll = 2.6; }
   if (r === 'hiss' || r === 'swipe') {
@@ -835,7 +843,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   const want = b.dataset.mode === 'owner';
   if (want === owner()) return;
   if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
-  if (want && !content.isCloud() && !confirm('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）')) return;
+  if (want && !content.isCloud() && !confirm(T('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）'))) return;
   content.setOwner(want);
   if (visiting || scenes.hidden.length || scenes.list.length) return location.reload(); // what can be seen is different
   finder.clear();
@@ -867,7 +875,7 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id) });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
-  $('#owner-room').textContent = editable[currentView].title;
+  $('#owner-room').textContent = T(editable[currentView].title);
 };
 function goView(name) {
   if (!VIEWS[name] || !hasScene(name)) return;
@@ -969,7 +977,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene, camera, editor, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
+  scene, camera, editor, panel, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
@@ -1012,8 +1020,8 @@ window.__xw = {
     toast(extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能往里放照片和文字', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
-  if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
+  if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
   if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
   if (location.hash) panel.route();
-  if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
+  if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(T`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

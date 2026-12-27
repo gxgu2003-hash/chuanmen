@@ -1,6 +1,7 @@
 // Admin tab: publish. Turns this browser's saved changes into the real files in content/.
 // Chrome / Edge: pick the project's content folder once and the files are written directly
 // (photos added in the editor become files in content/media/). Other browsers: download the files.
+import { T } from '../i18n.js';
 import { h, toast } from '../dom.js';
 import { buildExport, clearLocalContent, localChangeCount, isCloud, importPersonalSite, account } from '../content.js';
 
@@ -67,8 +68,8 @@ export async function render(root, doneMessage = '') {
     for (const [name, value] of Object.entries(out)) await writeFile(dir, name, pretty(value));
     clearLocalContent();
     toast('已写入 content 文件夹');
-    render(root, `写好了：posts.json（${out['posts.json'].length} 篇）、ideas.json（${out['ideas.json'].length} 条）、site.json`
-      + (media.length ? `，另外 ${media.length} 张照片放进了 content/media/` : '') + '。浏览器里的临时修改已清空，网站现在直接读这些文件。');
+    render(root, T`写好了：posts.json（${out['posts.json'].length} 篇）、ideas.json（${out['ideas.json'].length} 条）、site.json`
+      + (media.length ? T`，另外 ${media.length} 张照片放进了 content/media/` : '') + T('。浏览器里的临时修改已清空，网站现在直接读这些文件。'));
   }
 
   async function downloadAll() {
@@ -80,7 +81,7 @@ export async function render(root, doneMessage = '') {
 
   root.replaceChildren(h('div', { class: 'ad-narrow' },
     h('div', { class: 'pg-card' },
-      h('h2', { class: 'ad-h2' }, n ? `有 ${n} 处修改还没写进文件` : '所有内容都已经写进文件了'),
+      h('h2', { class: 'ad-h2' }, n ? T`有 ${n} 处修改还没写进文件` : '所有内容都已经写进文件了'),
       h('p', { class: 'muted' }, '你在这里保存的内容，先存在这个浏览器里，网站上马上能看到，但只有这台电脑看得到。写进 content 文件夹之后，才算真正发布；以后网站上线，把这个文件夹一起上传就行。'),
       h('div', { class: 'pn-row' },
         canWrite ? h('button', { type: 'button', class: 'pn-btn pn-btn--main', disabled: !n, onclick: writeToFolder }, '直接写入 content 文件夹') : null,
@@ -93,7 +94,7 @@ export async function render(root, doneMessage = '') {
       h('h3', { class: 'ad-h3' }, '其他'),
       h('div', { class: 'pn-row' },
         h('button', { type: 'button', class: 'pn-btn', onclick: async () => download(`chuanmen-backup-${new Date().toISOString().slice(0, 10)}.json`, pretty(await buildExport())) }, '下载一份备份'),
-        h('button', { type: 'button', class: 'pn-link ad-del', disabled: !n, onclick: () => { if (confirm('清空浏览器里还没写进文件的修改？已经下载或写入的文件不受影响。')) { clearLocalContent(); toast('已清空'); render(root); } } }, '清空浏览器里的修改'),
+        h('button', { type: 'button', class: 'pn-link ad-del', disabled: !n, onclick: () => { if (confirm(T('清空浏览器里还没写进文件的修改？已经下载或写入的文件不受影响。'))) { clearLocalContent(); toast('已清空'); render(root); } } }, '清空浏览器里的修改'),
       ),
     ),
   ));
@@ -110,10 +111,10 @@ function renderCloud(root) {
       me.admin ? h('h3', { class: 'ad-h3' }, '把个人网站的内容搬过来') : null,
       me.admin ? h('p', { class: 'muted' }, '把 Xiang\'s World 上公开的帖子、想法、物品、房间布置和网站信息复制到你在这里的家。草稿和便签不会搬。这里相同的内容会被覆盖。') : null,
       me.admin ? h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async (e) => {
-        if (!confirm('把个人网站的内容复制过来？你在这里改过的房间布置和网站信息会被覆盖。')) return;
+        if (!confirm(T('把个人网站的内容复制过来？你在这里改过的房间布置和网站信息会被覆盖。'))) return;
         e.target.disabled = true;
-        try { const r = await importPersonalSite(); log.replaceChildren(h('p', {}, `搬好了：${r.posts} 篇帖子、${r.ideas} 个想法、${r.things} 件物品，还有房间布置。`)); }
-        catch (err) { log.replaceChildren(h('p', {}, '没成功：' + (err.message || err))); e.target.disabled = false; }
+        try { const r = await importPersonalSite(); log.replaceChildren(h('p', {}, T`搬好了：${r.posts} 篇帖子、${r.ideas} 个想法、${r.things} 件物品，还有房间布置。`)); }
+        catch (err) { log.replaceChildren(h('p', {}, T('没成功：') + (err.message || err))); e.target.disabled = false; }
       } }, '搬过来')) : null,
       log,
       h('h3', { class: 'ad-h3' }, '备份'),

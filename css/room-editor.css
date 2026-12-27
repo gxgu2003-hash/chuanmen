@@ -17,12 +17,13 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-btn.warn { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .re-btn:disabled { opacity: .35; cursor: default; }
 
-.re-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: -4px 0 8px; }
-.re-tabs button { flex: 1; min-height: 38px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.re-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: -4px 0 8px; }
+.re-tabs button { flex: 1 0 auto; min-height: 38px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; }
+:lang(en) .re-tabs button { font-size: 12px; } /* seven words side by side on a phone */
 .re-tabs button.on { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 .re-hint { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
-.re-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.re-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .re-card { position: relative; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
 .re-pick { display: block; width: 100%; padding: 4px 4px 7px; border: 0; background: none; cursor: pointer; font-size: 12px; }
 .re-pick span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -5,11 +5,11 @@
 // there is more, not what it is. I see everything; stories folded for visitors carry a 🔒.
 import { h } from '../dom.js';
 import { isEarly } from '../unlock.js';
-import { L } from '../i18n.js';
+import { L, say } from '../i18n.js';
 import { objName } from '../objects.js';
 import { labelOf } from '../post-model.js';
 
-const DAY = 86400000;
+const DAY = 86400000, MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ZOOMS = [[L('年', 'Year'), 0.9], [L('季', 'Season'), 2.4], [L('月', 'Month'), 7]]; // pixels per day
 const LANE_H = 44, AXIS_H = 46, LABEL_W = 150;
 
@@ -98,7 +98,7 @@ export function render(el, ctx) {
         const left = x(d);
         if (m === 0) track.append(h('div', { class: 'tl-year', style: { left: left + 'px' } }, String(y)));
         track.append(h('div', { class: 'tl-tick' + (m === 0 ? ' tl-tick--year' : ''), style: { left: left + 'px', height: height + 'px' } }));
-        if (ppd >= 2 || m % 3 === 0) track.append(h('div', { class: 'tl-month', style: { left: left + 4 + 'px' } }, `${m + 1}月`));
+        if (ppd >= 2 || m % 3 === 0) track.append(h('div', { class: 'tl-month', style: { left: left + 4 + 'px' } }, L(`${m + 1}月`, MONTHS[m])));
       }
     }
     track.append(h('div', { class: 'tl-today', style: { left: x(today) + 'px', height: height + 'px' } }, h('span', {}, '今天')));
@@ -119,11 +119,11 @@ export function render(el, ctx) {
       track.append(h('button', {
         type: 'button', class: 'tl-item' + (period ? ' tl-item--period' : ' tl-item--day') + (period && w < 150 ? ' tl-item--short' : ''),
         style: { left: left + 'px', top: top + 'px', '--obj': o.color, '--w': w + 'px' },
-        title: `${labelOf(it.p)}\n${ctx.fmtRange(it.p)} · ${o.name}`,
+        title: `${say(labelOf(it.p))}\n${ctx.fmtRange(it.p)} · ${objName(it.p.object)}`,
         onclick: () => ctx.openPost(it.p.id),
       },
       period ? h('span', { class: 'tl-bar' }) : h('span', { class: 'tl-pin' }),
-      h('span', { class: 'tl-label' }, h('b', {}, (it.early ? '🔒 ' : '') + labelOf(it.p)), h('small', {}, `${ctx.fmtRange(it.p)} · ${objName(it.p.object)}`)),
+      h('span', { class: 'tl-label' }, h('b', {}, (it.early ? '🔒 ' : '') + say(labelOf(it.p))), h('small', {}, `${ctx.fmtRange(it.p)} · ${objName(it.p.object)}`)),
       ));
     }
     viewport.replaceChildren(track);

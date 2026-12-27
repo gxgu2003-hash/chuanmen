@@ -1,5 +1,6 @@
 // admin.html entry: a tab per file in js/admin/. To add a tab: write js/admin/<name>.js with
 // `export async function render(root)`, then add it to TABS and to the nav in admin.html.
+import { T } from './i18n.js';
 import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, loadRoom, loadHouse, loadScenes, placesOf } from './content.js';
 import { registerRoom, registerHouse, registerScenes } from './objects.js';
 import { h } from './dom.js';
@@ -20,7 +21,7 @@ function badges() {
   const c = noteCounts();
   const hot = isOwner() ? c.unfound + c.unread : 0;
   nb.hidden = !hot; nb.textContent = hot;
-  nb.title = `没找到 ${c.unfound}，没读 ${c.unread}`;
+  nb.title = T`没找到 ${c.unfound}，没读 ${c.unread}`;
   const pb = document.getElementById('publish-badge');
   const n = localChangeCount();
   pb.hidden = !n; pb.textContent = n;

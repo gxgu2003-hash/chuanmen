@@ -1,6 +1,7 @@
 // The way in. index.html loads this first. Strangers log in or sign up (login.js); a member whose house is not built yet
 // builds it (setup.js); everybody else goes straight into the house (main.js).
 // Logging in is needed once per device; after that the browser remembers it.
+import { T } from './i18n.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { showLogin, showSignUp, finishJoin, showSetPassword, invitedWith } from './login.js';
@@ -11,9 +12,11 @@ function atGate(...card) {
   document.getElementById('loading').classList.add('done');
   document.body.classList.add('at-gate');
   if (!card.length) return;
-  const corner = h('div', { class: 'acct gate-acct' });
+  const corner = h('div', { class: 'gate-acct' });
+  const who = h('div', { class: 'acct' });
+  corner.append(langButton(), who);
   document.body.append(h('div', { class: 'gate' }, h('div', { class: 'gate-card' }, ...card), corner));
-  if (content.account().loggedIn) mountAccount(corner);
+  if (content.account().loggedIn) mountAccount(who);
 }
 
 await content.ready;
@@ -39,10 +42,10 @@ if (content.isMember()) {
     atGate();
     (await import('./setup.js')).showSetup({ first: empty });
   } else if (nothing) {
-    atGate(h('h1', {}, content.canBeOwner() ? '访客现在什么也看不到' : `${content.ownerName()}的家今天不开门`), h('p', { class: 'lg-msg' }, content.canBeOwner() ? '你把所有场景都设成了私密。' : '主人把场景都设成了私密，过几天再来吧。'),
+    atGate(h('h1', {}, content.canBeOwner() ? '访客现在什么也看不到' : T`${content.ownerName()}的家今天不开门`), h('p', { class: 'lg-msg' }, content.canBeOwner() ? '你把所有场景都设成了私密。' : '主人把场景都设成了私密，过几天再来吧。'),
       h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));
   } else if (empty) {
-    atGate(h('h1', {}, `${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, '过几天再来串门吧。'),
+    atGate(h('h1', {}, T`${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, '过几天再来串门吧。'),
       h('div', { class: 'gate-form' }, h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));
   } else await import('./main.js');
   if (a.online && a.loggedIn && content.cameFromEmailLink()) showSetPassword();

@@ -203,7 +203,7 @@ let scenesAhead = null, allScenes = null; // gate.js already looked · my own, f
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
 const cleanScenes = (s) => ({ garden: !!s?.garden, hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 12), ...(x.off ? { off: true } : {}) })) });
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}) })) });
 const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');

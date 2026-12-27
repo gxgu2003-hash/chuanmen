@@ -1,6 +1,7 @@
 // 编辑房间 (owner only), for the scene that is on show (home, garden, studio, office): see every piece of furniture, window and door; move, turn, resize, restyle, put away, add.
 // It edits a draft layout (format: room.js) and shows it live; nothing is stored until 保存.
 //   tap a piece = select it · drag the selected piece = move it · drag anywhere else = look around
+import { T } from './i18n.js';
 import * as THREE from 'three';
 import { h } from './dom.js';
 import { KINDS, buildKind } from './furniture.js';
@@ -285,7 +286,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   // A good first place for something small: a free corner of a desk or a table, else the middle of the floor.
   function tableTop() {
     const down = new THREE.Raycaster(), box = new THREE.Box3();
-    const tables = [...room.items.values()].filter((i) => i.cat === 'floor' && room.shown(i) && !/床|椅|沙发|凳/.test(i.name) && !['bed', 'chair', 'sofa', 'rug', 'lamp', 'plant'].includes(i.kind));
+    const tables = [...room.items.values()].filter((i) => i.cat === 'floor' && room.shown(i) && !/床|椅|沙发|凳|bed|chair|sofa|stool|couch/i.test(i.name) && !['bed', 'chair', 'sofa', 'rug', 'lamp', 'plant'].includes(i.kind));
     let best = null;
     for (const t of tables) {
       box.setFromObject(t.body);
@@ -295,7 +296,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
         down.set(new THREE.Vector3(c.x + d.x * a, box.max.y + 2, c.z + d.z * b), new THREE.Vector3(0, -1, 0));
         const hit = down.intersectObjects([room.root], true).find((i) => i.object.isMesh && seen(i.object));
         if (!hit || room.pieceOf(hit.object) !== t || !facesUp(hit)) continue;
-        const h = hit.point.y, score = (/桌|desk|table/.test(t.name + (t.kind || '') + t.id) ? 10 : 0) + (h > 0.35 && h < 1.1 ? 5 : 0) - Math.abs(h - 0.75);
+        const h = hit.point.y, score = (/桌|desk|table/i.test(t.name + (t.kind || '') + t.id) ? 10 : 0) + (h > 0.35 && h < 1.1 ? 5 : 0) - Math.abs(h - 0.75);
         if (h > 0.25 && h < 1.4 && (!best || score > best.score)) best = { score, on: t, point: hit.point };
       }
     }
@@ -350,12 +351,12 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   async function fromPhotos(files, what) {
     if (making) return;
-    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own').length >= MAX_OWN) return toast(`一个场景最多放 ${MAX_OWN} 件拍照做的东西`, 4000);
+    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own').length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件拍照做的东西`, 4000);
     const job = making = { what, url: URL.createObjectURL(files[0]) };
     paint();
     let made = null;
     try {
-      if (!(await photo.ready())) throw new Error('AI 生成还没开通，或者网络不通');
+      if (!(await photo.ready())) throw new Error(T('AI 生成还没开通，或者网络不通'));
       if (making === job) made = await photo.make(files, what);
     } catch (e) { console.warn(e); if (making === job) toast(e.message, 6000); }
     URL.revokeObjectURL(job.url);
@@ -420,7 +421,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-grid' }, photo ? photoCard('pet', '拍照，做成我家的') : null, Object.entries(PETS).flatMap(([kind, k]) => k.styles.map(([style, name]) => card(picPet({ kind, style }), name, { onpick: () => addPet({ kind, style, name: '' }) }))))].filter(Boolean);
   }
   function petView(p) {
-    const P = () => petOf(p.id) || p, name = h('input', { type: 'text', maxlength: '12', value: p.name || '', placeholder: petName({ ...p, name: '' }), 'aria-label': '名字' });
+    const P = () => petOf(p.id) || p, name = h('input', { type: 'text', maxlength: '24', value: p.name || '', placeholder: petName({ ...p, name: '' }), 'aria-label': '名字' });
     name.addEventListener('input', () => patchPet(p.id, { name: name.value.trim() }, p.id + 'name'));
     const shy = (v, label) => h('button', { type: 'button', class: !!P().shy === v ? 'on' : '', 'aria-pressed': String(!!P().shy === v), onclick: () => { patchPet(p.id, { shy: v }); paint(); } }, label);
     return [h('div', { class: 're-title' }, btn('‹ 全部', () => { petId = ''; paint(); }), h('b', {}, petName(p))),
@@ -515,7 +516,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   const root = h('section', { class: 're', 'aria-label': '编辑房间', hidden: true }, head, body);
   document.body.append(root);
 
-  function paintHead() { undoBtn.disabled = !undo.length || busy || !!making; saveBtn.disabled = !dirty() || busy || !!making; saveBtn.textContent = busy ? '保存中…' : '保存'; }
+  function paintHead() { undoBtn.disabled = !undo.length || busy || !!making; saveBtn.disabled = !dirty() || busy || !!making; saveBtn.textContent = busy ? T('保存中…') : T('保存'); }
   function paint() {
     paintHead();
     rows = [];
@@ -535,7 +536,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return h('div', { class: 're-card' + (off ? ' off' : '') },
       h('button', { type: 'button', class: 're-pick', onclick: onpick }, pic, h('span', {}, name)),
       opens ? h('i', { class: 're-opens' }, '能点') : null,
-      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': `${name}：${what}`, onclick: ontoggle }) : null);
+      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': T`${name}：${what}`, onclick: ontoggle }) : null);
   }
   function openingName(o) {
     const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);
@@ -566,13 +567,13 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       else if (photo) cards.push(...photoCard('item', '拍照加一件'));
     }
     return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。开关决定放不放，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards),
-      h('div', { class: 're-row' }, btn(`${area.name}全部恢复原样`, () => { change(() => { draft = asBuilt(); }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
+      h('div', { class: 're-row' }, btn(T`${area.name}全部恢复原样`, () => { change(() => { draft = asBuilt(); }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
   }
   function houseView() {
     const e = flat.edge(), mode = (m, label) => h('button', { type: 'button', class: flat.mode === m ? 'on' : '', 'aria-pressed': String(flat.mode === m), onclick: () => { flat.setMode(m); paint(); } }, label);
-    const exact = e?.key && row(e.keyName || `${e.name} 长`, 'cm', 1, () => room.size[e.key] * 100, (v) => {
+    const exact = e?.key && row(e.keyName || T`${e.name} 长`, 'cm', 1, () => room.size[e.key] * 100, (v) => {
       const [a, b] = plan.limits(room.size, e.key), m = clamp(v / 100, a, b);
-      if (Math.abs(m - v / 100) > 0.0005) toast(`现在最多能在 ${Math.round(a * 100)} 到 ${Math.round(b * 100)} 之间`);
+      if (Math.abs(m - v / 100) > 0.0005) toast(T`现在最多能在 ${Math.round(a * 100)} 到 ${Math.round(b * 100)} 之间`);
       setSize({ ...room.size, [e.key]: m }, e.key); flat.refresh();
     });
     return [h('div', { class: 're-pair' }, mode('flat', '从上面看'), mode('side', '从侧面看 · 高度')),
@@ -597,7 +598,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       const stop = () => { clearTimeout(t); t = 0; };
       const go = (wait) => { set(Math.round((get() + d) * 10) / 10); t = setTimeout(() => go(70), wait); };
       return h('button', {
-        type: 'button', 'aria-label': `${label}${d > 0 ? '加' : '减'}`, onpointerdown: (e) => { e.preventDefault(); stop(); go(380); },
+        type: 'button', 'aria-label': `${T(label)} ${d > 0 ? T('加') : T('减')}`, onpointerdown: (e) => { e.preventDefault(); stop(); go(380); },
         onpointerup: stop, onpointerleave: stop, onpointercancel: stop, oncontextmenu: (e) => e.preventDefault(),
         onclick: (e) => { if (e.detail === 0) { go(1e9); stop(); } }, // keyboard
       }, d > 0 ? '＋' : '−');
@@ -619,7 +620,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const on = !room.isClosed(what);
     const opt = (open, label) => h('button', { type: 'button', class: open === on ? 'on' : '', 'aria-pressed': String(open === on), onclick: () => { if (open !== on) { setContent('@' + what, { open }); paint(); } } }, label);
     return h('div', { class: 're-content' }, h('b', {}, '点它的时候'), h('div', { class: 're-pair' }, opt(true, '能点开'), opt(false, '只是摆设')),
-      h('p', { class: 're-hint' }, on ? `会打开「${OBJECTS[what].hint}」。` : '点了没反应。'));
+      h('p', { class: 're-hint' }, on ? T`会打开「${OBJECTS[what].hint}」。` : '点了没反应。'));
   }
 
   // 能点开 / 只是摆设, and for furniture that was plain: what it is called when opened
@@ -640,7 +641,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return h('div', { class: 're-content' }, h('b', {}, '点它的时候'),
       h('div', { class: 're-pair' }, opt(true, '能点开'), opt(false, '只是摆设')),
       h('p', { class: 're-hint' }, on
-        ? (it.hs ? `会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能往里面发内容、放物品。')
+        ? (it.hs ? T`会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能往里面发内容、放物品。')
         : (it.hs ? '点了没反应。里面的内容都留着，时间卷轴上还看得到，随时可以改回来。' : '点了没反应。')),
       on && !it.hs ? [it.own ? null : field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 40, '可以不写')] : null);
   }
@@ -663,7 +664,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const y0 = it.parent || it.cat === 'wall' ? 0 : plan.ground(it.base.x, it.base.z); // the garden lies lower than the house
     nums.push(row(it.parent ? '桌面高度' : '离地', 'cm', 1, () => (P().y - y0) * 100, (v) => patchItem(it, { y: r3(clamp(v / 100, 0, bounds().h) + y0) }, it.id + 'y')));
     nums.push(row('宽', 'cm', 1, ...cm('x', 'sx')), row('深', 'cm', 1, ...cm('z', 'sz')), row('高', 'cm', 1, ...cm('y', 'sy')));
-    const called = it.own ? h('input', { type: 'text', maxlength: '12', value: it.name, 'aria-label': '名字' }) : null;
+    const called = it.own ? h('input', { type: 'text', maxlength: '24', value: T(it.name), 'aria-label': '名字' }) : null;
     called?.addEventListener('input', () => { const v = called.value.trim() || '物品'; change(() => { entry(it).name = v; if (draft.content?.[it.id]) draft.content[it.id].name = v; }, it.id + 'called'); });
     const stands = (cat, label) => h('button', { type: 'button', class: it.cat === cat ? 'on' : '', 'aria-pressed': String(it.cat === cat), onclick: () => { if (it.cat !== cat) setPlace(it, cat); } }, label);
     return [titleRow(it.name),
@@ -690,7 +691,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       if (win && s === 'round') { const d = Math.min(now.w, p.h || now.h, 0.9); Object.assign(p, { w: d, h: d, sill: Math.max(p.sill ?? now.sill, 0.8), curtain: false }); }
       patchOpening(id, p); paint();
     };
-    return [titleRow(`${win ? '窗户' : '门'} · ${openingName(o0)}`),
+    return [titleRow(`${win ? T('窗户') : T('门')} · ${T(openingName(o0))}`),
       inner ? null : stylePicker(win ? WINDOW_STYLES : DOOR_STYLES, o0.style, (s) => picOpening({ kind: o0.kind, style: s, w: win ? 0.9 : 0.85, h: win ? (s === 'round' ? 0.9 : s === 'tall' ? 1.6 : 0.95) : 1.95 }), setStyle),
       doorContent(id),
       h('p', { class: 're-hint' }, inner ? '这面墙为了看得见里面，一直只显示下半截，所以这里只有门洞。' : '在房间里按住它拖，可以沿着墙挪，也可以挪到别的墙上。'),
@@ -736,7 +737,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function start(layout, id = 'home') {
     if (open) return;
     area = scenes[id]; room = area.room; plan = room.plan;
-    root.setAttribute('aria-label', area.title);
+    root.setAttribute('aria-label', T(area.title));
     draft = clone(layout || {}); saved = JSON.stringify(draft);
     undo = []; lastTag = ''; measured = null; sel = null; adding = leaving = busy = false; petId = ''; making = null; tab = 'floor'; flat.setMode('flat');
     rememberNotes();

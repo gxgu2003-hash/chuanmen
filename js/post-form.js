@@ -2,6 +2,7 @@
 // postForm({ post, onSaved, onCancel, isPublished }) → element. post = null makes a new one.
 // New posts and short old ones use the moment form (photos + text, moment-form.js).
 // Only real long articles (公众号 style, format 'article') still open the rich-text editor below.
+import { T } from './i18n.js';
 import { h, toast } from './dom.js';
 import { savePost, deletePost, revertPost, uid, isCloud, uploadMedia } from './content.js';
 import { POSTABLE, SCENES } from './objects.js';
@@ -27,7 +28,7 @@ function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, tit
 
   const f = {
     object: h('select', { class: 'pn-input' }, Object.entries(SCENES).map(([sid, s]) => h('optgroup', { label: s.name },
-      POSTABLE.filter((o) => o.scene === sid).map((o) => h('option', { value: o.id, selected: o.id === p.object }, `${o.name}：${o.hint}`))))),
+      POSTABLE.filter((o) => o.scene === sid).map((o) => h('option', { value: o.id, selected: o.id === p.object }, T`${o.name}：${o.hint}`))))),
     title: h('input', { class: 'pn-input', value: p.title || '', placeholder: '标题' }),
     date: h('input', { class: 'pn-input', type: 'date', value: p.date || '' }),
     dateEnd: h('input', { class: 'pn-input', type: 'date', value: p.dateEnd || '' }),
@@ -51,17 +52,17 @@ function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, tit
     if (!file) return;
     const small = await shrinkImage(file, 1400);
     if (isCloud()) { // upload and keep the link
-      try { f.cover.value = await uploadMedia(await (await fetch(small)).blob(), 'cover.jpg'); coverData = ''; } catch (e) { toast('封面没传上去：' + (e.message || e)); return; }
+      try { f.cover.value = await uploadMedia(await (await fetch(small)).blob(), 'cover.jpg'); coverData = ''; } catch (e) { toast(T('封面没传上去：') + (e.message || e)); return; }
     } else { coverData = small; f.cover.value = ''; }
     paintCover();
   });
   paintCover();
 
   const ed = createEditor(p.body || '');
-  // optional English version, written by me (English readers see it without the "auto-translated" label)
+  // optional second version in another language (title_en …): readers of that language see it, without the "auto-translated" label
   const en = {
-    title: h('input', { class: 'pn-input', value: p.title_en || '', placeholder: 'English title' }),
-    summary: h('textarea', { class: 'pn-input', rows: '2', placeholder: 'One or two sentences in English' }, p.summary_en || ''),
+    title: h('input', { class: 'pn-input', value: p.title_en || '', placeholder: '另一种语言的标题（可以不写）' }),
+    summary: h('textarea', { class: 'pn-input', rows: '2', placeholder: '一两句话，显示在卡片上' }, p.summary_en || ''),
   };
   const edEn = createEditor(p.body_en || '');
   const read = () => ({
@@ -87,7 +88,7 @@ function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, tit
     if (!np.title) { toast('先写个标题'); f.title.focus(); return; }
     if (np.dateEnd && np.date && np.dateEnd < np.date) { toast('结束日期早于开始日期'); return; }
     delete np._local; delete np._deleted; delete np._savedAt;
-    try { await savePost(np); } catch (e) { toast(isCloud() ? '没保存成功：' + (e.message || e) : '浏览器空间满了：图片太多，请先到发布台「发布」页写入文件'); return; }
+    try { await savePost(np); } catch (e) { toast(isCloud() ? T('没保存成功：') + (e.message || e) : '浏览器空间满了：图片太多，请先到发布台「发布」页写入文件'); return; }
     toast(np.draft ? '草稿已保存' : '已保存，网站上马上能看到');
     onSaved && onSaved(np);
   };
@@ -116,14 +117,15 @@ function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, tit
     L('摘要', f.summary),
     h('div', { class: 'ad-field' }, h('span', {}, '正文'), ed.el),
     h('details', { class: 'ad-en', open: p.title_en || p.body_en ? true : null },
-      h('summary', {}, 'English 英文版（可选：不写的话，英文访客会看到标明“自动翻译”的版本）'),
-      L('English title', en.title), L('English summary', en.summary),
-      h('div', { class: 'ad-field' }, h('span', {}, 'English text'), edEn.el)),
+      h('summary', {}, '另一种语言的版本（可以不写）'),
+      h('p', { class: 'muted' }, '写了的话，看那种语言的朋友读这一版；不写，网站会帮他们翻译。'),
+      L('标题', en.title), L('摘要', en.summary),
+      h('div', { class: 'ad-field' }, h('span', {}, '正文'), edEn.el)),
     h('label', { class: 'ad-check' }, f.draft, '先存成草稿（网站上不显示）'),
     h('div', { class: 'ad-danger' },
       !isNew && (state === 'mod') ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复成发布的版本'); onSaved && onSaved(null); } }, '放弃这次修改') : null,
       !isNew && state === 'del' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复'); onSaved && onSaved(null); } }, '撤销删除') : null,
-      !isNew && state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(`删除「${p.title}」？`)) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这篇') : null,
+      !isNew && state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T`删除「${p.title}」？`)) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这篇') : null,
     ),
   );
 }

@@ -1,6 +1,7 @@
 // A small rich-text editor (no libraries): headings, bold, colors, quotes, lists, links, images, video links.
 // Images picked from the computer are shrunk and kept inside the post until publishing,
 // when publish.js moves them into content/media/ as real files.
+import { T } from '../i18n.js';
 import { h, toast } from '../dom.js';
 import { isCloud, uploadMedia } from '../content.js';
 
@@ -55,7 +56,7 @@ export function createEditor(initialHTML = '') {
         toast('图片处理中……');
         const src = await imageSrc(f);
         cmd('insertHTML', `<img src="${src}" alt="">`);
-      } catch (e) { toast('这张图片没加上：' + (e.message || e)); }
+      } catch (e) { toast(T('这张图片没加上：') + (e.message || e)); }
     }
     fileIn.value = '';
   });
@@ -71,7 +72,7 @@ export function createEditor(initialHTML = '') {
       const tag = f.type.startsWith('video/') ? `<video controls playsinline src="${url}"></video>` : `<audio controls src="${url}"></audio>`;
       cmd('insertHTML', tag + '<p><br></p>');
       toast('传好了');
-    } catch (e) { toast('没传上去：' + (e.message || e)); }
+    } catch (e) { toast(T('没传上去：') + (e.message || e)); }
   });
 
   const toolbar = h('div', { class: 'ad-ed-bar' },
@@ -90,23 +91,23 @@ export function createEditor(initialHTML = '') {
     btn('分割线', '分割线', () => cmd('insertHorizontalRule')),
     h('span', { class: 'ad-ed-sep' }),
     btn('链接', '把选中的字变成链接', () => {
-      const url = prompt('链接地址（https://……）');
+      const url = prompt(T('链接地址（https://……）'));
       if (url && /^https?:\/\//i.test(url)) cmd('createLink', url);
     }),
     btn('图片', '从电脑或手机相册选图片', () => fileIn.click()),
     btn('音频/视频', '上传录音或视频文件', () => mediaIn.click()),
     btn('图片链接', '插入网上的图片', () => {
-      const url = prompt('图片地址（https://…… 或 content/media/文件名）');
+      const url = prompt(T('图片地址（https://…… 或 content/media/文件名）'));
       if (url && /^(https?:\/\/|content\/)/i.test(url)) cmd('insertHTML', `<img src="${url.replace(/"/g, '')}" alt="">`);
     }),
     btn('视频', 'YouTube 或 B 站链接', () => {
-      const url = prompt('YouTube 或 B 站的视频链接');
+      const url = prompt(T('YouTube 或 B 站的视频链接'));
       const src = url && videoEmbed(url);
       if (src) cmd('insertHTML', `<iframe src="${src}" allowfullscreen loading="lazy"></iframe><p><br></p>`);
       else if (url) toast('只认得 YouTube 和 B 站的链接');
     }),
     btn('音频', '音频文件地址', () => {
-      const url = prompt('音频地址（https://…… 或 content/media/文件名.mp3）');
+      const url = prompt(T('音频地址（https://…… 或 content/media/文件名.mp3）'));
       if (url && /^(https?:\/\/|content\/)/i.test(url)) cmd('insertHTML', `<audio controls src="${url.replace(/"/g, '')}"></audio><p><br></p>`);
     }),
     btn('清除格式', '清除选中文字的格式', () => cmd('removeFormat')),

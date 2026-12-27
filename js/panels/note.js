@@ -6,13 +6,15 @@ import {
   getNote, loadNotes, submitNote, isOwner, isCloud, noteCounts,
   markNoteRead, setNotePublished, NOTE_COLORS, NOTE_MAX,
 } from '../content.js';
-import { L } from '../i18n.js';
+import { T, bilingual, L } from '../i18n.js';
 
 const when = (iso) => (iso ? iso.slice(0, 10).replace(/-/g, '.') : '');
 
 function paper(note) {
+  const words = h('p', { class: 'pn-note-text' });
+  words.textContent = note.text;
   return h('div', { class: 'pn-note-paper', style: { '--note': note.color } },
-    h('p', { class: 'pn-note-text' }, note.text),
+    words, bilingual(words, { small: true }),
     h('div', { class: 'pn-note-sign' }, L('来自 ', 'from ') + (note.author || L('一位访客', 'a visitor')) + '  ' + when(note.createdAt)),
   );
 }
@@ -39,8 +41,8 @@ async function renderRead(el, ctx) {
     const btn = h('button', { type: 'button', class: 'pn-btn' + (note.published ? '' : ' pn-btn--main') });
     const state = h('span', { class: 'pn-note-state' });
     const paint = (on) => {
-      btn.textContent = on ? '改为不公开' : '公开这张便签';
-      state.textContent = on ? '已公开：所有访客都看得到' : '没公开：只有你看得到';
+      btn.textContent = on ? T('改为不公开') : T('公开这张便签');
+      state.textContent = on ? T('已公开：所有访客都看得到') : T('没公开：只有你看得到');
     };
     let on = !!note.published;
     paint(on);
@@ -53,7 +55,7 @@ async function renderRead(el, ctx) {
     const c = noteCounts();
     box.append(
       h('div', { class: 'pn-row' }, btn, state),
-      h('p', { class: 'pn-note-hint' }, !marked ? '这张还没记成「已找到」，下次打开会再试。' : c.unfound ? `房间里还有 ${c.unfound} 张便签没找到。` : '所有便签都找到了。'),
+      h('p', { class: 'pn-note-hint' }, !marked ? '这张还没记成「已找到」，下次打开会再试。' : c.unfound ? T`房间里还有 ${c.unfound} 张便签没找到。` : '所有便签都找到了。'),
     );
   } else if (note.mine && !note.published) {
     box.append(h('p', { class: 'pn-note-hint' }, note.found
@@ -104,7 +106,7 @@ async function renderWrite(el, ctx) {
     const c = noteCounts();
     box.prepend(h('div', { class: 'pn-note-owner' },
       h('b', {}, '主人模式'),
-      h('span', {}, `没找到 ${c.unfound} 张，找到没读 ${c.unread} 张，已公开 ${c.published} 张`),
+      h('span', {}, T`没找到 ${c.unfound} 张，找到没读 ${c.unread} 张，已公开 ${c.published} 张`),
       h('a', { href: 'admin.html#notes', target: '_blank', rel: 'noopener' }, '去后台'),
     ));
   }
