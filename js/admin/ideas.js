@@ -1,13 +1,13 @@
 // Admin tab: my inner world (the ideas). As light as possible: type, add tags, press Enter.
 import { h, toast } from '../dom.js';
 import { ideaTalk } from '../idea-talk.js';
-import { loadReplies, loadIdeas, saveIdea, deleteIdea, uid, fmtDate } from '../content.js';
+import { loadReplies, loadIdeas, saveIdea, deleteIdea, uid, fmtDate, loadSite, saveSite, thoughtTimes } from '../content.js';
 
 const today = () => new Date().toLocaleDateString('sv');
 const splitTags = (s) => s.split(/[,，、\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean);
 
 export async function render(root) {
-  const [ideas, replies] = await Promise.all([loadIdeas(), loadReplies()]);
+  const [ideas, replies, site] = await Promise.all([loadIdeas(), loadReplies(), loadSite()]);
   const text = h('textarea', { class: 'pn-input', rows: '3', placeholder: '冒出一个想法？写下来……（Ctrl + Enter 保存）' });
   const tags = h('input', { class: 'pn-input', placeholder: '标签，可以不写' });
   const add = async () => {
@@ -37,8 +37,26 @@ export async function render(root) {
     return h('div', {}, b, box);
   };
 
+  // how often the little me says one of them out loud
+  const times = thoughtTimes(site);
+  const pick = (key, label, options) => {
+    if (!options.some(([v]) => v === times[key])) options.push([times[key], times[key] + (key === 'first' ? ' 秒' : ' 分钟')]);
+    const sel = h('select', { class: 'pn-input' }, options.map(([v, l]) => h('option', { value: v, selected: v === times[key] }, l)));
+    sel.addEventListener('change', async () => {
+      const before = times[key];
+      times[key] = +sel.value;
+      try { await saveSite({ ...(await loadSite()), thoughts: { ...times } }); toast('已保存'); }
+      catch (e) { console.warn(e); times[key] = before; sel.value = before; toast('没保存上，再试一次'); }
+    });
+    return h('label', { class: 'ad-field' }, h('span', {}, label), sel);
+  };
+  const often = h('div', { class: 'pg-card', style: { margin: '14px 0' } }, h('b', {}, '小人多久冒一个想法'), h('div', { class: 'ad-grid3' },
+    pick('first', '进来后第一个', [[10, '10 秒'], [30, '30 秒'], [60, '1 分钟']]),
+    pick('every', '之后', [[1, '每 1 分钟'], [3, '每 3 分钟'], [5, '每 5 分钟'], [10, '每 10 分钟'], [30, '每 30 分钟'], [0, '不再冒了']])));
+
   root.replaceChildren(h('div', { class: 'ad-narrow' },
     h('div', { class: 'pg-card ad-idea-new' }, text, tags, h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: add }, '放进精神世界'), h('a', { class: 'pn-link', href: 'ideas.html' }, '✦ 进去看看'))),
+    often,
     h('div', { class: 'list-head' }, `精神世界里有 ${ideas.length} 个想法`),
     h('div', { class: 'ad-ideas' }, ideas.map(row)),
   ));

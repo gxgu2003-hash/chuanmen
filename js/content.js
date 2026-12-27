@@ -139,6 +139,11 @@ export async function saveSite(site) { if (C) return C.saveSite(clean(site)); wr
 // How I arranged the room (see js/room.js); null = the original arrangement.
 export async function loadRoom() { return C ? C.loadRoom() : readKey(KEYS.room, null); }
 export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room); writeKey(KEYS.room, room); }
+// How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
+export function thoughtTimes(site) {
+  const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
+  return { first: n(t.first, 30, 5, 600), every: n(t.every, 5, 0, 240) };
+}
 export function hasLocalSite() { return !C && readKey(KEYS.site, null) != null; }
 
 /* ------------------------------------------------------------------ posts */
