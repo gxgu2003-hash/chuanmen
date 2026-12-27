@@ -47,6 +47,12 @@ body.at-gate .hud, body.at-gate .owner-bar, body.at-gate .clock { display: none;
 .ac-who small { color: var(--muted); font-size: 12px; }
 .ac-row { display: block; width: 100%; padding: 11px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 15px var(--font-body); text-align: left; cursor: pointer; }
 .ac-row:hover { background: var(--bg); }
+.ac-switch { position: relative; padding-right: 56px; }
+.ac-switch small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.ac-switch::before { content: ''; position: absolute; top: 12px; right: 10px; width: 34px; height: 20px; border-radius: 99px; background: #c9c2b6; }
+.ac-switch::after { content: ''; position: absolute; top: 14px; right: 26px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.ac-switch.on::before { background: var(--ok); }
+.ac-switch.on::after { right: 12px; }
 .ac-out { color: var(--danger); }
 @media (max-width: 760px) { .hud-top .acct { order: 0; margin-left: auto; } .hud-top .ac-name { display: none; } .hud-top .ac-btn { padding: 4px; } }
 

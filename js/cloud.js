@@ -1,7 +1,7 @@
 // Supabase backend: accounts, houses and what is in them. Used by content.js when js/config.js has a project URL; never
 // imported directly by pages. Tables and access rules: supabase/schema.sql (that file decides, not this one).
 import { SUPABASE, AI_TRANSLATE } from './config.js';
-import { lang, setTranslator } from './i18n.js';
+import { lang, setTranslator, translatorBroke } from './i18n.js';
 
 let sb = null, session = null;
 let mine = null;                 // { id, name, admin, world } once logged in and joined
@@ -161,7 +161,7 @@ export async function askRoom(body) {
 }
 
 if (AI_TRANSLATE) setTranslator((texts, to) => askRoom({ step: 'translate', texts, to }).then((r) => r.texts, (e) => {
-  if (['no_key', 'bad_key', 'limit', 'not_member', 'bad_request'].includes(e.message)) setTranslator(null); // no use asking again
+  if (['no_key', 'bad_key', 'limit', 'not_member', 'bad_request'].includes(e.message)) translatorBroke();
   throw e;
 }));
 

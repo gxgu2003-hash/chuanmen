@@ -141,11 +141,20 @@ export function field(item, name) {
   return { text, mine: !foreign(text) };
 }
 
-// Who translates: first the browser itself (Chrome on a computer has it built in; nothing leaves the device), then, where the site has
-// it switched on (config.js: AI_TRANSLATE), our server function. Neither: the reader gets a button, see bilingual().
+// Who translates: first the browser itself (Chrome on a computer has it built in; nothing leaves the device), then our server
+// function with AI, only for a reader who switched it on (aiTranslate; off at first, because every text costs the admin money; config.js
+// AI_TRANSLATE = false takes the switch away for everybody). Neither: the reader gets a button, see bilingual().
 const DIR = isEn ? { sourceLanguage: 'zh', targetLanguage: 'en' } : { sourceLanguage: 'en', targetLanguage: 'zh' };
-let remote = null, local = null;
-export const setTranslator = (fn) => { remote = fn; }; // fn([texts], 'zh' | 'en') → [texts]
+const AI_KEY = 'xw-ai-tr';
+let server = null, broken = false, local = null; // broken: no use asking again until the page is opened anew
+export const setTranslator = (fn) => { server = fn; }; // fn([texts], 'zh' | 'en') → [texts]
+export const translatorBroke = () => { broken = true; };
+export const aiTranslate = {
+  offered: () => !!server,
+  on: () => !!server && localStorage.getItem(AI_KEY) === '1',
+  set: (v) => { try { v ? localStorage.setItem(AI_KEY, '1') : localStorage.removeItem(AI_KEY); } catch {} },
+};
+const remote = () => (aiTranslate.on() && !broken ? server : null);
 async function browser(tapped = false) {
   if (local) return local;
   try {
@@ -173,7 +182,7 @@ async function sendAll(texts) {
   let size = 0;
   for (const s of texts) { if (groups.at(-1).length >= 40 || (size && size + s.length > 6000)) { groups.push([]); size = 0; } groups.at(-1).push(s); size += s.length; }
   await Promise.all(groups.map(async (g) => {
-    try { const out = await remote(g, lang); if (Array.isArray(out) && out.length === g.length) g.forEach((s, i) => { if (typeof out[i] === 'string' && out[i].trim()) got.set(s, out[i]); }); } catch (e) { console.warn('translate', e); }
+    try { const out = await server(g, lang); if (Array.isArray(out) && out.length === g.length) g.forEach((s, i) => { if (typeof out[i] === 'string' && out[i].trim()) got.set(s, out[i]); }); } catch (e) { console.warn('translate', e); }
   }));
   return got;
 }
@@ -185,7 +194,7 @@ export async function autoText(text, tapped = false) {
   const tr = await browser(tapped);
   let out = null;
   if (tr) try { out = await tr.translate(text); } catch {}
-  if (!out && remote && text.length <= 6000) out = await ask(text);
+  if (!out && remote() && text.length <= 6000) out = await ask(text);
   if (out) { memo.set(text, out); keep(); }
   return out || null;
 }
@@ -221,9 +230,13 @@ export function bilingual(els, { small = false } = {}) {
     note.replaceChildren(link(L('翻译', 'Translate'), async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = L('翻译中…', 'Translating…');
       const all = nodes.map((x) => x.was.trim()).join('\n');
-      if (self.Translator || remote) { if (await run(true)) return show(true); }
+      if (self.Translator || remote()) { if (await run(true)) return show(true); }
       b.disabled = false; b.textContent = L('用 Google 翻译打开 ↗', 'Open in Google Translate ↗');
       b.onclick = (ev) => { ev.stopPropagation(); window.open(googleTranslateUrl(all), '_blank', 'noopener'); };
+    }));
+    if (aiTranslate.offered() && !aiTranslate.on()) note.append(' · ', link(L('打开 AI 自动翻译', 'Turn on AI translation'), async (e) => {
+      aiTranslate.set(true); e.currentTarget.disabled = true; e.currentTarget.textContent = L('翻译中…', 'Translating…');
+      (await run(false)) ? show(true) : offer();
     }));
     note.hidden = false;
   };

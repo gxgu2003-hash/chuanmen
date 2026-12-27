@@ -4,7 +4,7 @@
 export const EN = {
   // account, gate, login
   '账号：{}': 'Account: {}', '还没取名字': 'No name yet', '回我的家': 'Go to my house', '我的小人': 'My character', '改名字': 'Change name', '改密码': 'Change password',
-  '重新搭这个场景': 'Rebuild this place', '重新搭我的小屋': 'Rebuild my house', '退出登录': 'Log out', '名字': 'Name', '保存': 'Save', '开始': 'Start',
+  '重新搭这个场景': 'Rebuild this place', '重新搭我的小屋': 'Rebuild my house', '退出登录': 'Log out', 'AI 自动翻译': 'AI translation', '朋友写的外文会发给 AI 翻译': 'What friends write in Chinese is sent to AI to translate', '名字': 'Name', '保存': 'Save', '开始': 'Start',
   '房间和家具会换成新搭的。你写的内容、照片和便签都留着。最后点「住进去」之前，现在的样子不会变。': 'The room and the furniture will be replaced. Everything you wrote, your photos and your notes stay. Nothing changes until you press “Move in” at the end.',
   '没找到 {}，没读 {}': '{} not found, {} unread', '这一页不对外开放': 'This page is private', '这里是网站主人写东西的地方。想看作品，请回到小屋。': 'This is where the owner writes. To look around, go back to the house.',
   '回到小屋': 'Back to the house', '再试一次': 'Try again', '访客现在什么也看不到': 'Visitors cannot see anything right now', '{}的家今天不开门': '{}’s house is closed today',

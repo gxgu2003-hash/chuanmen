@@ -10,5 +10,6 @@ export const SUPABASE = {
 export const PERSONAL_SITE = { url: 'https://swpopljvfliedgsfefya.supabase.co', anonKey: 'sb_publishable_Zp2Z09q8s1CSIfg8OThLqQ_nMuIEwgt' };
 
 // Readers see what friends wrote in the other language translated (i18n.js). The browser does it by itself where it can (Chrome on a
-// computer). true: our server function (read-room, step 'translate') does it everywhere else, paid with the admin's Anthropic key.
-export const AI_TRANSLATE = false;
+// computer). true: every reader gets a switch, off at first, for AI translation by our server function (read-room, step 'translate'),
+// paid with the admin's Anthropic key. false: no switch, nobody can use it.
+export const AI_TRANSLATE = true;

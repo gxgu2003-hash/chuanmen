@@ -51,7 +51,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 - 每个人看自己的语言：第一次按浏览器的语言，之后按右上角的「EN / 中文」。只影响自己看到的。
 - 界面文字在代码里写中文，英文在 `js/en.js`（中文 → 英文）。`dom.js` 的 `h()` 和 `toast()` 自动查；带数字、名字的句子用 `` T`…${x}…` ``。新加一句中文，就在 `js/en.js` 加一行。
 - 成员写的东西（帖子、想法、便签、回复）存原文，读的人语言不同就在原处翻译，下面写着「自动翻译 · 看原文」。作者自己写了另一种语言的版本，就用作者的。人名不翻译。
-- 谁来翻译：先用浏览器自带的（电脑上的 Chrome，免费）；没有的话显示「翻译」按钮，点了打开 Google 翻译。`js/config.js` 的 `AI_TRANSLATE` 改成 `true`，就由函数 `read-room` 自动翻译，费用算在管理员的 Anthropic key 上，文字会发给 Anthropic。
+- 谁来翻译：先用浏览器自带的（电脑上的 Chrome，免费）；没有的话显示「翻译」按钮，点了打开 Google 翻译。每个人还可以自己打开「AI 自动翻译」（账号菜单里，或者「翻译」旁边），默认关，记在这个浏览器里。打开后由函数 `read-room` 翻译，费用算在管理员的 Anthropic key 上，文字会发给 Anthropic。目前没有每人的用量限制，总量看 Console 的 Spend limits。`js/config.js` 的 `AI_TRANSLATE` 改成 `false`，所有人的开关都收走。
 
 ## 要知道的
 
