@@ -8,6 +8,7 @@ import { KINDS, COL, plant, books, woodChair } from './furniture.js';
 import { createRoom, partOf } from './room.js';
 import { ORIGINAL, eastOf, widest, lengthOf, ridgeX, housePlan, fixedPlan } from './house.js';
 import { isOwnRoom, planOf, painter, at3 } from './own-room.js';
+import { COTTAGE, cleanPets, buildPet } from './pets.js';
 
 // The furniture below is placed in the house as built; when I change its size (house.js), room.js moves it along.
 const ROOM_W = ORIGINAL.w, ROOM_L = lengthOf(ORIGINAL);
@@ -230,35 +231,6 @@ function bowlOfNoodles(p, x, y, z) {
   C(g, 0.11, 0.11, 0.005, '#e2b04e', 0, 0.075, 0, 14);
   for (let i = 0; i < 6; i++) S(g, 0.012, COL.leaf, -0.05 + i * 0.02, 0.085, (i % 2) * 0.02, 0);
   const ch = B(g, 0.006, 0.006, 0.26, '#c9a06a', 0.04, 0.1, 0, 0); ch.rotation.x = 0.4;
-  return g;
-}
-
-function cat(p, look) {
-  const g = group(p, 0, 0, 0);
-  const body = group(g, 0, 0, 0);
-  const bm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mat(look.base));
-  bm.scale.set(0.9, 0.85, 1.6); bm.position.set(0, 0.13, 0); body.add(bm);
-  for (const sp of look.spots) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 5), mat(sp.c));
-    m.scale.set(...sp.s); m.position.set(...sp.p); body.add(m);
-  }
-  const head = group(body, 0, 0.21, 0.19);
-  const hm = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mat(look.head || look.base));
-  hm.scale.set(1.05, 0.92, 0.95); head.add(hm);
-  if (look.mask) { const mk = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 5), mat(look.mask)); mk.scale.set(1, 0.7, 0.8); mk.position.set(0, -0.025, 0.045); head.add(mk); }
-  for (const sx of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 4), mat(look.ear || look.head || look.base));
-    ear.position.set(sx * 0.045, 0.075, -0.005); ear.rotation.z = -sx * 0.25; head.add(ear);
-    S(head, 0.011, look.eye || '#3d4a2a', sx * 0.03, 0.01, 0.075, 0);
-  }
-  S(head, 0.008, '#e89a9a', 0, -0.015, 0.085, 0);
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    C(body, 0.022, 0.02, 0.1, look.paws || look.base, sx * 0.055, 0, sz * 0.11, 6);
-  }
-  const tail = group(body, 0, 0.17, -0.18);
-  const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.06, -0.08), new THREE.Vector3(0.04, 0.16, -0.12), new THREE.Vector3(0.06, 0.22, -0.08)]);
-  tail.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.018, 5), mat(look.tail || look.base)));
-  g.userData = { body, head, tail };
   return g;
 }
 
@@ -752,20 +724,17 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     note.position.set(...ground0(f.note)); note.rotation.y = Number(f.note?.[3]) || 0;
   }
 
-  const catLooks = [
-    { base: '#f6f2ea', head: '#f6f2ea', mask: '#f6f2ea', ear: '#8a6a4a', eye: '#7a9a4a', tail: '#7a5a40', paws: '#f6f2ea',
-      spots: [{ c: '#7a5a40', s: [0.85, 0.5, 1.0], p: [0.02, 0.2, -0.05] }, { c: '#d98c4a', s: [0.5, 0.4, 0.6], p: [-0.06, 0.19, 0.08] }] },
-    { base: '#2e2622', head: '#2e2622', ear: '#2e2622', eye: '#c9b04a', tail: '#3a2a22', paws: '#2e2622',
-      spots: [{ c: '#7a4a2a', s: [0.5, 0.45, 0.7], p: [0.05, 0.2, 0.02] }, { c: '#4a3426', s: [0.6, 0.4, 0.5], p: [-0.04, 0.19, -0.1] }] },
-  ];
-  const cats = catLooks.map((look, i) => {
-    const c = cat(root, look);
-    c.userData.noBake = true;
-    c.scale.setScalar(1.15);
-    c.position.set(1.4 + i * 0.3, 0, 2.0 + i * 0.6);
-    shadows(c);
-    return c;
-  });
+  // pets.js; the list changes with the layout
+  const cats = [], petsHome = group(root); petsHome.userData.noBake = true;
+  let petsKey = '[]';
+  function setPets(list) {
+    const now = cleanPets(list ?? (own ? [] : COTTAGE)), key = JSON.stringify(now);
+    if (key === petsKey) return;
+    petsKey = key;
+    petsHome.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); petsHome.clear();
+    cats.splice(0, cats.length, ...now.map(buildPet));
+    for (const c of cats) petsHome.add(c);
+  }
   const catPlaces = own ? (own.cats || []).map((c) => ({ p: at3(c.p), sit: !!c.sit, on: room.items.has(c.on) ? c.on : null })) : [
     { p: [1.27, 0.5, 3.92], sit: true, on: 'cat-chair' }, { p: [0.3, 0, 0.75], sit: true }, { p: [0.6, 0.48, 2.9], sit: true, on: 'bed-grey' },
     { p: [1.45, 0, 2.2], sit: true }, { p: [1.4, 0, 1.0] }, { p: [1.0, 0, 5.2] }, { p: [3.0, 0.53, 1.5], sit: true, on: 'bed-white' }, { p: [1.6, 0, 3.4] },
@@ -822,11 +791,13 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     room.apply(layout);
     garden.apply(partOf(layout, 'garden'));
     for (const f of follow) f();
+    setPets(layout?.pets);
     catSpots.length = 0;
     catPlaces.forEach((c, i) => {
       const w = catWhere[i] ? catWhere[i]() : { pos: inHouse(c.p[0], c.p[2], c.p[1]) };
       if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit });
     });
+    if (!catSpots.length) catSpots.push({ p: inHouse(plan.put[0], plan.put[2]).toArray(), sit: true });
   }
   setLayout(null);
   if (closed) {

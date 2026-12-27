@@ -16,6 +16,20 @@ const SAY_WORDS = { refusal: '这段描述处理不了，换个说法试试', no
 const problem = (e, words = false) => new Error((words && SAY_WORDS[e?.message]) || SAY[e?.message] || '这次没生成好，再试一次');
 export const canRead = () => askRoom({ step: 'hello' }).then((r) => !!r?.ready, () => false);
 
+// One thing, or one animal, from one to three photos → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
+export const MAX_THING_PHOTOS = 3;
+const SAY_THING = { refusal: '这张照片处理不了，换一张试试', bad_image: '照片打不开或者太大，换一张试试' };
+export async function readThing(files, what = 'item') {
+  const images = [];
+  try { for (const f of [...files].slice(0, MAX_THING_PHOTOS)) images.push((await shrinkImage(f, 1280, 0.82)).split(',')[1]); } catch { throw new Error(SAY_THING.bad_image); }
+  let t;
+  try { t = (await askRoom({ step: 'thing', what, images })).thing; } catch (e) { throw SAY_THING[e?.message] ? new Error(SAY_THING[e.message]) : problem(e); }
+  const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
+  const parts = t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => (pet ? { ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' } : x))) : [];
+  if (!parts.length) throw new Error(pet ? '没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里' : '没看清要做哪件东西。让它占满画面，再拍一张');
+  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 12), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
+}
+
 const num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 const hex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : d);
 const IN = { north: 0, west: Math.PI / 2, east: -Math.PI / 2, south: Math.PI };           // on a wall, looking into the room

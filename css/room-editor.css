@@ -98,3 +98,14 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
   body.editing:has(.re.drawn) #scene { bottom: 248px; }
   body.editing:has(.re.drawn) .toast { bottom: 274px; }
 }
+
+/* the grey +, things made from photos, pets */
+.re-add { color: var(--muted); }
+.re-add b { display: block; margin-bottom: 2px; font: 400 22px/1 var(--font-body); }
+.re-add:hover { color: var(--ink); }
+.re-pair.re-three { grid-template-columns: 1fr 1.35fr 1fr; }
+.re-pair.re-three button:nth-child(2):not(:last-child) { border-right: 0; border-radius: 0; }
+.re-making { display: grid; justify-items: center; gap: 12px; padding: 14px 0; text-align: center; }
+.re-making img { width: 150px; height: 112px; object-fit: cover; border-radius: var(--radius-sm); }
+.re-making i { width: 160px; height: 5px; border-radius: 99px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat, var(--line); animation: re-making 1.3s ease-in-out infinite alternate; }
+@keyframes re-making { to { background-position: 100% 0, 0 0; } }

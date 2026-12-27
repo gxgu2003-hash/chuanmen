@@ -4,7 +4,9 @@
 // Layout = {
 //   size:     { w, l, k, b, d, h, p }   the house itself (house.js), missing = as built
 //   items:    { <id>: { x, y, z, r, sx, sy, sz, style, off } }   only what differs from the original (metres, radians, scale)
-//   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js
+//   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
+//             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
+//   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
 //   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
 //             (missing = as built; name and hint: a plain piece I turned into a place for posts; '@…' = things that are not pieces here)
 //   openings: [{ id, wall, kind, u, w, sill, h, style, curtain, off }]  all windows and doors, or missing = the original ones
@@ -18,6 +20,7 @@ import { KINDS, buildKind } from './furniture.js';
 import { T } from './walls.js';
 import { itemObjectId } from './objects.js';
 import { housePlan } from './house.js';
+import { painter } from './own-room.js';
 
 const num = (v, d, a = -50, b = 50) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);
 const MARGIN = 0.1, GAP = 0.06; // openings keep away from the wall's ends and from each other
@@ -193,14 +196,28 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     const s = plan.clean(layout.size);
     if (!plan.same(s, size)) { size = s; onSize(size); }
     content = layout.content && typeof layout.content === 'object' ? layout.content : {};
-    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && KINDS[a.kind]).map((a) => [a.id, a]));
-    for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) { it.group.removeFromParent(); items.delete(it.id); }
+    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a))).map((a) => [a.id, a]));
+    for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) {
+      for (const o of items.values()) if (o.parent === it) { o.parent = null; root.add(o.group); }
+      it.group.removeFromParent(); items.delete(it.id);
+    }
     for (const a of extra.values()) {
       if (items.has(a.id)) continue;
-      add(a.id, KINDS[a.kind].name, group(root), { kind: a.kind, style: a.style, added: true });
+      if (isOwn(a)) { add(a.id, '', group(root), { added: true }); painter({ mats: a.model.mats }).parts(items.get(a.id).group, a.model.parts); }
+      else add(a.id, KINDS[a.kind].name, group(root), { kind: a.kind, style: a.style, added: true });
       const it = items.get(a.id);
       wrap(it); it.base = { x: plan.put[0], y: plan.put[1], z: plan.put[2], r: 0 };
-      shadows(it.group); bakeStatic(it.skin);
+      shadows(it.group); bakeStatic(it.skin || it.body);
+      it.own = isOwn(a);
+    }
+    for (const a of extra.values()) if (isOwn(a)) { // what it is called, where it may stand, and on what
+      const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
+      it.name = String(a.name || '物品').slice(0, 12);
+      it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
+      it.inset = num(a.model.dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
+      let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;
+      const to = ok ? on : null;
+      if (it.parent !== to) { it.parent = to; (to ? to.group : root).add(it.group); }
     }
     for (const it of items.values()) {
       const p = pose(it, layout), ps = it.parent ? pose(it.parent, layout) : { sx: 1, sy: 1, sz: 1 };
@@ -302,4 +319,13 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     get openings() { return openings; }, get defaultOpenings() { return defaults; } };
   return room;
 }
+// The things made from photos, for a room that is built anew: what they stood on is gone, so they wait in the middle, the hanging ones on the north wall.
+export function keepOwn(added, [x, y, z], stands = () => false) {
+  return (Array.isArray(added) ? added : []).filter(isOwn).map((a, i) => {
+    if (a.on ? stands(a.on) : stands('')) return a;
+    const { on, ...o } = a, side = ((i % 5) - 2) * 0.3;
+    return o.cat === 'wall' ? { ...o, x: r3(x + side), y: num(o.y, 1.3), z: r3(num(o.model.dim?.[2], 0.05) / 2 + 0.004), r: 0 } : { ...o, x: r3(x + side), y, z: r3(z + Math.floor(i / 5) * 0.3), r: 0 };
+  });
+}
+const isOwn = (a) => a.kind === 'own' && Array.isArray(a.model?.parts);
 export const r3 = (v) => Math.round(v * 1000) / 1000;

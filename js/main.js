@@ -25,6 +25,8 @@ import * as unlock from './unlock.js';
 import { createNoteFinder } from './find-note.js';
 import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
+import { PETS, COTTAGE } from './pets.js';
+import { readThing, canRead } from './from-photos.js';
 import { createSceneBar } from './scenes.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { copyInvite } from './neighbours.js';
@@ -222,7 +224,6 @@ for (const a of areas) a.root.traverse((o) => {
 // hover/click only needs to test things you can actually interact with
 const clickables = [];
 for (const a of areas) a.root.traverse((o) => { if (o.userData.hotspot || o.userData.play) clickables.push(o); });
-clickables.push(...world.cats);
 
 /* ---------------- the little me ---------------- */
 const avatar = createAvatar();
@@ -321,7 +322,7 @@ function setHover(t) {
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
   if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
-  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(c.name || '🐱')}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(c.name)}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = i.name; tip.querySelector('span').textContent = tr('tip.thing'); } }
@@ -521,18 +522,29 @@ cue.addEventListener('click', () => {
 });
 
 /* ---------------- cats ---------------- */
-const cats = world.cats.map((g, i) => {
-  g.userData.cat = i;
-  const s = world.catSpots[(i * 3) % world.catSpots.length];
-  g.position.set(...s.p);
-  return { g, path: [], wait: 2 + i * 3, sit: true, speed: 0.38, puff: 0, lunge: 0, roll: 0, calmAt: 0 };
-});
-const catInfo = (i) => (data.site.cats || [])[i] || { personality: i === 1 ? 'shy' : 'friendly' };
+const cats = []; // the pets that are out now (pets.js); the list follows the layout
+function syncCats() {
+  if (cats.length === world.cats.length && cats.every((c, i) => c.g === world.cats[i])) return;
+  for (const c of cats) clickables.splice(clickables.indexOf(c.g), 1);
+  cats.splice(0, cats.length, ...world.cats.map((g, i) => {
+    g.userData.cat = i;
+    g.position.set(...world.catSpots[(i * 3) % world.catSpots.length].p);
+    return { g, path: [], wait: 2 + i * 3, sit: true, speed: 0.38, puff: 0, lunge: 0, roll: 0, calmAt: 0 };
+  }));
+  clickables.push(...world.cats);
+}
+syncCats();
+const usualPets = () => (house ? [] : COTTAGE.map((p, i) => ({ ...p, name: data.site.cats?.[i]?.name || '' }))); // until the owner changes the list
+const petKind = (p) => (p.kind === 'own' ? p.animal || 'other' : p.kind);
+function catInfo(i) {
+  const p = cats[i].g.userData.pet, known = !data.room?.pets && data.site.cats?.[i];
+  return { kind: petKind(p), name: p.name || known?.name || PETS[petKind(p)]?.name || '小家伙', personality: known?.personality || (p.shy ? 'shy' : 'friendly') };
+}
 // Places a scared cat runs to (floor level, tucked away)
 const HIDES = world.hides || [{ p: [0.3, 0, 0.75], sit: true }, { p: [2.05, 0, 2.75], sit: true }, { p: [0.95, 0, 5.15], sit: true }];
 function reactCat(i) {
   const c = cats[i], info = catInfo(i);
-  const r = play.petCat(c.g, info.name || '🐱', info.personality);
+  const r = play.petCat(c.g, info.name, info.personality, info.kind);
   if (r === 'love' || r === 'sniff') { bounce(c.g); c.path = []; c.wait = 4; }
   if (r === 'roll') { c.path = []; c.wait = 5; c.roll = 2.6; }
   if (r === 'hiss' || r === 'swipe') {
@@ -559,7 +571,7 @@ function stepCats(dt, t) {
     const u = c.g.userData;
     // little reactions: puffing up, swatting, rolling over
     if (c.puff > 0) { c.puff -= dt; const k = Math.max(0, c.puff) / 0.6; u.body.scale.set(1 + 0.25 * k, 1 + 0.25 * k, 1 + 0.1 * k); }
-    if (c.lunge > 0) { c.lunge -= dt; u.head.position.z = 0.19 + Math.sin((c.lunge / 0.25) * Math.PI) * 0.08; }
+    if (c.lunge > 0) { c.lunge -= dt; u.head.position.z = u.headZ + Math.sin((c.lunge / 0.25) * Math.PI) * 0.08; }
     if (c.roll > 0) { c.roll -= dt; u.body.rotation.z += ((c.roll > 0.4 ? 1.5 : 0) - u.body.rotation.z) * Math.min(1, dt * 6); }
     else if (u.body.rotation.z) u.body.rotation.z *= 0.85;
     if (c.calmAt && performance.now() > c.calmAt) { c.speed = 0.38; c.calmAt = 0; }
@@ -681,6 +693,7 @@ function showRoom(layout) {
   setHover(null);
   registerRoom(layout);
   for (const a of areas) a.setLayout(layout);
+  syncCats();
   if (houseSize !== world.room.size) {
     const start = !houseSize && !play; // still opening the page: start from the right place
     houseSize = world.room.size;
@@ -689,13 +702,15 @@ function showRoom(layout) {
   openedPieces = allPieces().filter((it) => !it.hs && opens(it)).map((it) => it.body);
   for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
   placeSparkles();
-  if (!editor.isOpen()) settle();
+  if (editor.isOpen()) showPets(); else settle();
 }
 function settle() { // nobody is left sitting in the air
   cats.forEach((c, i) => { c.g.position.set(...world.catSpots[(i * 3) % world.catSpots.length].p); c.path = []; c.wait = 2 + i * 3; });
   tick(true);
 }
-const hideForEditing = (on) => { for (const c of cats) c.g.visible = !on; notesGroup.visible = world.beam.visible = !on; controls.minDistance = on ? 1.4 : 2.5; };
+let petsOut = true;
+const showPets = (on = petsOut) => { petsOut = on; for (const c of cats) c.g.visible = on; };
+const hideForEditing = (on) => { showPets(!on); notesGroup.visible = world.beam.visible = !on; controls.minDistance = on ? 1.4 : 2.5; };
 const roots = areas.map((a) => a.root);
 const stay = (p, n) => () => ({ pos: p.clone(), normal: n.clone() });
 const inScene = (id, title, name, room, more) => ({ id, title, name, room, roots, noteAnchor: (p, n) => room.noteAnchor(p, n) || stay(p, n), ...more });
@@ -711,7 +726,8 @@ const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
-  getNotes: notesHere, moveNote: content.moveNote,
+  getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
+  photo: content.isCloud() ? { make: readThing, ready: canRead } : null,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
 });
@@ -962,7 +978,7 @@ window.__xw = {
     return { calls: renderer.info.render.calls, meshes, casters, sprites, byArea, avatar: av };
   },
   go: goView,
-  pet: (i) => reactCat(i),
+  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray() })),
   peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };

@@ -3,6 +3,7 @@
 // Three ways: photos of a real room, a few words (both from-photos.js, by AI), or put together here. All end in the same screen,
 // where colours and furniture are chosen, and become the same kind of house (starter.js). Nothing is saved before 住进去.
 import { readyScenes } from './scenes.js';
+import { keepOwn } from './room.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
@@ -233,7 +234,8 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       content.setOwner(true);
       if (scene) content.useScene(scene.id);
       const { size, items, added, openings, ...rest } = (await content.loadRoom()) || {}; // the garden and what I made clickable stay as they are
-      await content.saveRoom({ ...rest, ...room });
+      const mine = keepOwn(added, [house.size.w / 2, 0, house.size.l * 0.6]); // what was made from photos moves in too
+      await content.saveRoom({ ...rest, ...room, ...(mine.length ? { added: mine } : {}) });
       await content.saveHouse(house);
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
         const all = await content.loadScenes();

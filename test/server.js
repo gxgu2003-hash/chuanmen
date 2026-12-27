@@ -93,11 +93,11 @@ async function storage(req, path, q) {
   return json({ Key: 'media/' + name, Id: crypto.randomUUID() });
 }
 // The photo AI (supabase/functions/read-room) with a made-up answer; switched on with /test/ai.
-let ai = false;
+let ai = false, thingFails = false;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
-  const { step, images, items, text, answers } = await req.json();
+  const { step, images, items, text, answers, what } = await req.json();
   if (step === 'hello') return json({ ready: ai });
   if (!ai) return json({ error: 'no_key' }, 501);
   if (step === 'brief') {
@@ -111,6 +111,15 @@ async function functions(req) {
   if (text !== undefined && !text.trim()) return json({ error: 'bad_text' }, 400);
   if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
+  if (step === 'thing') {
+    if (images.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
+    const p = (of, shape, size, at, color) => ({ of, shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });
+    if (thingFails) return json({ thing: { found: false, name: '', animal: 'other', place: 'table', w: 0, h: 0, d: 0, parts: [] } });
+    return json({ thing: what === 'pet'
+      ? { found: true, name: '', animal: 'dog', place: 'floor', w: 0.24, h: 0.5, d: 0.6, parts: [p('body', 'ball', [0.22, 0.2, 0.42], [0, 0.25, -0.02], '#d9a05b'), ...[[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([a, b]) => p('body', 'cylinder', [0.05, 0.18, 0.05], [a * 0.07, 0.09, b * 0.13], '#f3e7d2')),
+        p('head', 'ball', [0.18, 0.17, 0.18], [0, 0.4, 0.2], '#d9a05b'), p('head', 'ball', [0.02, 0.02, 0.02], [0.04, 0.42, 0.285], '#222222'), p('head', 'ball', [0.02, 0.02, 0.02], [-0.04, 0.42, 0.285], '#222222'), p('tail', 'cylinder', [0.04, 0.18, 0.04], [0, 0.36, -0.24], '#f3e7d2')] }
+      : { found: true, name: '蓝色水杯', animal: 'other', place: 'table', w: 0.12, h: 0.1, d: 0.09, parts: [p('body', 'cylinder', [0.08, 0.1, 0.08], [-0.02, 0.05, 0], '#3f7fc4'), p('body', 'box', [0.015, 0.06, 0.012], [0.05, 0.05, 0], '#3f7fc4'), p('body', 'box', [9, 9, 9], [40, 0, 0], 'red')] } });
+  }
   if (step === 'room') return json({ plan: (await Bun.file(import.meta.dir + '/photo-plan.json').json()) });
   if (items.some((i) => i.type === 'plant')) return json({ error: 'api' }, 502); // one group fails: simple shapes stay
   return json({ pieces: items.map((it, index) => ({ index, parts: [
@@ -124,6 +133,7 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
     if (pathname === '/test/invite') return json(await one('select code from invites'));
     if (pathname === '/test/mail') return json((mailer = q.get('on') === '1'));
     if (pathname === '/test/confirm') return json(waiting.delete(q.get('email')));
+    if (pathname === '/test/thing') return json((thingFails = q.get('fails') === '1'));
     if (pathname === '/test/ai') return json((ai = q.get('on') === '1'));
     if (pathname === '/functions/v1/read-room') return req.method === 'OPTIONS' ? new Response('ok') : await functions(req);
     for (const [at, run] of [['/auth/v1/', auth], ['/rest/v1/', rest], ['/storage/v1/', storage]]) if (pathname.startsWith(at)) return await run(req, decodeURIComponent(pathname.slice(at.length)), q);

@@ -53,26 +53,27 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
   //  keeps coming back, and she always knows me (owner).
   // Returns what the cat does: 'love' | 'roll' | 'sniff' | 'hiss' | 'swipe'. main.js animates it.
   const angryTex = spriteTex((g) => { g.fillStyle = '#e0483c'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.fillText('💢', 32, 48); });
-  function petCat(catGroup, name, personality) {
+  function petCat(catGroup, name, personality, kind = 'cat') {
+    const say = (k) => t(k.replace(/^(cat|mia)\b/, (w) => (kind === 'cat' ? w : `${kind === 'dog' ? 'dog' : 'pet'}${w === 'mia' ? '.shy' : ''}`)));
     const at = catGroup.position.clone().add(new THREE.Vector3(0, 0.4, 0));
     if (personality !== 'shy' || isOwner()) {
       v.pets += 1; content.saveVisitor(v);
       burst(heartTex, at, 4, { up: 0.6 });
-      if (personality === 'shy') { toast(`${name}：${t('mia.owner')}`); return 'love'; }
+      if (personality === 'shy') { toast(`${name}：${say('mia.owner')}`); return 'love'; }
       const roll = v.pets % 3 === 0;
-      toast(`${name}：${roll ? t('cat.roll') : t('cat.say')[v.pets % 4]}`);
+      toast(`${name}：${roll ? say('cat.roll') : say('cat.say')[v.pets % 4]}`);
       return roll ? 'roll' : 'love';
     }
     v.miaTries = (v.miaTries || 0) + 1; content.saveVisitor(v);
     // a visitor who keeps coming back (and keeps trying gently) is slowly accepted
     if (v.visits >= 3 && v.miaTries >= 6) {
       burst(heartTex, at, 1, { up: 0.4 });
-      toast(`${name}：${t('mia.trust')}`);
+      toast(`${name}：${say('mia.trust')}`);
       return 'sniff';
     }
     burst(angryTex, at, 1, { up: 0.5, size: 0.16, life: 1 });
     const swipe = v.miaTries % 3 === 2;
-    toast(`${name}：${swipe ? t('mia.swipe') : t('mia.hiss')}`);
+    toast(`${name}：${swipe ? say('mia.swipe') : say('mia.hiss')}`);
     return swipe ? 'swipe' : 'hiss';
   }
   function wave() {

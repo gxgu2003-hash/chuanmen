@@ -1,6 +1,6 @@
 // Admin tab: site info (name, bio, links, playlist, cats, booking link).
 import { h, toast } from '../dom.js';
-import { loadSite, saveSite, hasLocalSite } from '../content.js';
+import { loadSite, saveSite, hasLocalSite, isCloud } from '../content.js';
 
 // rows editor: [{a, b}] with two inputs per row
 function rows(items, keys, labels) {
@@ -67,7 +67,7 @@ export async function render(root) {
       L('预约链接', f.calLink)),
     h('h3', { class: 'ad-h3' }, '社交链接（名片上显示）'), links.el,
     h('h3', { class: 'ad-h3' }, '唱片架'), playlist.el,
-    h('h3', { class: 'ad-h3' }, '两只猫'), cats.el,
+    isCloud() ? null : h('h3', { class: 'ad-h3' }, '两只猫'), isCloud() ? null : cats.el, // 串门: 编辑房间 → 宠物
     h('h3', { class: 'ad-h3' }, '更早的故事（时间轴上慢慢解锁）'),
     h('div', { class: 'pg-card' },
       L('从哪天开始对所有人公开', story.from, '比如上大学那天。比它早的帖子，新访客在时间轴上只看到一个“？”。不填就全部公开。'),
