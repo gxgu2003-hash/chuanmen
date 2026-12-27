@@ -129,6 +129,11 @@ async function topic(id) {
 export const loadSite = () => topic('site');
 const of = (id, scene) => (scene ? `${id}:${scene}` : id);
 export const loadRoom = async (scene) => (await topic(of('room', scene))) ?? (scene || loggedInAsOwner() ? null : topic('room-open')); // how a scene is arranged ('' = the house itself)
+// Houses that are built. Someone whose home is private shows no 'house' row, but always has a 'scenes' row.
+export async function builtWorlds() {
+  const rows = ok(await sb.from('site').select('world').in('id', ['house', 'scenes']));
+  return new Set([...rows.map((r) => r.world), ...houses.filter((w) => w.admin).map((w) => w.id)]);
+}
 export const loadHouse = (scene) => topic(of('house', scene)); // which room it is
 export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'scenes'); // the database gives the first to nobody else
 // all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.

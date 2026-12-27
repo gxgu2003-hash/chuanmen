@@ -240,6 +240,7 @@ let ahead; // gate.js already looked: the answer is used once more
 export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } return C ? C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); }
 export async function peekHouse() { ahead = undefined; return (ahead = await loadHouse()); }
 // The admin's house is the cottage this site began with. Everybody else makes a house first (setup.js).
+export async function builtWorlds() { return cloud().builtWorlds(); }
 export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
 export async function askRoom(body) { return cloud().askRoom(body); }
 export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) { await C.saveHouse(house, scene); return localStorage.removeItem(NO_HOUSE()); } writeKey(inScene(KEYS.house, scene), house); }

@@ -9,7 +9,13 @@ export function showNeighbours() {
   const line = (w) => h(w.here ? 'div' : 'a', { class: 'nb-house' + (w.here ? ' here' : ''), href: w.here ? null : content.pageUrl('index.html', w.id) },
     h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.mine ? '我的家' : T`${w.name}的家`), h('span', {}, w.here ? '你在这里' : w.mine ? '回家' : '去串门'));
   const inviteBox = h('div', { class: 'nb-invite' });
-  const box = modal(h('h3', {}, '串门'), h('div', { class: 'nb-list' }, list.map(line)),
+  const rows = h('div', { class: 'nb-list' }, list.map(line));
+  // Somebody who signed up but has no house yet is listed too, and says so; there is nothing to visit.
+  content.builtWorlds().then((built) => list.forEach((w, i) => {
+    if (built.has(w.id) || w.mine) return;
+    rows.children[i].replaceWith(h('div', { class: 'nb-house nb-empty' }, h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.name), h('span', {}, '已注册，还没搭家')));
+  })).catch((e) => console.warn(e));
+  const box = modal(h('h3', {}, '串门'), rows,
     list.length < 2 ? h('p', { class: 'lg-msg' }, '还没有邻居。把邀请链接发给朋友，他们注册后会出现在这里。') : null, inviteBox);
   if (me.admin) paintInvite(inviteBox);
 }

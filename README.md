@@ -26,6 +26,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 
 - `bun test/rules.js`：数据库规则，谁能看、谁能改。
 - `bun test/languages.js`：每句界面文字都有英文（环境变量 `TYPESCRIPT` 指向装了 `typescript` 的文件夹）。
+- `bun test/names.js`：有没有用到却忘了引入的东西（同样要 `TYPESCRIPT`）。上线前跑。
 - `bun test/server.js 5190`：网站加一个假的 Supabase，用的是真规则，可以随便注册试用。
 
 ## 重新搭一个数据库

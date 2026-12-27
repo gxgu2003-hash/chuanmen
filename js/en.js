@@ -9,7 +9,7 @@ export const EN = {
   '没找到 {}，没读 {}': '{} not found, {} unread', '这一页不对外开放': 'This page is private', '这里是网站主人写东西的地方。想看作品，请回到小屋。': 'This is where the owner writes. To look around, go back to the house.',
   '回到小屋': 'Back to the house', '再试一次': 'Try again', '访客现在什么也看不到': 'Visitors cannot see anything right now', '{}的家今天不开门': '{}’s house is closed today',
   '你把所有场景都设成了私密。': 'You made every place private.', '主人把场景都设成了私密，过几天再来吧。': 'Every place here is private for now. Come back another day.', '回到主人模式': 'Back to owner mode',
-  '{}的家还在搭': '{}’s house is still being built', '过几天再来串门吧。': 'Come back in a few days.', '现在连不上': 'Cannot connect', '可能是网络的问题。': 'It may be the network.',
+  '{}的家还在搭': '{}’s house is still being built', '已注册，还没搭家': 'Signed up, no house yet', 'TA 已经注册了，小屋还没搭好。过几天再来串门吧。': 'They have signed up, but the house is not ready yet. Come back in a few days.', '现在连不上': 'Cannot connect', '可能是网络的问题。': 'It may be the network.',
   '这个链接用过或者过期了。直接登录试试；进不去就再发一封': 'This link was used or has expired. Try logging in; if that fails, send a new email',
   '邀请码不对，或者已经用完了': 'That invite code is wrong or used up', '邮箱或密码不对': 'Wrong email or password', '这个邮箱注册过了，直接登录就行': 'This email already has an account. Just log in', '密码太短或太简单，至少 8 位': 'The password is too short or too simple. Use at least 8 characters',
   '新密码和旧的一样': 'The new password is the same as the old one', '两次输入的密码不一样': 'The two passwords do not match', '试得太频繁了，过一会儿再来': 'Too many tries. Wait a little and try again', '邮箱好像写错了': 'That email does not look right', '网络连不上，等一下再试': 'No connection. Try again in a moment',
