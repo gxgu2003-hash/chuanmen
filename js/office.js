@@ -2,6 +2,9 @@
 // a black office chair; a curved monitor, a big monitor and a small laptop. Low partitions around it.
 import * as THREE from 'three';
 import { B, C, S, group, mat, canvasTex, shadows } from './kit.js';
+import { createRoom, partOf } from './room.js';
+import { T } from './walls.js';
+import { fixedPlan } from './house.js';
 
 export const OFFICE_ORIGIN = { x: -7.4, z: 0.6 };
 const OAK = '#d7b07c', OAK_EDGE = '#c49a66';
@@ -88,34 +91,50 @@ export function buildOffice(scene) {
   // carpet platform + low partitions
   B(root, 3.6, 0.3, 3.0, '#7f858c', 1.5, -0.3, 1.2, 0.01);
   B(root, 3.5, 0.01, 2.9, '#9aa1a9', 1.5, 0, 1.2, 0.004);
-  const part = (w, x, z, rot) => { const pg = group(root, x, 0, z, rot); B(pg, w, 1.25, 0.06, '#b9c0c7', 0, 0, 0, 0.02); B(pg, w, 0.04, 0.08, '#8e959c', 0, 1.25, 0, 0.01); return pg; };
-  part(3.4, 1.5, -0.25, 0);
-  part(2.9, -0.22, 1.2, Math.PI / 2);
-  // pinned things on the partition
-  for (const [x, c] of [[0.4, '#fff3c4'], [0.6, '#cfe3ee'], [1.15, '#f2c4cf']]) B(root, 0.14, 0.14, 0.005, c, x, 0.95, -0.215, 0.002);
+  // Things can hang on the partitions, so room.js sees them as walls (thinner than the real ones, never cut, no windows).
+  const partitions = [];
+  const part = (id, a, len, dir, n) => {
+    const pg = group(root, a[0] + (dir[0] * len) / 2, 0, a[1] + (dir[1] * len) / 2, dir[0] ? 0 : Math.PI / 2);
+    B(pg, len, 1.25, 0.06, '#b9c0c7', 0, 0, 0, 0.02); B(pg, len, 0.04, 0.08, '#8e959c', 0, 1.25, 0, 0.01);
+    pg.userData.noBake = true;
+    const back = T / 2 - 0.03, out = new THREE.Vector3(n[0], 0, n[1]); // from the middle of the partition to where a full wall would have its middle
+    partitions.push({ id, group: pg, a: [a[0] + n[0] * back, a[1] + n[1] * back], len, dir, n: out, top: () => 1.29, interior: false, openings: [], full: { visible: true } });
+  };
+  part('north', [-0.2, -0.25], 3.4, [1, 0], [0, -1]);
+  part('west', [-0.22, -0.25], 2.9, [0, 1], [-1, 0]);
+  const room = createRoom(root, partitions, fixedPlan({ x0: -0.2, x1: 3.2, z0: -0.2, z1: 2.65, h: 1.6 }, { put: [2.4, 0, 2.0], wallNames: { north: '后面的隔板', west: '左边的隔板' } }));
+  const item = room.add; // every piece can be moved, resized or put away in 编辑房间
 
-  const desk = hot('office', group(root, 0, 0, 0));
+  // pinned things on the partition
+  [[0.4, '#fff3c4'], [0.6, '#cfe3ee'], [1.15, '#f2c4cf']].forEach(([x, c], i) => B(item('office-slip-' + (i + 1), `小纸条 ${i + 1}`, group(root, x, 0.95, -0.215), { cat: 'wall', wall: 'north' }), 0.14, 0.14, 0.005, c, 0, 0, 0, 0.002));
+
+  const desk = hot('office', item('office-desk', '工位的桌子', group(root, 0, 0, 0)));
+  desk.userData.primary = true;
+  const onDesk = (id, name, x, z, r = 0) => hot('office', item('office-' + id, name, group(desk, x, 0.74, z, r), { cat: 'top' }));
   lDesk(desk);
-  curvedMonitor(group(desk, 0.72, 0.74, 0.18));
-  const big = group(desk, 1.55, 0.74, 0.95, -Math.PI / 2); flatMonitor(big, 0.66, 0.38);
-  const lap = group(desk, 0.22, 0.74, 0.4, 0.35); smallLaptop(lap);
-  B(desk, 0.38, 0.02, 0.13, '#2b2a2d', 0.72, 0.74, 0.5, 0.006);
-  B(desk, 0.06, 0.025, 0.09, '#2b2a2d', 1.0, 0.74, 0.52, 0.02);
-  C(desk, 0.04, 0.035, 0.09, '#f3f0e9', 1.25, 0.74, 0.3, 10);
-  const pl = group(desk, 1.72, 0.74, 0.15);
+  curvedMonitor(onDesk('curved', '曲面屏', 0.72, 0.18));
+  flatMonitor(onDesk('monitor', '显示器', 1.55, 0.95, -Math.PI / 2), 0.66, 0.38);
+  smallLaptop(onDesk('laptop', '笔记本电脑', 0.22, 0.4, 0.35));
+  B(onDesk('keyboard', '键盘', 0.72, 0.5), 0.38, 0.02, 0.13, '#2b2a2d', 0, 0, 0, 0.006);
+  B(onDesk('mouse', '鼠标', 1.0, 0.52), 0.06, 0.025, 0.09, '#2b2a2d', 0, 0, 0, 0.02);
+  C(onDesk('cup', '杯子', 1.25, 0.3), 0.04, 0.035, 0.09, '#f3f0e9', 0, 0, 0, 10);
+  const pl = onDesk('plant', '小绿植', 1.72, 0.15);
   C(pl, 0.06, 0.05, 0.09, '#efe6d2', 0, 0, 0, 8);
   for (let i = 0; i < 5; i++) S(pl, 0.05, i % 2 ? '#6fae54' : '#5f9c4a', Math.cos(i) * 0.04, 0.12 + (i % 2) * 0.04, Math.sin(i) * 0.04, 0);
   lamps.push({ pos: new THREE.Vector3(OFFICE_ORIGIN.x + 0.9, 1.6, OFFICE_ORIGIN.z + 0.8), color: '#f1f4ff', power: 1.6 });
 
-  const chair = group(root, 0.84, 0, 1.12, -0.75); officeChair(chair);
+  officeChair(item('office-chair', '办公椅', group(root, 0.84, 0, 1.12, -0.75)));
 
   // name plate
   const tag = canvasTex(160, 40, (c, w, h) => { c.fillStyle = '#2b2a2d'; c.fillRect(0, 0, w, h); c.fillStyle = '#f3f0e9'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('Xiang · 工位', w / 2, 27); });
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: tag }));
-  plate.position.set(1.5, 1.12, -0.215); root.add(plate);
+  item('office-plate', '名牌', group(root, 1.5, 1.12, -0.215), { cat: 'wall', wall: 'north' }).add(plate);
+  room.finish();
 
   shadows(root);
   const at = (x, y, z) => new THREE.Vector3(OFFICE_ORIGIN.x + x, y, OFFICE_ORIGIN.z + z);
   const spots = { office: { pos: at(0.84, 0, 1.12), rotY: 2.39, pose: 'sit' } };
-  return { root, walls: [], hotspots, anim: [], lamps, windows: [], spots };
+  const follow = room.seat(spots.office, 'office-chair', { pose: 'stand' });
+  function setLayout(layout) { room.apply(partOf(layout, 'office')); follow(); }
+  return { root, room, setLayout, walls: [], hotspots, anim: [], lamps, windows: [], spots };
 }

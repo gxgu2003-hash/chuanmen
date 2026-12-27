@@ -73,3 +73,28 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-pair button.on { background: var(--ink); border-color: var(--ink); color: var(--card); font-weight: 600; }
 .re-field { display: grid; grid-template-columns: 64px 1fr; align-items: center; margin-top: 8px; font-size: 13px; }
 .re-field input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: 16px var(--font-body); }
+
+/* the 2D view (js/room-plan.js): a sheet of paper over the room */
+.re-plan { position: absolute; inset: 0; width: 100%; height: 100%; background: #f7f2e7; touch-action: none; user-select: none; -webkit-user-select: none; animation: re-plan-in .25s; }
+.re-plan[hidden] { display: none; }
+@keyframes re-plan-in { from { opacity: 0; } }
+.re-plan text { font: 600 13px var(--font-body); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.pl-floor { fill: #fffdf7; stroke: none; }
+.pl-item { fill: #e9dcc4; stroke: #bda988; stroke-width: 1; }
+.pl-rug { fill: #f3ebdb; stroke: #d8c9ac; stroke-width: 1; stroke-dasharray: 3 3; }
+.re-plan .pl-name { font-size: 10px; font-weight: 400; fill: #7d6a4e; }
+.pl-wall { stroke: #4a3b30; stroke-linecap: square; }
+.pl-window { stroke: #a9d3e6; }
+.pl-door { stroke: #f7f2e7; }
+.pl-open { stroke: #b7a58a; stroke-width: 2; stroke-dasharray: 5 5; }
+.pl-grip { fill: #fff; stroke: #4a3b30; stroke-width: 2; }
+.pl-picked { stroke: #e5822a; stroke-width: 8; stroke-linecap: round; }
+.pl-dim { stroke: #2f77b5; stroke-width: 1.5; }
+.pl-room { fill: #fffdf7; opacity: .85; } .pl-room-t { fill: #4a3b30; }
+.pl-len { fill: #e5822a; } .pl-len-t { fill: #fff; }
+.pl-num { fill: #2f77b5; } .pl-num-t { fill: #fff; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .re.drawn { height: 262px; }
+  body.editing:has(.re.drawn) #scene { bottom: 248px; }
+  body.editing:has(.re.drawn) .toast { bottom: 274px; }
+}

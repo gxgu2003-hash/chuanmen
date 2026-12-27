@@ -51,7 +51,7 @@ export function registerRoom(layout) {
   for (let i = POSTABLE.length - 1; i >= 0; i--) if (POSTABLE[i].piece) POSTABLE.splice(i, 1);
   for (const [key, c] of Object.entries(layout?.content || {})) {
     if (!c?.name) continue; // kept after it is closed again, so its posts still know where they belong
-    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: 'home', piece: true };
+    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: Object.keys(SCENES).find((s) => key.startsWith(s + '-')) || 'home', piece: true };
     OBJECTS[itemObjectId(key)] = o;
     POSTABLE.push({ id: itemObjectId(key), ...o });
   }

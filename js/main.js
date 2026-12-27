@@ -90,9 +90,13 @@ function viewPose(name) {
     narrow *= Math.max(1, widest(s) / widest(ORIGINAL), lengthOf(s) / lengthOf(ORIGINAL));
   }
   if (name === 'garden') t.z += lengthOf(s) - lengthOf(ORIGINAL);
+  if (name === 'studio' && studio) {
+    const a = studio.room.size, o = studio.room.plan.original;
+    t.x += (a.w - o.w) / 2; t.z += (a.d - o.d) / 2; narrow *= Math.max(1, a.w / o.w, a.d / o.d);
+  }
   return { target: t, pos: t.clone().add(new THREE.Vector3(...v.offset).multiplyScalar(narrow)) };
 }
-let currentView = 'home';
+let currentView = 'home', studio = null; // the studio is built below
 { const p = viewPose('home'); camera.position.copy(p.pos); controls.target.copy(p.target); }
 
 let fly = null;
@@ -119,9 +123,13 @@ scene.add(sun, sun.target);
 
 /* ---------------- world: home + garden, studio, office ---------------- */
 const world = buildWorld(scene, { posts: [] });
-const studio = buildStudio(scene);
+studio = buildStudio(scene);
 const office = buildOffice(scene);
 const areas = [world, studio, office];
+const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
+function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
+const opens = (it) => it.room.objectOf(it); // the object a piece opens, or null
+const allPieces = () => rooms.flatMap((r) => [...r.items.values()]);
 const allWalls = areas.flatMap((a) => a.walls);
 const hotspots = areas.flatMap((a) => a.hotspots);
 const spots = Object.assign({}, ...areas.map((a) => a.spots));
@@ -141,26 +149,26 @@ for (const h of hotspots) {
 }
 // What opens can be changed in 编辑房间 (room.js: objectOf). For one object: every group on show that opens it, the main one first.
 function groupsOf(id) {
-  const out = [], room = world.room;
+  const out = [], pieces = allPieces();
   for (const h of hotspots) {
     if (h.id !== id) continue;
-    const it = room.pieceOf(h.group);
-    if (it ? room.objectOf(it) !== id : room.isClosed(id)) continue;
+    const it = pieceOf(h.group);
+    if (h.group.userData.holder ? !pieces.some((p) => p.hs === id && opens(p) === id) : it ? opens(it) !== id : world.room.isClosed(id)) continue;
     if (h.group === hsById.get(id)) out.unshift(h.group); else out.push(h.group);
   }
-  for (const it of room.items.values()) if (!it.hs && room.objectOf(it) === id) out.push(it.body);
+  for (const it of pieces) if (!it.hs && opens(it) === id) out.push(it.body);
   return out;
 }
 const groupOf = (id) => groupsOf(id)[0] || hsById.get(id) || null;
 function objectAt(mesh) { // the object a mesh opens, or null
-  const it = world.room.pieceOf(mesh);
-  if (it) return world.room.objectOf(it);
+  const it = pieceOf(mesh);
+  if (it) return opens(it);
   const id = mesh.userData.hs;
   return id && !world.room.isClosed(id) ? id : null;
 }
 // merge everything that never moves or gets clicked into a few big meshes (much less work per frame)
 for (const a of areas) bakeStatic(a.root);
-world.room.bake(); // each piece of furniture on its own, so it can still be moved
+for (const r of rooms) r.bake(); // each piece of furniture on its own, so it can still be moved
 for (const h of hotspots) bakeStatic(h.group);          // inside each clickable thing too (moving parts are marked noBake)
 for (const w of allWalls) { bakeStatic(w.full); bakeStatic(w.stub); }
 for (const h of hotspots) h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; }); // merged meshes need their tag too
@@ -246,8 +254,8 @@ function hoverTarget(hit) {
   if (!hit) return null;
   const o = hit.object;
   if (o.userData.thing) { // a photo card on a shelf
-    const it = world.room.pieceOf(o);
-    return it && !world.room.objectOf(it) ? null : { kind: 'thing', id: o.userData.thing };
+    const it = pieceOf(o);
+    return it && !opens(it) ? null : { kind: 'thing', id: o.userData.thing };
   }
   const id = objectAt(o);
   if (id) return { kind: 'hs', id };
@@ -552,7 +560,7 @@ function addSparkle(id) {
 }
 function placeSparkles() {
   const ids = new Set([...hsById.keys()].filter((id) => OBJECTS[id]));
-  for (const it of world.room.items.values()) { const id = world.room.objectOf(it); if (id) ids.add(id); }
+  for (const it of allPieces()) { const id = opens(it); if (id) ids.add(id); }
   for (const id of ids) if (!sparkles.children.some((s) => s.userData.id === id)) addSparkle(id);
   for (const s of sparkles.children) {
     const g = groupsOf(s.userData.id).find(visibleChain), box = new THREE.Box3();
@@ -631,13 +639,13 @@ function showRoom(layout) {
   shownRoom = key;
   setHover(null);
   registerRoom(layout);
-  world.setLayout(layout);
+  for (const a of areas) a.setLayout(layout);
   if (houseSize !== world.room.size) {
     const start = houseSize === ORIGINAL && !play; // still opening the page: start from the right place
     houseSize = world.room.size;
     if (start) { const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target); }
   }
-  openedPieces = [...world.room.items.values()].filter((it) => !it.hs && world.room.objectOf(it)).map((it) => it.body);
+  openedPieces = allPieces().filter((it) => !it.hs && opens(it)).map((it) => it.body);
   for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
   placeSparkles();
   if (!editor.isOpen()) settle();
@@ -647,18 +655,27 @@ function settle() { // nobody is left sitting in the air
   tick(true);
 }
 const hideForEditing = (on) => { for (const c of cats) c.g.visible = !on; notesGroup.visible = world.beam.visible = !on; controls.minDistance = on ? 1.4 : 2.5; };
+const roots = areas.map((a) => a.root);
+const stay = (p, n) => () => ({ pos: p.clone(), normal: n.clone() });
+const inScene = (id, title, name, room, more) => ({ id, title, name, room, roots, noteAnchor: (p, n) => room.noteAnchor(p, n) || stay(p, n), ...more });
+for (const it of allPieces()) it.plays = !!it.group.userData.play; // the watering can already does something when clicked
+// 编辑房间 edits the scene on show
+const editable = {
+  home: inScene('home', '编辑房间', '房间', world.room, { noteAnchor: world.noteAnchor }),
+  garden: inScene('garden', '编辑菜园', '菜园', world.garden),
+  studio: inScene('studio', '编辑工作室', '工作室', studio.room),
+  office: inScene('office', '编辑公司', '公司', office.room),
+};
 const editor = createRoomEditor({
-  world, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
+  scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: () => data.notes, moveNote: content.moveNote,
-  // clickable things that are not pieces of furniture in the house: the front door, the garden, the studio, the office
-  others: [...hsById].filter(([id, g]) => OBJECTS[id] && !world.room.pieceOf(g)).map(([id, group]) => ({ id, group })),
-  onOpen: () => { setHover(null); goView('home'); hideForEditing(true); tick(true); },
-  onClose: () => { hideForEditing(false); settle(); goView('home'); refreshNotes(); },
+  onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
+  onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
 });
 placeSparkles();
-$('#owner-room').addEventListener('click', () => { if (owner()) editor.start(data.room); });
+$('#owner-room').addEventListener('click', () => { if (owner()) editor.start(data.room, currentView); });
 
 let placing = null, ghost = null;
 function startPlacing(draft) {
@@ -776,7 +793,10 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const paintScenes = () => document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b.dataset.scene === currentView));
+const paintScenes = () => {
+  document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b.dataset.scene === currentView));
+  $('#owner-room').textContent = editable[currentView].title;
+};
 function goView(name) {
   if (!VIEWS[name]) return;
   currentView = name;
@@ -878,7 +898,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene, camera, editor, room: world.room, think: showThought,
+  scene, camera, editor, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });

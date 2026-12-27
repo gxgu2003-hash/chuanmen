@@ -35,7 +35,7 @@ python serve.py 5174
 |---|---|
 | `index.html`, `js/main.js` | 3D 小屋主页面 |
 | `js/world.js`, `js/studio.js`, `js/office.js`, `js/avatar.js`, `js/kit.js` | 建模 |
-| `js/room.js`, `js/room-editor.js`, `js/house.js`, `js/furniture.js`, `js/walls.js` | 编辑房间：房子的尺寸（`house.js`），每件家具、窗户、门的位置、尺寸和款式，以及点它能不能打开（`content`）。布局存在 `site` 表 id 为 `room` 的一行 |
+| `js/room.js`, `js/room-editor.js`, `js/room-plan.js`, `js/house.js`, `js/furniture.js`, `js/walls.js` | 编辑房间（家、菜园、工作室、公司，看着哪个就编辑哪个）：尺寸（`house.js`），在平面图上拖（`room-plan.js`），每件家具、窗户、门的位置、尺寸和款式，以及点它能不能打开（`content`）。布局存在 `site` 表 id 为 `room` 的一行，菜园、工作室、公司各占其中一块 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |

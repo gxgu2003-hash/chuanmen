@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { B, C, S, group, mat, glass, canvasTex, rng, shadows, bakeStatic } from './kit.js';
 import { addWall } from './walls.js';
 import { COL, plant, books, woodChair } from './furniture.js';
-import { createRoom } from './room.js';
-import { ORIGINAL, wallSpecs, eastOf, widest, lengthOf, ridgeX, shiftU, shiftBox } from './house.js';
+import { createRoom, partOf } from './room.js';
+import { ORIGINAL, wallSpecs, eastOf, widest, lengthOf, ridgeX, shiftBox, housePlan, fixedPlan } from './house.js';
 
 // The furniture below is placed in the house as built; when I change its size (house.js), room.js moves it along.
 const ROOM_W = ORIGINAL.w, ROOM_L = lengthOf(ORIGINAL);
@@ -316,7 +316,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const anim = [];
   const lamps = [];
   const windows = [];
-  const room = createRoom(root, walls, (size) => resize(size)); // every piece below can be moved, resized, restyled or put away (room.js)
+  const room = createRoom(root, walls, housePlan, (size) => resize(size)); // every piece below can be moved, resized, restyled or put away (room.js)
   const item = room.add;
   const hot = (id, g) => { g.userData.hotspot = id; hotspots.push({ id, group: g }); return g; };
   const count = (obj) => posts.filter((p) => p.object === obj).length;
@@ -601,6 +601,11 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const yard = group(root), side = group(root); // yard: moves with the back wall; side: moves with the east wall
   yard.userData.noBake = side.userData.noBake = true;
   const deck = group(yard);
+  // the garden's own pieces; measured inside the yard, so they step back together with it
+  const DECK_Y = -0.02, onDeck = (x, z) => x > -0.15 && x < 4.3 && z < ROOM_L + 2.3;
+  const garden = createRoom(yard, [], fixedPlan({ x0: -3, x1: 6.5, z0: ROOM_L + 0.2, z1: 14.5, h: 3 },
+    { ground: (x, z) => (onDeck(x, z) ? DECK_Y : -0.3), put: [1.9, DECK_Y, ROOM_L + 1.2] }));
+  const out = garden.add;
   const dz0 = ROOM_L + 0.12, dz1 = ROOM_L + 2.3, dx0 = -0.15, dx1 = 4.3;
   for (let x = dx0, i = 0; x < dx1 - 0.01; x += 0.14, i++) B(deck, 0.13, 0.04, dz1 - dz0, i % 2 ? DECK : DECK2, x + 0.065, -0.06, (dz0 + dz1) / 2, 0.006);
   B(deck, dx1 - dx0, 0.24, dz1 - dz0, '#6e3a28', (dx0 + dx1) / 2, -0.3, (dz0 + dz1) / 2, 0.01);
@@ -616,11 +621,11 @@ export function buildWorld(scene, { posts = [] } = {}) {
   rail(dx1, dz0, dx1, dz1);
   rail(dx0, dz1, dx1, dz1, [1.6, 2.4]);
   B(deck, 0.8, 0.12, 0.34, DECK2, 2.15, -0.3, dz1 + 0.17, 0.01);
-  plant(deck, 0.2, -0.02, dz1 - 0.3, 2.4, '#c97a55');
-  plant(deck, 4.0, -0.02, dz0 + 0.3, 2.8, '#b9653f');
-  const dc1 = group(deck, 2.9, -0.02, ROOM_L + 1.1, -2.4); woodChair(dc1);
-  const dc2 = group(deck, 3.75, -0.02, ROOM_L + 1.4, 2.2); woodChair(dc2);
-  const dt = group(deck, 3.35, -0.02, ROOM_L + 1.0);
+  plant(out('garden-plant-1', '露台盆栽 1', group(deck, 0.2, DECK_Y, dz1 - 0.3)), 0, 0, 0, 2.4, '#c97a55');
+  plant(out('garden-plant-2', '露台盆栽 2', group(deck, 4.0, DECK_Y, dz0 + 0.3)), 0, 0, 0, 2.8, '#b9653f');
+  const dc1 = out('garden-chair-1', '露台椅子 1', group(deck, 2.9, DECK_Y, ROOM_L + 1.1, -2.4)); woodChair(dc1);
+  const dc2 = out('garden-chair-2', '露台椅子 2', group(deck, 3.75, DECK_Y, ROOM_L + 1.4, 2.2)); woodChair(dc2);
+  const dt = out('garden-table', '露台圆桌', group(deck, 3.35, DECK_Y, ROOM_L + 1.0));
   C(dt, 0.28, 0.28, 0.03, DECK2, 0, 0.5, 0, 12); C(dt, 0.03, 0.05, 0.5, DECK2, 0, 0, 0, 6);
   C(dt, 0.04, 0.035, 0.08, '#f3f0e9', 0.08, 0.53, 0.05, 8);
   // string lights along the deck rail
@@ -632,12 +637,13 @@ export function buildWorld(scene, { posts = [] } = {}) {
     bulbs.push(b);
   }
 
-  const garden = hot('garden', group(yard));
+  const plot = hot('garden', group(yard)); // all the beds together; each bed is a piece of its own
+  plot.userData.holder = true;
   const gz = dz1 + 0.75;
   const plants = [];
   const beds = [[0.15, gz, 'lettuce'], [1.95, gz, 'tomato'], [3.75, gz, 'carrot'], [0.15, gz + 1.3, 'tomato'], [1.95, gz + 1.3, 'carrot'], [3.75, gz + 1.3, 'lettuce']];
   beds.forEach(([x, z, k], i) => {
-    const bed = gardenBed(group(garden, x, -0.3, z), 1.5, 0.62, k, 3 + i);
+    const bed = gardenBed(hot('garden', out('garden-bed-' + (i + 1), `菜畦 ${i + 1}`, group(plot, x, -0.3, z))), 1.5, 0.62, k, 3 + i);
     // all the plants of one bed become one mesh that grows as a whole
     const kids = bed.children.slice(2);
     const pg = group(bed, 0, 0.27, 0);
@@ -657,16 +663,17 @@ export function buildWorld(scene, { posts = [] } = {}) {
   fence(fx0, fz0, fx0, fz1); fence(fx1, fz0, fx1, fz1); fence(fx0, fz1, fx1, fz1);
   fence(fx0, fz0, fx1, fz0, [2.75, 3.55]);
   // a lemon tree in the corner
-  const lemon = tree(yard, 5.6, fz1 - 0.2, 1.0, 21);
+  const lemon = out('garden-lemon', '柠檬树', tree(yard, 5.6, fz1 - 0.2, 1.0, 21));
   for (let i = 0; i < 7; i++) S(lemon, 0.05, '#f3d34a', Math.cos(i * 1.7) * 0.35, 1.0 + (i % 3) * 0.22, Math.sin(i * 1.7) * 0.35, 0);
   // the watering can: visitors can water the garden (see js/play.js)
-  const can = group(yard, 1.1, -0.3, fz0 - 0.2);
+  const can = out('garden-can', '浇水壶', group(yard, 1.1, -0.3, fz0 - 0.2));
   can.userData.play = 'water';
   C(can, 0.1, 0.11, 0.22, '#4fa3a5', 0, 0, 0, 10);
   const spout = C(can, 0.015, 0.022, 0.24, '#4fa3a5', 0.14, 0.1, 0, 6); spout.rotation.z = -0.9;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 5, 10, Math.PI), mat('#3f8f91')); handle.position.y = 0.22; can.add(handle);
   for (let i = 0; i < 4; i++) { const st = C(yard, 0.16, 0.17, 0.04, '#c8bfb2', 2.15 + (i % 2) * 0.12, -0.3, dz1 + 0.55 + i * 0.0, 8); st.scale.z = 0.8; }
-  tree(root, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); tree(yard, -1.9, 7.4, 1.0, 3); tree(yard, -1.8, 11.5, 1.3, 4); tree(yard, 3.0, 13.6, 1.5, 5);
+  tree(root, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); 
+  [[-1.9, 7.4, 1.0, 3], [-1.8, 11.5, 1.3, 4], [3.0, 13.6, 1.5, 5]].forEach(([x, z, s, k], i) => out('garden-tree-' + (i + 1), `树 ${i + 1}`, tree(yard, x, z, s, k)));
   for (const [p, x, z, s] of [[root, -0.9, 3.4, 0.35], [side, 4.6, 3.6, 0.3], [side, 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
 
   // garden growth: 0 → 1 makes the plants fuller (driven by visitors watering)
@@ -694,7 +701,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(globe, 0.04, 0.05, 0.015, '#c9a24a', 0, 0, 0, 8); C(globe, 0.006, 0.006, 0.05, '#c9a24a', 0, 0.015, 0, 5);
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
-  room.finish();
+  room.finish(); garden.finish();
   bakeStatic(yard); bakeStatic(side);
   for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
 
@@ -736,10 +743,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   /* the little me, the cats and the lamp light follow the furniture they belong to */
   const follow = [];
   const at = (id, v, fn) => { const where = room.anchor(id, v.x, v.y, v.z); follow.push(() => fn(where())); };
-  const me = (name, id, gone) => {
-    const s = spots[name], home = { pos: s.pos.clone(), rotY: s.rotY, pose: s.pose };
-    at(id, home.pos, (w) => { if (w) { s.pos.copy(w.pos); s.rotY = home.rotY + w.turn; s.pose = home.pose; } else { s.pos.copy(gone.pos || home.pos); s.rotY = home.rotY; s.pose = gone.pose; } });
-  };
+  const me = (name, id, gone) => follow.push(room.seat(spots[name], id, gone));
   me('desk', 'desk-chair', { pose: 'stand' });
   me('bed', 'bed-grey', { pose: 'sleep', pos: new THREE.Vector3(1.45, 0.03, 2.6) }); // no bed: she sleeps on the floor
   me('kitchen', 'stove', { pose: 'stand' });
@@ -760,26 +764,14 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const inHouse = (x, z, y = 0) => { const [dx, dz] = shiftBox([x, x, z, z], ORIGINAL, room.size); return new THREE.Vector3(x + dx, y, z + dz); };
   // A sticky note on a wall, on the floor or in the yard: the returned function says where it is after the house changed size.
   function noteAnchor(p, n) {
-    const from = room.size, back = away;
-    for (const w of walls) {
-      if (!w.id || !w.group.visible) continue;
-      const { u, inset } = room.onWall(w, p.x, p.z);
-      if (u < -0.1 || u > w.len + 0.1 || p.y < 0 || Math.min(Math.abs(inset), Math.abs(inset + 0.1)) > 0.05 || Math.abs(n.dot(w.n)) < 0.7) continue;
-      const out = n.dot(w.n) > 0 ? 1 : -1;
-      return () => {
-        const to = Math.max(0.1, Math.min(w.len - 0.1, shiftU(w.id, u, from, room.size))), q = room.wallPose(w, to, inset);
-        return { pos: new THREE.Vector3(q.x, Math.min(p.y, w.top(to) - 0.12), q.z), normal: w.n.clone().multiplyScalar(out) };
-      };
-    }
-    const E = widest(from), L = lengthOf(from);
-    if (p.x > 0 && p.x < E && p.z > 0 && p.z < L) return () => { const [dx, dz] = shiftBox([p.x, p.x, p.z, p.z], from, room.size); return { pos: new THREE.Vector3(p.x + dx, p.y, p.z + dz), normal: n.clone() }; };
-    if (p.z > L && p.x > -3 && p.x < 6.5) return () => ({ pos: new THREE.Vector3(p.x, p.y, p.z + away - back), normal: n.clone() });
-    return () => ({ pos: p.clone(), normal: n.clone() });
+    const back = away, L = lengthOf(room.size);
+    return room.noteAnchor(p, n) || (() => ({ pos: new THREE.Vector3(p.x, p.y, p.z + (p.z > L && p.x > -3 && p.x < 6.5 ? away - back : 0)), normal: n.clone() }));
   }
 
   const catWhere = catPlaces.map((c) => (c.on ? room.anchor(c.on, ...c.p) : null));
   function setLayout(layout) {
     room.apply(layout);
+    garden.apply(partOf(layout, 'garden'));
     for (const f of follow) f();
     catSpots.length = 0;
     catPlaces.forEach((c, i) => {
@@ -789,5 +781,5 @@ export function buildWorld(scene, { posts = [] } = {}) {
   }
   setLayout(null);
 
-  return { root, room, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
+  return { root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
 }

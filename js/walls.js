@@ -8,7 +8,7 @@ const WHITE = '#f3f0e9', OFFWHITE = '#e8e2d6', METAL = '#9aa1a8', DARK = '#6e4c3
 
 // [id, name] of every look a window or a door can have; the first one is the original.
 export const WINDOW_STYLES = [['two', '两扇窗'], ['grid', '格子窗'], ['round', '圆窗'], ['tall', '落地窗']];
-export const DOOR_STYLES = [['glass', '玻璃门'], ['wood', '木门'], ['half', '半玻璃门'], ['arch', '拱门']];
+export const DOOR_STYLES = [['glass', '玻璃门'], ['wood', '木门'], ['half', '半玻璃门'], ['arch', '拱门'], ['open', '空门洞']];
 
 /* ---------------- outlines ---------------- */
 const isDoor = (o) => o.kind === 'door' || o.sill <= 0.001;
@@ -106,6 +106,7 @@ function windowIn(p, o, color) {
 
 function doorIn(p, o) {
   const w = o.u1 - o.u0, h = o.head, cx = (o.u0 + o.u1) / 2;
+  if (o.style === 'open') return;
   const knob = () => { C(p, 0.015, 0.015, 0.1, METAL, o.u1 - 0.1, 1.0, 0.04, 6).rotation.x = Math.PI / 2; };
   if (o.style === 'arch') {
     p.add(extrude(outline(o, 0, THREE.Shape), 0.04, mat(WOOD)));
@@ -145,7 +146,7 @@ function curtains(p, o, side) {
 // openings: [{ id, u0, u1, sill, head, kind: 'window' | 'door', style, curtain, glass, hot }], u measured from the start.
 // `hot` is a group (a clickable thing) that holds the door leaf, so it stays the same when the wall is rebuilt.
 export function addWall(parent, walls, spec) {
-  const { id, cut = 0.22, interior = false, frame } = spec;
+  const { id, cut = 0.22, interior = false, frame, doorFrame, at = [0, 0] } = spec; // at: where the room itself stands
   let len, top, side;
   const g = group(parent);
   g.userData.noBake = true;
@@ -161,6 +162,7 @@ export function addWall(parent, walls, spec) {
     w.n.set(-dz, 0, dx).normalize(); // local +z of the wall
     side = -1;                       // which local z side is the room
     if (w.n.dot(w.mid.clone().sub(new THREE.Vector3(center[0], 1, center[1]))) < 0) { w.n.negate(); side = 1; }
+    w.mid.x += at[0]; w.mid.z += at[1];
     Object.assign(w, { a, dir: real ? [dx / real, dz / real] : [1, 0], len, top, side });
   }
   place(spec);
@@ -170,7 +172,7 @@ export function addWall(parent, walls, spec) {
     w.stub = stubMesh(len, cut, openings, wallMat);
     g.add(w.full, w.stub);
     for (const o of openings) {
-      frameOf(group(w.full), o, frame || (o.kind === 'door' ? WHITE : OFFWHITE));
+      frameOf(group(w.full), o, (o.kind === 'door' && doorFrame) || frame || (o.kind === 'door' ? WHITE : OFFWHITE));
       if (o.kind === 'door') {
         if (o.glass === false) continue;
         const leaf = o.hot || group();

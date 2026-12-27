@@ -127,11 +127,6 @@ function pouf(p) {
 
 /* ---------------- bookcase: five boards, always at the same heights (things stand on them) ---------------- */
 function shelfBooks(p) { for (let i = 0; i < 5; i++) books(p, -0.36, 0.08 + i * 0.36, 0.03, 0.72 - (i % 2) * 0.25, 0.2, 30 + i); }
-function caseWhite(p) {
-  B(p, 0.79, 1.83, 0.28, COL.white, 0, 0, 0, 0.01);
-  for (let i = 0; i < 5; i++) B(p, 0.74, 0.02, 0.24, '#e7e3da', 0, 0.06 + i * 0.36, 0.02, 0.003);
-  shelfBooks(p);
-}
 function caseOf(side, board, back) {
   return (p) => {
     for (const sx of [-1, 1]) B(p, 0.03, 1.86, 0.28, side, sx * 0.38, 0, 0, 0.004);
@@ -218,7 +213,7 @@ export const KINDS = {
   bed: { name: '床', styles: [['box', '木箱床', bedBox], ['slats', '木栏床', bedSlats], ['metal', '铁架床', bedMetal]], params: { w: 1, l: 1.9, h: 0.48, duvet: '#d8c3b0', throwColor: '#f4efe4' }, add: true },
   desk: { name: '书桌', styles: [['panel', '实木书桌', deskPanel], ['steel', '铁脚书桌', deskSteel], ['drawers', '带抽屉的书桌', deskDrawers]], params: { w: 1.1, d: 0.56, h: 0.76, top: COL.wood, legs: '#a5734a' }, add: true },
   chair: { name: '椅子', styles: [['round', '圆椅', chairRound], ['wood', '木椅', woodChair], ['office', '办公椅', chairOffice], ['pouf', '圆凳', pouf]], add: true },
-  bookcase: { name: '书柜', styles: [['white', '白书柜', caseWhite], ['wood', '木书柜', caseOf('#9a6a44', '#b9824f', '#85583a')], ['ladder', '铁架书柜', caseLadder]], add: true },
+  bookcase: { name: '书柜', styles: [['white', '白书柜', caseOf(COL.white, '#e7e3da', '#ebe6dc')], ['wood', '木书柜', caseOf('#9a6a44', '#b9824f', '#85583a')], ['ladder', '铁架书柜', caseLadder]], add: true },
   rug: { name: '地毯', styles: [['round', '椭圆地毯', rugRound], ['square', '花纹地毯', rugSquare], ['stripes', '条纹地毯', rugStripes]], add: true },
   lamp: { name: '落地灯', styles: [['classic', '细杆灯', lampClassic], ['paper', '纸灯笼', lampPaper], ['tripod', '三脚灯', lampTripod]], add: true },
   plant: { name: '植物', styles: [['bushy', '小盆栽', plantBushy], ['tall', '高绿植', plantTall], ['cactus', '仙人掌', plantCactus]], add: true },
