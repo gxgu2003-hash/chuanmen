@@ -70,7 +70,7 @@ const EN = {
   books: ['Bookcase', 'Open it shelf by shelf'], dresser: ['Dresser', "What's in the drawers"], bins: ['Storage boxes', 'Little things, box by box'], notebook: ['Notebook', 'Sketches and notes'], yarn: ['Yarn basket', 'Knitting'],
   wardrobe: ['Clothes rack', 'Outfits'], music: ['Record player', 'Music I love'], guitar: ['Guitar', 'Me singing and playing'],
   kitchen: ['Fridge', 'Cooking and good food'], garden: ['Vegetable garden', 'Garden diary'],
-  timeline: ['Scroll', 'My life, laid out in time'], map: ['Travel map', 'Days on the road'], calendar: ['Wall calendar', '…wait, can I book her?'],
+  timeline: ['Scroll', 'My life, laid out in time'], map: ['Travel map', 'Days on the road'], calendar: ['Wall calendar', '…wait, can I book a chat?'],
   door: ['Front door', 'My card'], notepad: ['Notepad', 'Leave me a sticky note'], sewing: ['Sewing machine', 'Sewing projects'],
   gallery: ['Paintings', 'Crafts and artwork'], model: ['Wood model', 'Traditional architecture & structural models'],
   seal: ['Seals', 'Seals I carved'], jewelry: ['Jewelry stand', 'Handmade necklaces'], collection: ['Display board', 'Medals, merch, souvenirs'],

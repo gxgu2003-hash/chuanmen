@@ -2,9 +2,10 @@
 //
 // Two backends, same functions:
 //  - local: JSON files in /content + changes saved in this browser (localStorage). Used when js/config.js has no URL.
-//  - cloud: Supabase (js/cloud.js). Posts, ideas, notes, bookings, media live online; I log in by email link.
+//  - cloud: Supabase (js/cloud.js). Everybody logs in with email and password, has a house of their own, and can visit the others'.
+//    Everything below is about ONE house, the one on show: ?w=<house id> in the address, or my own.
 // Pages must `await ready` once before calling the synchronous helpers (isOwner, noteCounts, loadAvailability …).
-import { SUPABASE, WORLD } from './config.js';
+import { SUPABASE, PERSONAL_SITE } from './config.js';
 
 let C = null; // the cloud module once it is up
 // On my own computer, add ?local to the address to try things without touching the live database.
@@ -13,9 +14,33 @@ export const backend = SUPABASE.url && SUPABASE.anonKey && !forceLocal ? 'cloud'
 export const ready = (async () => {
   if (backend !== 'cloud') return;
   try { const m = await import('./cloud.js'); await m.init(); C = m; }
-  catch (e) { console.error('Cloud backend failed to start; falling back to local files.', e); }
+  catch (e) { console.error('Cloud backend failed to start.', e); }
+  // Members only. index.html shows the login (gate.js); every other page sends people there.
+  if (!isMember() && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
 })();
 export const isCloud = () => !!C;
+export const isMember = () => backend !== 'cloud' || !!C?.me();
+
+/* ------------------------------------------------------------------ people and houses */
+export const account = () => ({ online: !!C, loggedIn: !!C?.loggedIn(), me: C?.me() || null });
+export const houses = () => (C ? C.worlds().map((w) => ({ ...w, mine: w.id === C.me().world, here: w.id === C.world().id })) : []);
+// The address of a page about the house on show (or another one); my own needs no ?w=.
+export function pageUrl(page = 'index.html', house = C?.world()?.id) { return house && house !== C.me().world ? `${page}?w=${house}` : page; }
+export const memberName = () => C?.me()?.name || '';
+export const ownerName = () => (C ? C.world().name : '');
+export async function signIn(email, pw) { return cloud().signIn(email, pw); }
+export async function signUp(email, pw) { return cloud().signUp(email, pw); }
+export async function forgotPassword(email) { return cloud().forgot(email); }
+export async function setPassword(pw) { return cloud().setPassword(pw); }
+export async function signOut() { if (C) return C.signOut(); setOwner(false); }
+export async function join(code, name) {
+  await cloud().join(code, name);
+  if (!(await C.loadSite())) await C.saveSite({ name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, links: [], cats: [], playlist: [] });
+}
+export async function rename(name) { return cloud().rename(name); }
+export async function invite() { return C ? C.invite() : null; }
+export async function newInvite() { return cloud().newInvite(); }
+function cloud() { if (!C) throw new Error('no cloud'); return C; }
 //
 // Data shapes
 //   Post  { id, object, title, date, dateEnd?, style, tags[], cover?, summary, body(HTML), draft? }
@@ -41,6 +66,7 @@ const KEYS = {
   stories: 'xw-stories-v1',
   play: 'xw-play-v1',
   room: 'xw-local-room-v1',
+  house: 'xw-local-house-v1',
   answers: 'xw-seen-answers-v1',
   invited: 'xw-door-invited-v1',
 };
@@ -63,16 +89,19 @@ async function getJSON(path, fallback) {
   }
 }
 
+// Online, what this device remembers (visits, stories told …) is kept apart for every person and house.
+const slotKey = (key) => (C ? `cm-${key}:${C.me()?.id}:${C.world()?.id}` : key);
+const putKey = (key, value) => localStorage.setItem(slotKey(key), JSON.stringify(value)); // silent: no change event
 function readKey(key, fallback) {
   try {
-    const v = localStorage.getItem(key);
+    const v = localStorage.getItem(slotKey(key));
     return v == null ? fallback : JSON.parse(v);
   } catch {
     return fallback;
   }
 }
 function writeKey(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  putKey(key, value);
   window.dispatchEvent(new CustomEvent('xw:change', { detail: { key } }));
 }
 
@@ -130,7 +159,7 @@ export async function loadSiteBase() {
   return getJSON('content/site.json', SITE_FALLBACK);
 }
 export async function loadSite() {
-  if (C) { const s = await C.loadSite(); if (s) return { ...SITE_FALLBACK, ...s }; }
+  if (C) return { ...SITE_FALLBACK, name: ownerName(), ...(await C.loadSite()) };
   const base = await loadSiteBase();
   const local = readKey(KEYS.site, null);
   return { ...SITE_FALLBACK, ...base, ...(local || {}) };
@@ -139,6 +168,9 @@ export async function saveSite(site) { if (C) return C.saveSite(clean(site)); wr
 // How I arranged the room (see js/room.js); null = the original arrangement.
 export async function loadRoom() { return C ? C.loadRoom() : readKey(KEYS.room, null); }
 export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room); writeKey(KEYS.room, room); }
+// Which house it is (house.js builds the usual one when this is null).
+export async function loadHouse() { return C ? C.loadHouse() : readKey(KEYS.house, null); }
+export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveHouse(house); writeKey(KEYS.house, house); }
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
   const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);
@@ -179,21 +211,21 @@ export function revertPost(id) {
 }
 
 /* ------------------------------------------------------------------ things (photographed objects placed in the world) */
-// Every thing belongs to a world. Today there is one (mine); config.js names it.
-export const worldId = () => WORLD;
+// Every thing belongs to a world (a house).
+export const worldId = () => (C ? C.world().id : 'local');
 let thingsProblem = '';
 // '' = fine; otherwise a short reason the owner should know (e.g. the database table is not created yet).
 export const thingsStatus = () => thingsProblem;
 export async function loadThings() {
   if (C) {
-    try { const list = await C.loadThings(WORLD); thingsProblem = ''; return isOwner() ? list : list.filter((t) => !t.hidden); }
+    try { const list = await C.loadThings(); thingsProblem = ''; return isOwner() ? list : list.filter((t) => !t.hidden); }
     catch (e) { thingsProblem = /things|relation|schema|PGRST/i.test(e.message || '') ? 'no-table' : (e.message || 'error'); return []; }
   }
   const list = readLocal(KEYS.things).filter((t) => !t._deleted);
   return isOwner() ? list : list.filter((t) => !t.hidden);
 }
 export async function saveThing(thing) {
-  const t = { ...clean(thing), world: thing.world || WORLD, createdAt: thing.createdAt || new Date().toISOString() };
+  const t = { ...clean(thing), world: thing.world || worldId(), createdAt: thing.createdAt || new Date().toISOString() };
   if (C) return C.saveThing(t);
   writeLocal([...readLocal(KEYS.things).filter((x) => x.id !== t.id), t], KEYS.things);
 }
@@ -235,14 +267,18 @@ export async function buildExport() {
   return { 'posts.json': posts, 'ideas.json': ideas, 'site.json': site };
 }
 
-// Cloud: copy the JSON files (plus this browser's unpublished changes) into the database, once.
-export async function importFilesToCloud() {
-  if (!C) throw new Error('no cloud');
-  const posts = mergeById(await getJSON('content/posts.json', []), readLocal(KEYS.posts)).map(clean);
-  const ideas = mergeById(await getJSON('content/ideas.json', []), readLocal(KEYS.ideas)).map(clean);
-  const site = clean({ ...(await loadSiteBase()), ...(readKey(KEYS.site, null) || {}) });
-  await C.importAll({ posts, ideas, site });
-  return { posts: posts.length, ideas: ideas.length };
+// Copy what everybody can see on my personal site into my house here. Pictures stay where they are and are linked.
+export async function importPersonalSite() {
+  if (!cloud().me().admin || !isOwner()) throw new Error('not yours');
+  const get = async (q) => {
+    const r = await fetch(`${PERSONAL_SITE.url}/rest/v1/${q}`, { headers: { apikey: PERSONAL_SITE.anonKey } });
+    if (!r.ok) throw new Error('personal site ' + r.status);
+    return r.json();
+  };
+  const [posts, ideas, things, topics] = await Promise.all([get('posts?select=id,data'), get('ideas?select=id,data'), get('things?select=id,parent,data'), get('site?select=id,data&id=in.(site,room)')]);
+  const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id })), topic = (id) => topics.find((t) => t.id === id)?.data;
+  await C.importAll({ posts: flat(posts), ideas: flat(ideas), things, site: topic('site'), room: topic('room') });
+  return { posts: posts.length, ideas: ideas.length, things: things.length };
 }
 
 // Photos, audio, video → a public URL (cloud), or an inline data URL for images (local).
@@ -264,15 +300,11 @@ export function localChangeCount() {
 }
 
 /* ------------------------------------------------------------------ owner mode */
-// Local: a switch on this device. Cloud: logged in with my email (and not "viewing as a visitor").
+// Local: a switch on this device. Cloud: this is my own house (and I am not "viewing as a visitor").
 export function isOwner() { return C ? C.isOwner() : readKey(KEYS.owner, false) === true; }
 export function canBeOwner() { return C ? C.loggedInAsOwner() : true; }
 export const cameFromEmailLink = () => !!(C && C.cameFromEmailLink());
 export function setOwner(on) { if (C) return C.setOwner(on); writeKey(KEYS.owner, !!on); }
-export async function signIn(email) { if (!C) throw new Error('no cloud'); return C.signIn(email); }
-export async function signInPassword(email, pw) { if (!C) throw new Error('no cloud'); return C.signInPassword(email, pw); }
-export async function setPassword(pw) { if (!C) throw new Error('no cloud'); return C.setPassword(pw); }
-export async function signOut() { if (C) return C.signOut(); setOwner(false); }
 
 /* ------------------------------------------------------------------ visitor notes */
 export const NOTE_COLORS = ['#FFE58A', '#FFB8B0', '#B8E3C9', '#B9D7F5', '#E4CCF5'];
@@ -351,7 +383,7 @@ export function noteCounts() {
 const isReply = (n) => String(n.scene || '').startsWith('idea|');
 function toReply(n) {
   const [, ideaId, parent] = n.scene.split('|');
-  return { ...n, ideaId, parent: parent || null, byOwner: n.color === 'me' && !!n.published };
+  return { ...n, ideaId, parent: parent || null, byOwner: C ? n.byOwner : n.color === 'me' && !!n.published };
 }
 export async function loadReplies(ideaId = null) { // oldest first
   return (await everyNote()).filter(isReply).map(toReply).filter((r) => !ideaId || r.ideaId === ideaId)
@@ -387,7 +419,7 @@ export async function newAnswers() {
 }
 export function seeAnswers(list) {
   const seen = new Set(readKey(KEYS.answers, [])), fresh = list.filter((r) => r.byOwner && !seen.has(r.id));
-  if (fresh.length) localStorage.setItem(KEYS.answers, JSON.stringify([...seen, ...fresh.map((r) => r.id)].slice(-500)));
+  if (fresh.length) putKey(KEYS.answers, [...seen, ...fresh.map((r) => r.id)].slice(-500));
 }
 
 // Answered = I made it public and said something after it in the same conversation. `all` = every reply, or those to one idea.
@@ -461,12 +493,12 @@ export function bookingCounts() {
 const VISITOR0 = { visits: 0, lastVisit: '', seconds: 0, found: [], badges: [], waves: 0, pets: 0, waters: 0 };
 export function loadVisitor() { return { ...VISITOR0, ...readKey(KEYS.visitor, {}) }; }
 export function wasInvited() { return readKey(KEYS.invited, false); } // told once that the door is open
-export function setInvited() { localStorage.setItem(KEYS.invited, 'true'); }
-export function saveVisitor(v) { localStorage.setItem(KEYS.visitor, JSON.stringify(v)); } // silent: no change event
+export function setInvited() { putKey(KEYS.invited, true); }
+export function saveVisitor(v) { putKey(KEYS.visitor, v); } // silent: no change event
 
 // Earlier stories this visitor has unlocked (unlock.js): { ids: [postIds], lastVisit: n }
 export function loadStories() { return { ids: [], lastVisit: 0, ...readKey(KEYS.stories, {}) }; }
-export function saveStories(s) { localStorage.setItem(KEYS.stories, JSON.stringify(s)); }
+export function saveStories(s) { putKey(KEYS.stories, s); }
 
 // Shared counters that the owner sees (waves, garden water level). With a backend these become server counters.
 const PLAY0 = { waves: 0, water: 0, lastWatered: '' };

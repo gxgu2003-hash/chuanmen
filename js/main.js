@@ -14,6 +14,8 @@ import { createPlay } from './play.js';
 import { t as tr, applyDom, isEn, setLang, field, autoText } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
+import { esc } from './dom.js';
+import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt } from './schedule.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
@@ -56,6 +58,12 @@ function storyEvent(type, text = '') {
   Object.assign(data, { posts: open, lockedPosts: locked });
   setTimeout(() => toast(tr('story.unlocked'), 5000), type === 'visit' ? 2500 : 3800);
 }
+
+// Whose house this is, and the way to the others.
+$('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
+$('#nav-visit').hidden = !content.isCloud();
+$('#nav-visit').addEventListener('click', showNeighbours);
+$('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
 
 /* ---------------- renderer + camera ---------------- */
 const host = $('#scene');
@@ -280,11 +288,11 @@ function setHover(t) {
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
   if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
-  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${c.name || '🐱'}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(c.name || '🐱')}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = i.name; tip.querySelector('span').textContent = tr('tip.thing'); } }
-  if (t.kind === 'me') { tip.innerHTML = `<b>${myName()}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
+  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
 }

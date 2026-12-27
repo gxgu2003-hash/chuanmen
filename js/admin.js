@@ -1,6 +1,6 @@
 // admin.html entry: a tab per file in js/admin/. To add a tab: write js/admin/<name>.js with
 // `export async function render(root)`, then add it to TABS and to the nav in admin.html.
-import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, cameFromEmailLink, loadRoom } from './content.js';
+import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, loadRoom } from './content.js';
 import { registerRoom } from './objects.js';
 import { h } from './dom.js';
 
@@ -36,7 +36,7 @@ async function route() {
       h('p', { class: 'muted' }, '这里是网站主人写东西的地方。想看作品，请回到小屋。'),
       h('div', { class: 'pn-row' },
         h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回到小屋'),
-        h('button', { type: 'button', class: 'pn-link', onclick: async () => (await import('./login.js')).showLogin() }, '主人登录'))));
+        h('button', { type: 'button', class: 'pn-link', onclick: () => location.reload() }, '再试一次'))));
     return;
   }
   registerRoom(await loadRoom().catch(() => null)); // furniture I made clickable is a place for posts too
@@ -56,9 +56,7 @@ route();
 // cloud: a small "log out" link in the top bar
 ready.then(async () => {
   if (!isCloud() || !canBeOwner()) return;
-  // Just came in through the email link: set a password now, so next time no email is needed.
-  if (cameFromEmailLink()) (await import('./login.js')).showSetPassword();
-  const pw = h('a', { href: '#', onclick: async (e) => { e.preventDefault(); (await import('./login.js')).showSetPassword(); } }, '设置密码');
+  const pw = h('a', { href: '#', onclick: async (e) => { e.preventDefault(); (await import('./login.js')).showSetPassword(); } }, '改密码');
   const out = h('a', { href: '#', onclick: async (e) => { e.preventDefault(); await signOut(); location.reload(); } }, '退出登录');
   document.getElementById('tabs').append(pw, out);
 });

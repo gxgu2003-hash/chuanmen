@@ -1,46 +1,6 @@
 {
-  "name": "顾湘",
-  "nameEn": "Xiang Gu",
-  "title": "结构工程师 · 爱动手的人",
-  "bio": "我追随好奇心，无论它指向何方——深入探索，动手创造，追寻灵感并化为现实。",
-  "timezone": "America/Los_Angeles",
-  "links": [
-    {
-      "label": "Instagram",
-      "url": "https://www.instagram.com/homelandjam.co"
-    },
-    {
-      "label": "LinkedIn",
-      "url": "https://www.linkedin.com/in/xiang-gu-eit-58400a272/"
-    },
-    {
-      "label": "Email",
-      "url": "mailto:gxgu2003@gmail.com"
-    }
-  ],
-  "calLink": "",
-  "cats": [
-    {
-      "id": "cat1",
-      "name": "十月",
-      "desc": "白底三花，特别亲人，谁摸都呼噜",
-      "desc_en": "white with calico patches; loves everyone and purrs for anyone",
-      "personality": "friendly"
-    },
-    {
-      "id": "cat2",
-      "name": "Mia",
-      "desc": "深色玳瑁，怕生，遇到陌生人会哈气",
-      "desc_en": "dark tortoiseshell; shy with strangers, will hiss",
-      "personality": "shy"
-    }
-  ],
-  "playlist": [
-    {
-      "label": "（示例）我喜欢的歌单",
-      "url": "https://open.spotify.com/"
-    }
-  ],
-  "title_en": "Structural engineer · maker",
-  "bio_en": "I follow my curiosity wherever it leads — exploring deeply, making things by hand, and turning inspiration into something real."
+  "name": "主人",
+  "links": [],
+  "cats": [],
+  "playlist": []
 }

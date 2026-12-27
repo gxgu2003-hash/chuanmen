@@ -5,14 +5,17 @@ import { isArticle } from './post-model.js';
 import { renderMoment, momentCard } from './moment.js';
 import { OBJECTS } from './objects.js';
 import { fmtRange } from './content.js';
+import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3.1.7/+esm';
 import { t, isEn, field, autoText, autoElement, googleTranslateUrl } from './i18n.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Post bodies come from my own publishing page. Strip scripts and inline handlers anyway.
+// Post bodies are written by any member and shown to all the others: only harmless HTML gets through.
+const PLAYERS = /^https:\/\/(www\.youtube-nocookie\.com|www\.youtube\.com|player\.bilibili\.com|player\.vimeo\.com|open\.spotify\.com|embed\.music\.apple\.com|music\.163\.com)\//;
 function cleanHTML(html) {
   const tpl = document.createElement('template');
-  tpl.innerHTML = html || '';
+  tpl.innerHTML = DOMPurify.sanitize(html || '', { ADD_TAGS: ['iframe'], ADD_ATTR: ['allowfullscreen'], FORBID_TAGS: ['style', 'form', 'input', 'button'] });
+  tpl.content.querySelectorAll('iframe').forEach((n) => { if (!PLAYERS.test(n.getAttribute('src') || '')) n.remove(); });
   tpl.content.querySelectorAll('script, style, link, meta').forEach((n) => n.remove());
   tpl.content.querySelectorAll('*').forEach((n) => {
     for (const a of [...n.attributes]) {

@@ -177,7 +177,7 @@ export function render(el, ctx) {
   /* ---------- visitor: booking form ---------- */
   function bookForm(s) {
     const d = s.slice(0, 10), hr = Number(s.slice(11));
-    const name = h('input', { class: 'pn-input', placeholder: L('怎么称呼你', 'Your name') });
+    const name = h('input', { class: 'pn-input', value: content.memberName(), placeholder: L('怎么称呼你', 'Your name') });
     const contact = h('input', { class: 'pn-input', placeholder: L('邮箱或微信，我好联系你', 'Email or WeChat, so I can reach you') });
     const topic = h('textarea', { class: 'pn-input', rows: '3', placeholder: L('想聊点什么？（可以不写）', 'What would you like to talk about? (optional)') });
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -212,7 +212,7 @@ export function render(el, ctx) {
       const list = bookings.filter((b) => b.status !== 'declined');
       side.replaceChildren(
         h('h3', {}, '预约请求'),
-        h('p', { class: 'muted cal-how' }, '有人约你时会出现在这里（以后接上服务器，也会发到你的邮箱）。接受后时间就锁定了，对方会看到「已确认」。'),
+        h('p', { class: 'muted cal-how' }, '有人约你时会出现在这里。接受后时间就锁定了，对方会看到「已确认」。'),
         list.length ? h('div', { class: 'cal-reqs' }, list.map((b) => h('div', { class: 'cal-req ' + b.status },
           h('div', {}, h('b', {}, b.name), ' · ', `${md(b.slot.slice(0, 10))} ${Number(b.slot.slice(11))}:00`),
           h('div', { class: 'muted' }, b.contact),
@@ -243,7 +243,7 @@ export function render(el, ctx) {
   root.append(
     h('div', { class: 'cal-top' },
       h('h3', { class: 'cal-title' }, owner ? '我的空闲时间' : L('可以约我聊聊 ☕', 'Book a chat with me ☕')),
-      h('p', { class: 'muted' }, owner ? '绿色是开放给别人约的时间。' : L('聊结构、聊手工、聊 3D 打印，或者一起做点什么都可以。', 'Structures, crafts, 3D printing, or making something together.'))),
+      h('p', { class: 'muted' }, owner ? '绿色是开放给别人约的时间。' : L('聊聊天，或者一起做点什么都可以。', 'A chat, or making something together.'))),
     summary, nav, gridBox, side,
   );
   paint();

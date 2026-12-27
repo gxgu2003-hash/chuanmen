@@ -1,175 +1,230 @@
--- Xiang's World: database for the live site.
--- Paste all of this into Supabase → SQL Editor → Run. Safe to run again.
--- Who can do what:
---   everyone: read posts (not drafts), ideas, site info, public notes, open hours, taken slots, counters
---   everyone: leave a note, send a booking request, water the garden / wave (counters)
---   only the owner (logged in with the email in is_owner()): everything else
+-- 串门: houses of a small group of friends.
+-- Paste all of this into Supabase → SQL Editor → Run. Safe to run again. The last line prints the invite code.
+-- Checked by test/rules.js.
+--
+-- Rules
+--   not a member (no invite code used)   sees nothing at all
+--   member                               sees every house (not drafts, hidden things, or notes that are still private);
+--                                        may leave notes and replies, ask for a time, water the garden, wave
+--   owner of a house                     changes everything in that house, and only there
+--   admin (the first person to join)     also makes invite codes
 
--- ---------- who is the owner ----------
-create or replace function public.is_owner() returns boolean
-language sql stable as $$
-  select coalesce(lower(auth.jwt() ->> 'email'), '') = 'gxgu2003@gmail.com'
+-- ---------- people, houses, invitations ----------
+create table if not exists public.members (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  name text not null check (char_length(btrim(name)) between 1 and 24),
+  is_admin boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.worlds (
+  id uuid primary key default gen_random_uuid(),
+  owner uuid not null unique references public.members (user_id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.invites (
+  code text primary key,
+  uses_left int not null default 10,
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.is_member() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.members where user_id = auth.uid())
+$$;
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.members where user_id = auth.uid() and is_admin)
+$$;
+create or replace function public.owns_world(w uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.worlds where id = w and owner = auth.uid())
 $$;
 
--- ---------- content: posts, ideas, site (JSON documents, so new fields need no migration) ----------
-create table if not exists public.posts (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.ideas (id text primary key, data jsonb not null, updated_at timestamptz default now());
-create table if not exists public.site  (id text primary key default 'site', data jsonb not null);
+-- Joining with an invite code makes the member and their house. Joining twice gives the same house.
+create or replace function public.join_village(p_code text, p_name text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare w uuid; first boolean;
+begin
+  if auth.uid() is null then raise exception 'not logged in'; end if;
+  select id into w from public.worlds where owner = auth.uid();
+  if w is not null then return w; end if;
+  update public.invites set uses_left = uses_left - 1 where code = upper(btrim(p_code)) and uses_left > 0;
+  if not found then raise exception 'bad code'; end if;
+  lock table public.members in share row exclusive mode;
+  first := not exists (select 1 from public.members);
+  insert into public.members (user_id, name, is_admin) values (auth.uid(), btrim(p_name), first);
+  insert into public.worlds (owner) values (auth.uid()) returning id into w;
+  return w;
+end $$;
 
-alter table public.posts enable row level security;
-alter table public.ideas enable row level security;
-alter table public.site  enable row level security;
+-- The admin makes a fresh code; older codes stop working.
+create or replace function public.new_invite(p_uses int default 10) returns text
+language plpgsql security definer set search_path = '' as $$
+declare c text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  delete from public.invites where true;
+  insert into public.invites (code, uses_left) values (c, least(greatest(p_uses, 1), 50));
+  return c;
+end $$;
 
-drop policy if exists "posts read" on public.posts;
-create policy "posts read" on public.posts for select using (coalesce((data ->> 'draft')::boolean, false) = false or public.is_owner());
-drop policy if exists "posts write" on public.posts;
-create policy "posts write" on public.posts for all using (public.is_owner()) with check (public.is_owner());
+-- ---------- what is in a house (JSON documents, so new fields need no migration) ----------
+-- site holds one row per topic: 'site' (name, links …), 'room' (how the house is arranged), 'house' (which house it is).
+create table if not exists public.posts (
+  world uuid not null references public.worlds (id) on delete cascade, id text not null,
+  data jsonb not null check (pg_column_size(data) < 1000000), updated_at timestamptz not null default now(), primary key (world, id));
+create table if not exists public.ideas (
+  world uuid not null references public.worlds (id) on delete cascade, id text not null,
+  data jsonb not null check (pg_column_size(data) < 100000), updated_at timestamptz not null default now(), primary key (world, id));
+create table if not exists public.site (
+  world uuid not null references public.worlds (id) on delete cascade, id text not null,
+  data jsonb not null check (pg_column_size(data) < 1000000), updated_at timestamptz not null default now(), primary key (world, id));
+create table if not exists public.things (
+  world uuid not null references public.worlds (id) on delete cascade, id text not null,
+  parent text not null,                                  -- where it is: 'books/2', 'map', or another thing's id
+  data jsonb not null check (pg_column_size(data) < 200000),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), primary key (world, id));
 
-drop policy if exists "ideas read" on public.ideas;
-create policy "ideas read" on public.ideas for select using (true);
-drop policy if exists "ideas write" on public.ideas;
-create policy "ideas write" on public.ideas for all using (public.is_owner()) with check (public.is_owner());
-
-drop policy if exists "site read" on public.site;
-create policy "site read" on public.site for select using (true);
-drop policy if exists "site write" on public.site;
-create policy "site write" on public.site for all using (public.is_owner()) with check (public.is_owner());
-
--- ---------- visitor sticky notes ----------
+-- ---------- sticky notes and replies to ideas ----------
 create table if not exists public.notes (
   id text primary key,
+  world uuid not null references public.worlds (id) on delete cascade,
+  author uuid not null default auth.uid() references public.members (user_id) on delete cascade,
   text text not null check (char_length(text) between 1 and 280),
-  color text, author text check (author is null or char_length(author) <= 40),
-  pos jsonb, normal jsonb, scene text,
-  created_at timestamptz default now(),
-  found boolean default false, read boolean default false, published boolean default false
+  color text check (char_length(color) <= 20), scene text check (char_length(scene) <= 200),
+  pos jsonb check (pg_column_size(pos) < 500), normal jsonb check (pg_column_size(normal) < 500),
+  created_at timestamptz not null default now(),
+  found boolean not null default false, read boolean not null default false, published boolean not null default false
 );
-alter table public.notes enable row level security;
-drop policy if exists "notes read" on public.notes;
-create policy "notes read" on public.notes for select using (published or public.is_owner());
-drop policy if exists "notes add" on public.notes;
-create policy "notes add" on public.notes for insert with check (not found and not read and not published);
-drop policy if exists "notes manage" on public.notes;
-create policy "notes manage" on public.notes for update using (public.is_owner()) with check (public.is_owner());
-drop policy if exists "notes delete" on public.notes;
-create policy "notes delete" on public.notes for delete using (public.is_owner());
+create index if not exists notes_world on public.notes (world, created_at);
 
--- ---------- calendar: open hours + booking requests ----------
-create table if not exists public.availability (slot text primary key);
-alter table public.availability enable row level security;
-drop policy if exists "avail read" on public.availability;
-create policy "avail read" on public.availability for select using (true);
-drop policy if exists "avail write" on public.availability;
-create policy "avail write" on public.availability for all using (public.is_owner()) with check (public.is_owner());
-
+-- ---------- calendar ----------
+create table if not exists public.availability (
+  world uuid not null references public.worlds (id) on delete cascade, slot text not null check (char_length(slot) <= 20), primary key (world, slot));
 create table if not exists public.bookings (
   id text primary key,
+  world uuid not null references public.worlds (id) on delete cascade,
+  person uuid not null default auth.uid() references public.members (user_id) on delete cascade,
   slot text not null,
   name text not null check (char_length(name) between 1 and 60),
   contact text not null check (char_length(contact) between 1 and 120),
-  topic text check (topic is null or char_length(topic) <= 500),
+  topic text check (char_length(topic) <= 500),
   status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
-  created_at timestamptz default now()
+  created_at timestamptz not null default now()
 );
-alter table public.bookings enable row level security;
+create unique index if not exists bookings_slot on public.bookings (world, slot) where status <> 'declined'; -- one per hour
 
--- a slot can be booked only if it is open and nobody else has it
-create or replace function public.slot_free(s text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from availability where slot = s)
-     and not exists (select 1 from bookings where slot = s and status <> 'declined')
+-- Everyone sees which hours are taken, never by whom.
+create or replace function public.taken_slots(w uuid) returns setof text
+language sql stable security definer set search_path = '' as $$
+  select slot from public.bookings where world = w and status <> 'declined' and public.is_member()
 $$;
-
-drop policy if exists "bookings add" on public.bookings;
-create policy "bookings add" on public.bookings for insert with check (status = 'pending' and public.slot_free(slot));
-drop policy if exists "bookings read" on public.bookings;
-create policy "bookings read" on public.bookings for select using (public.is_owner());
-drop policy if exists "bookings manage" on public.bookings;
-create policy "bookings manage" on public.bookings for update using (public.is_owner()) with check (public.is_owner());
-drop policy if exists "bookings delete" on public.bookings;
-create policy "bookings delete" on public.bookings for delete using (public.is_owner());
-
--- visitors see which slots are taken, never who took them
-create or replace view public.taken_slots as select slot from public.bookings where status <> 'declined';
-grant select on public.taken_slots to anon, authenticated;
-
--- a visitor can check the status of the requests they sent (they keep the ids on their device)
-create or replace function public.booking_status(ids text[]) returns table (id text, status text)
-language sql stable security definer set search_path = public as $$
-  select b.id, b.status from bookings b where b.id = any(ids)
-$$;
-grant execute on function public.booking_status(text[]) to anon, authenticated;
 
 -- ---------- shared counters: garden water, waves ----------
-create table if not exists public.counters (key text primary key, value bigint not null default 0, updated_at timestamptz default now());
-alter table public.counters enable row level security;
-drop policy if exists "counters read" on public.counters;
-create policy "counters read" on public.counters for select using (true);
-
-create or replace function public.bump_counter(k text) returns bigint
-language plpgsql security definer set search_path = public as $$
+create table if not exists public.counters (
+  world uuid not null references public.worlds (id) on delete cascade, key text not null,
+  value bigint not null default 0, primary key (world, key));
+create or replace function public.bump_counter(w uuid, k text) returns bigint
+language plpgsql security definer set search_path = '' as $$
 declare v bigint;
 begin
+  if not public.is_member() then raise exception 'members only'; end if;
   if k not in ('water', 'waves') then raise exception 'unknown counter'; end if;
-  insert into counters (key, value) values (k, 1)
-    on conflict (key) do update set value = counters.value + 1, updated_at = now()
-    returning value into v;
+  insert into public.counters as c (world, key, value) values (w, k, 1)
+    on conflict (world, key) do update set value = c.value + 1 returning value into v;
   return v;
 end $$;
-grant execute on function public.bump_counter(text) to anon, authenticated;
 
--- ---------- media: photos, audio, video ----------
-insert into storage.buckets (id, name, public, file_size_limit)
-  values ('media', 'media', true, 52428800)
-  on conflict (id) do update set public = true, file_size_limit = 52428800;
+-- ---------- who may use what ----------
+do $$ declare t text; begin
+  foreach t in array array['members','worlds','invites','posts','ideas','site','things','notes','availability','bookings','counters'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+    execute format('grant select on public.%I to authenticated', t);
+  end loop;
+end $$;
+grant insert, update, delete on public.posts, public.ideas, public.site, public.things, public.availability to authenticated;
+grant update (name) on public.members to authenticated;                                                   -- never is_admin
+grant insert (id, world, text, color, scene, pos, normal) on public.notes to authenticated;               -- author and time come from the database
+grant update (color, pos, normal, found, read, published) on public.notes to authenticated;               -- never what somebody wrote
+grant delete on public.notes, public.bookings to authenticated;
+grant insert (id, world, slot, name, contact, topic) on public.bookings to authenticated;
+grant update (status) on public.bookings to authenticated;
 
-drop policy if exists "media read" on storage.objects;
-create policy "media read" on storage.objects for select using (bucket_id = 'media');
-drop policy if exists "media upload" on storage.objects;
-create policy "media upload" on storage.objects for insert with check (bucket_id = 'media' and public.is_owner());
-drop policy if exists "media change" on storage.objects;
-create policy "media change" on storage.objects for update using (bucket_id = 'media' and public.is_owner());
-drop policy if exists "media delete" on storage.objects;
-create policy "media delete" on storage.objects for delete using (bucket_id = 'media' and public.is_owner());
+do $$ declare f text; begin
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
 
--- ---------- worlds and things ----------
--- A thing is a real object from my life: photographed, named, and put somewhere in the house
--- (a shelf of the bookcase, a drawer, or inside another thing). See js/things.js.
--- Built for many people later: every person owns one world; every thing belongs to one world.
--- Today there is one world, 'xiang', and only I can create a world (remove "and public.is_owner()" to open it up).
-create table if not exists public.worlds (
-  id text primary key,                                   -- short name, e.g. 'xiang'
-  owner uuid not null references auth.users (id) on delete cascade,
-  data jsonb not null default '{}',                      -- name, settings
-  created_at timestamptz default now()
-);
-alter table public.worlds enable row level security;
-drop policy if exists "worlds read" on public.worlds;
-create policy "worlds read" on public.worlds for select using (true);
-drop policy if exists "worlds write" on public.worlds;
-create policy "worlds write" on public.worlds for all using (owner = auth.uid()) with check (owner = auth.uid() and public.is_owner());
+drop policy if exists "read" on public.members;
+create policy "read" on public.members for select to authenticated using (public.is_member());
+drop policy if exists "rename" on public.members;
+create policy "rename" on public.members for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "read" on public.worlds;
+create policy "read" on public.worlds for select to authenticated using (public.is_member());
+drop policy if exists "read" on public.invites;
+create policy "read" on public.invites for select to authenticated using (public.is_admin());
 
-create or replace function public.owns_world(w text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from worlds where id = w and owner = auth.uid())
+drop policy if exists "read" on public.posts;
+create policy "read" on public.posts for select to authenticated
+  using (public.owns_world(world) or (public.is_member() and data -> 'draft' is distinct from 'true'::jsonb));
+drop policy if exists "read" on public.things;
+create policy "read" on public.things for select to authenticated
+  using (public.owns_world(world) or (public.is_member() and data -> 'hidden' is distinct from 'true'::jsonb));
+do $$ declare t text; begin
+  foreach t in array array['ideas','site','availability','counters'] loop
+    execute format('drop policy if exists "read" on public.%I', t);
+    execute format('create policy "read" on public.%I for select to authenticated using (public.is_member())', t);
+  end loop;
+  foreach t in array array['posts','ideas','site','things','availability'] loop
+    execute format('drop policy if exists "write" on public.%I', t);
+    execute format('create policy "write" on public.%I for all to authenticated using (public.owns_world(world)) with check (public.owns_world(world))', t);
+  end loop;
+end $$;
+
+drop policy if exists "read" on public.notes;
+create policy "read" on public.notes for select to authenticated
+  using (public.owns_world(world) or author = auth.uid() or (published and public.is_member()));
+drop policy if exists "add" on public.notes;
+create policy "add" on public.notes for insert to authenticated with check (public.is_member() and author = auth.uid());
+drop policy if exists "manage" on public.notes;
+create policy "manage" on public.notes for update to authenticated using (public.owns_world(world)) with check (public.owns_world(world));
+drop policy if exists "delete" on public.notes;
+create policy "delete" on public.notes for delete to authenticated using (public.owns_world(world) or author = auth.uid());
+
+drop policy if exists "read" on public.bookings;
+create policy "read" on public.bookings for select to authenticated using (public.owns_world(world) or person = auth.uid());
+drop policy if exists "add" on public.bookings;
+create policy "add" on public.bookings for insert to authenticated with check (public.is_member() and person = auth.uid()
+  and exists (select 1 from public.availability a where a.world = bookings.world and a.slot = bookings.slot));
+drop policy if exists "manage" on public.bookings;
+create policy "manage" on public.bookings for update to authenticated using (public.owns_world(world)) with check (public.owns_world(world));
+drop policy if exists "delete" on public.bookings;
+create policy "delete" on public.bookings for delete to authenticated using (public.owns_world(world));
+
+-- ---------- photos, audio, video: private, members only ----------
+-- Each person has a folder named after their user id. 150 MB per person keeps six people inside the free 1 GB.
+create or replace function public.my_media_bytes() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum((metadata ->> 'size')::bigint), 0)::bigint from storage.objects where bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text
 $$;
+revoke execute on function public.my_media_bytes() from public, anon;
+grant execute on function public.my_media_bytes() to authenticated;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('media', 'media', false, 26214400, array['image/*', 'audio/*', 'video/*'])
+  on conflict (id) do update set public = false, file_size_limit = 26214400, allowed_mime_types = array['image/*', 'audio/*', 'video/*'];
+drop policy if exists "media read" on storage.objects;
+create policy "media read" on storage.objects for select to authenticated using (bucket_id = 'media' and public.is_member());
+drop policy if exists "media add" on storage.objects;
+create policy "media add" on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and public.is_member() and (storage.foldername(name))[1] = auth.uid()::text and public.my_media_bytes() < 157286400);
+drop policy if exists "media delete" on storage.objects;
+create policy "media delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
 
-create table if not exists public.things (
-  id text primary key,
-  world text not null references public.worlds (id) on delete cascade,
-  parent text not null,                                  -- where it is: 'books/2', 'dresser/5', 'map', or another thing's id
-  data jsonb not null,                                   -- name, text, photos[], audio, link, order, hidden
-  created_at timestamptz default now(),
-  updated_at timestamptz default now()
-);
-create index if not exists things_world_parent on public.things (world, parent);
-alter table public.things enable row level security;
-drop policy if exists "things read" on public.things;
-create policy "things read" on public.things for select using (coalesce((data ->> 'hidden')::boolean, false) = false or public.owns_world(world));
-drop policy if exists "things write" on public.things;
-create policy "things write" on public.things for all using (public.owns_world(world)) with check (public.owns_world(world));
-
--- my world
-insert into public.worlds (id, owner, data)
-  select 'xiang', u.id, '{"name": "香的世界"}'::jsonb from auth.users u where lower(u.email) = 'gxgu2003@gmail.com'
-  on conflict (id) do nothing;
+-- ---------- first invite code ----------
+insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
+  where not exists (select 1 from public.invites) and not exists (select 1 from public.members);
+select code as "邀请码", uses_left as "还能用几次" from public.invites;

@@ -104,7 +104,8 @@ body.night .brand span { color: #d8cfe6; }
 
 @media (max-width: 760px) {
   .hud-top { padding: 10px 12px; gap: 8px; }
-  .brand span { display: none; }
+  .brand { font-size: 17px; }
+  .brand span { font-size: 12px; margin-left: 2px; }
   .hud-nav { margin-left: 0; width: 100%; }
   .hud-nav > * { padding: 6px 10px; font-size: 12px; }
   .panel { padding: 0; }

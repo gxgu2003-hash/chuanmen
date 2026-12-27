@@ -3,7 +3,7 @@
 //   ctx.noteId empty → write a note, then ctx.startPlacing(draft) lets the visitor stick it anywhere in the room.
 import { h, toast } from '../dom.js';
 import {
-  getNote, loadNotes, submitNote, isOwner, noteCounts,
+  getNote, loadNotes, submitNote, isOwner, isCloud, noteCounts,
   markNoteRead, setNotePublished, NOTE_COLORS, NOTE_MAX,
 } from '../content.js';
 import { L } from '../i18n.js';
@@ -57,8 +57,8 @@ async function renderRead(el, ctx) {
     );
   } else if (note.mine && !note.published) {
     box.append(h('p', { class: 'pn-note-hint' }, note.found
-      ? L('这是你贴的便签。主人已经找到它了，现在只有你和主人看得到。', 'This is your note. She has found it; only you and she can see it.')
-      : L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. She will read it once she finds it in the room.')));
+      ? L('这是你贴的便签。主人已经找到它了，现在只有你和主人看得到。', 'This is your note. It has been found; only you and the owner can see it.')
+      : L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. It will be read once the owner finds it in the room.')));
   }
   el.append(box);
 }
@@ -66,7 +66,8 @@ async function renderRead(el, ctx) {
 async function renderWrite(el, ctx) {
   let color = NOTE_COLORS[0];
   const text = h('textarea', { class: 'pn-note-input', maxlength: String(NOTE_MAX), rows: '5', placeholder: L('想对我说点什么？', 'Anything you want to tell me?') });
-  const author = h('input', { class: 'pn-input', maxlength: '40', placeholder: L('署名（可以不写）', 'Your name (optional)') });
+  const author = isCloud() ? null : h('input', { // online everybody has a name already
+    class: 'pn-input', maxlength: '40', placeholder: L('署名（可以不写）', 'Your name (optional)') });
   const count = h('span', { class: 'pn-note-count' }, `0 / ${NOTE_MAX}`);
   const preview = h('div', { class: 'pn-note-paper pn-note-paper--edit', style: { '--note': color } }, text, count);
   text.addEventListener('input', () => { count.textContent = `${text.value.length} / ${NOTE_MAX}`; });
@@ -82,7 +83,7 @@ async function renderWrite(el, ctx) {
 
   const go = h('button', { type: 'button', class: 'pn-btn pn-btn--main' }, L('贴到房间里 →', 'Stick it in the room →'));
   go.addEventListener('click', async () => {
-    const draft = { text: text.value.trim(), color, author: author.value.trim() };
+    const draft = { text: text.value.trim(), color, author: author ? author.value.trim() : '' };
     if (!draft.text) { text.focus(); toast(L('先写点什么吧', 'Write something first')); return; }
     if (typeof ctx.startPlacing === 'function') {
       ctx.startPlacing(draft); // the room takes over: click any surface to stick it there
@@ -114,7 +115,7 @@ async function renderWrite(el, ctx) {
       h('div', { class: 'list-head' }, L('你贴过的便签', 'Notes you left')),
       h('div', { class: 'pn-note-mine' }, mine.map((n) => h('div', { class: 'pn-note-mini', style: { '--note': n.color } },
         h('span', {}, n.text),
-        h('em', {}, n.published ? L('已公开', 'public') : n.found ? L('主人已经找到', 'found by her') : L('还没被找到', 'not found yet')),
+        h('em', {}, n.published ? L('已公开', 'public') : n.found ? L('主人已经找到', 'found') : L('还没被找到', 'not found yet')),
       ))),
     );
   }

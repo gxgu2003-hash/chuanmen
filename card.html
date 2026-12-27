@@ -4,8 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>顾湘 Xiang Gu｜名片</title>
-<meta name="description" content="顾湘的名片：结构工程师，爱动手的人。">
+<title>名片｜串门</title>
 <meta name="theme-color" content="#F2F1EE">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/panels.css">
@@ -20,15 +19,16 @@
 <body>
 <main class="card-shell" id="card"><p class="muted" style="text-align:center">……</p></main>
 <script type="module">
-  import { loadSite } from './js/content.js';
+  import { ready, loadSite, pageUrl } from './js/content.js';
   import { renderCard } from './js/card-view.js';
+  await ready;
   const site = await loadSite();
   document.title = `${site.name || ''} ${site.nameEn || ''}｜名片`.trim();
   const root = document.getElementById('card');
-  root.replaceChildren(renderCard(site));
+  root.replaceChildren(renderCard(site, { enterHref: pageUrl('index.html') }));
   const foot = document.createElement('div');
   foot.className = 'card-foot';
-  foot.textContent = 'Xiang\'s World';
+  foot.textContent = '串门';
   root.append(foot);
 </script>
 </body>

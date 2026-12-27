@@ -1,0 +1,99 @@
+// The site with a pretend Supabase behind it (test/pg.js: real rules, throwaway data), to try everything without the live one.
+//   PGLITE=<folder> bun test/server.js 5190
+import { db, as } from './pg.js';
+const port = +process.argv[2] || 5190, origin = `http://localhost:${port}`, root = import.meta.dir + '/..';
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/json', png: 'image/png' };
+const json = (v, status = 200) => Response.json(v ?? null, { status });
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const files = new Map();
+const userOf = (req) => { try { return JSON.parse(Buffer.from((req.headers.get('authorization') || '').split('.')[1], 'base64url')).sub || null; } catch { return null; } };
+function session(u) {
+  const exp = Math.floor(Date.now() / 1000) + 3600, user = { id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  return { access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, exp, role: 'authenticated', email: u.email, aud: 'authenticated' })}.c2ln`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: u.id, user };
+}
+const one = async (sql, p) => (await db.query(sql, p)).rows[0];
+async function auth(req, path, q) {
+  const body = req.method === 'GET' ? {} : await req.json().catch(() => ({}));
+  if (path === 'signup') {
+    if (await one('select 1 from auth.users where email = $1', [body.email])) return json({ code: 422, error_code: 'user_already_exists', msg: 'User already registered' }, 422);
+    return json(session(await one('insert into auth.users (email, pw) values ($1, $2) returning *', [body.email, body.password])));
+  }
+  if (path === 'token') {
+    const u = q.get('grant_type') === 'password' ? await one('select * from auth.users where email = $1 and pw = $2', [body.email, body.password]) : await one('select * from auth.users where id = $1', [body.refresh_token]);
+    return u ? json(session(u)) : json({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400);
+  }
+  if (path === 'user' && req.method === 'PUT') { const u = await one('update auth.users set pw = $1 where id = $2 returning *', [body.password, userOf(req)]); return json(session(u).user); }
+  if (path === 'user') { const u = await one('select * from auth.users where id = $1', [userOf(req)]); return u ? json(session(u).user) : json({ msg: 'no' }, 401); }
+  return new Response(null, { status: path === 'recover' ? 200 : 204 });
+}
+const id = (s) => { if (!/^[a-z_]+$/.test(s)) throw Error('bad name ' + s); return `"${s}"`; };
+function where(q) {
+  const w = [], p = [];
+  for (const [k, v] of q) {
+    if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
+    if (v.startsWith('eq.')) { p.push(v.slice(3)); w.push(`${id(k)}::text = $${p.length}`); }
+    else if (v.startsWith('in.(')) { p.push(v.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, ''))); w.push(`${id(k)}::text = any($${p.length})`); }
+    else throw Error('filter ' + v);
+  }
+  return [w.length ? ' where ' + w.join(' and ') : '', p];
+}
+const val = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
+async function rest(req, path, q) {
+  const u = userOf(req), body = ['POST', 'PATCH'].includes(req.method) ? await req.json().catch(() => ({})) : null, prefer = req.headers.get('prefer') || '';
+  let r;
+  if (path.startsWith('rpc/')) {
+    const f = path.slice(4), names = Object.keys(body);
+    r = await as(u, `select ${id(f)}(${names.map((n, i) => `${id(n)} => $${i + 1}`).join(', ')}) v`, Object.values(body));
+    if (!r.err) return json(f === 'taken_slots' ? r.rows.map((x) => x.v) : typeof r.rows[0]?.v === 'bigint' ? Number(r.rows[0].v) : r.rows[0]?.v);
+  } else {
+    const t = 'public.' + id(path), cols = (q.get('select') || '*').split(',').map((c) => (c === '*' ? c : id(c))).join(', '), back = prefer.includes('return=representation') ? ` returning ${cols}` : '';
+    const [w, p] = where(q);
+    if (req.method === 'GET') {
+      const o = q.get('order')?.split(',').map((x) => { const [c, d] = x.split('.'); return `${id(c)} ${d === 'desc' ? 'desc' : 'asc'}`; }).join(', ');
+      r = await as(u, `select ${cols} from ${t}${w}${o ? ' order by ' + o : ''} limit ${+q.get('limit') || 1000} offset ${+q.get('offset') || 0}`, p);
+    } else if (req.method === 'DELETE') r = await as(u, `delete from ${t}${w}${back}`, p);
+    else if (req.method === 'PATCH') {
+      const set = Object.entries(body).map(([k, v]) => { p.push(val(v)); return `${id(k)} = $${p.length}`; });
+      r = await as(u, `update ${t} set ${set.join(', ')}${w}${back}`, p);
+    } else {
+      const rows = [].concat(body), keys = [...new Set(rows.flatMap(Object.keys))], pv = [];
+      const values = rows.map((x) => `(${keys.map((k) => { pv.push(val(x[k])); return '$' + pv.length; }).join(', ')})`).join(', ');
+      const conflict = q.get('on_conflict')?.split(',').map(id);
+      const on = prefer.includes('merge-duplicates') ? ` on conflict (${conflict}) do update set ${keys.map((k) => `${id(k)} = excluded.${id(k)}`).join(', ')}` : prefer.includes('ignore-duplicates') ? ` on conflict (${conflict}) do nothing` : '';
+      r = await as(u, `insert into ${t} (${keys.map(id)}) values ${values}${on}${back}`, pv);
+    }
+    if (!r.err) return req.method === 'GET' || back ? json(r.rows) : new Response(null, { status: 204 });
+  }
+  return json({ message: r.err, code: r.code }, 400);
+}
+async function storage(req, path, q) {
+  const u = userOf(req);
+  if (path.startsWith('object/sign/media/')) return files.has(path.slice(18)) && q.get('token') ? new Response(files.get(path.slice(18))) : json({ error: 'no' }, 400);
+  if (path === 'object/sign/media') {
+    const { paths } = await req.json(), r = await as(u, `select name from storage.objects where bucket_id = 'media' and name = any($1)`, [paths]), seen = new Set((r.rows || []).map((x) => x.name));
+    return json(paths.map((p) => (seen.has(p) ? { path: p, error: null, signedURL: `/object/sign/media/${p}?token=a.b-${Math.random().toString(36).slice(2)}` } : { path: p, error: 'Either the object does not exist or you do not have access to it', signedURL: null })));
+  }
+  const name = path.replace('object/media/', ''), type = req.headers.get('content-type') || '';
+  let blob = await req.blob();
+  if (type.startsWith('multipart')) { // the file part has an empty name, which formData() drops
+    const raw = Buffer.from(await blob.arrayBuffer()), from = raw.indexOf('\r\n\r\n', raw.indexOf('filename=')) + 4, sep = Buffer.from('\r\n--' + type.split('boundary=')[1]);
+    blob = new Blob([raw.subarray(from, raw.indexOf(sep, from))], { type: 'image/png' });
+  }
+  const r = await as(u, `insert into storage.objects (bucket_id, name, metadata) values ('media', $1, $2)`, [name, JSON.stringify({ size: blob.size })]);
+  if (r.err) return json({ statusCode: '403', error: 'Unauthorized', message: r.err }, 400);
+  files.set(name, blob);
+  return json({ Key: 'media/' + name, Id: crypto.randomUUID() });
+}
+Bun.serve({ port, hostname: 'localhost', async fetch(req) {
+  const { pathname, searchParams: q } = new URL(req.url);
+  try {
+    if (pathname === '/test/invite') return json(await one('select code from invites'));
+    for (const [at, run] of [['/auth/v1/', auth], ['/rest/v1/', rest], ['/storage/v1/', storage]]) if (pathname.startsWith(at)) return await run(req, decodeURIComponent(pathname.slice(at.length)), q);
+  } catch (e) { console.error(req.method, req.url, e.message); return json({ message: e.message }, 500); }
+  const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname, f = Bun.file(root + file);
+  if (!(await f.exists())) return new Response('', { status: 404 });
+  const headers = { 'content-type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' };
+  if (file === '/js/config.js') return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`), { headers });
+  return new Response(f, { headers });
+} });
+console.log('ready ' + origin);

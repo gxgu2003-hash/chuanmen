@@ -1,13 +1,10 @@
-// Where the live data lives. Leave url empty to run without a backend (everything stays in this browser).
-// Project URL + publishable key (Supabase → Project Settings → API Keys).
-// The publishable key is meant to be public; what visitors may read or write is enforced by the rules in supabase/schema.sql.
+// Where the shared data lives. Leave url empty to run without a database (everything stays in this browser).
+// Project URL + publishable key (Supabase → Project Settings → API Keys). The publishable key is meant to be public:
+// who may read or write what is decided by supabase/schema.sql. Never put a secret / service_role key here.
 export const SUPABASE = {
   url: '',
   anonKey: '',
 };
 
-// Whose world this site shows. Every thing (things.js) belongs to a world; later each person gets their own.
-export const WORLD = 'xiang';
-
-// Only this email can log in as the owner (must match is_owner() in supabase/schema.sql).
-export const OWNER_EMAIL = 'gxgu2003@gmail.com';
+// The personal site this one grew out of. Its public content can be copied into the admin's house once (发布台 → 发布).
+export const PERSONAL_SITE = { url: 'https://swpopljvfliedgsfefya.supabase.co', anonKey: 'sb_publishable_Zp2Z09q8s1CSIfg8OThLqQ_nMuIEwgt' };

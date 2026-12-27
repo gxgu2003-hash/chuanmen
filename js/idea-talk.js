@@ -21,7 +21,7 @@ export function ideaTalk(idea) {
   function box(parent, done, to = parent) {
     const text = h('textarea', { class: 'tk-text', rows: parent ? '2' : '3', maxlength: String(content.NOTE_MAX), 'aria-label': L('写回复', 'Write a reply'),
       placeholder: owner() ? '回复，发出后所有人都看得到' : parent ? L('接着说……', 'Go on…') : L('你怎么想？', 'What do you think?') });
-    const name = owner() ? null : h('input', { class: 'tk-name', maxlength: '40', placeholder: L('你的名字（可以不写）', 'Your name (optional)'), value: localStorage.getItem(NAME) || '' });
+    const name = owner() || content.isCloud() ? null : h('input', { class: 'tk-name', maxlength: '40', placeholder: L('你的名字（可以不写）', 'Your name (optional)'), value: localStorage.getItem(NAME) || '' });
     const send = h('button', { type: 'button', class: 'tk-send' }, L('发送', 'Send'));
     send.addEventListener('click', async () => {
       const t = text.value.trim();
@@ -31,7 +31,7 @@ export function ideaTalk(idea) {
         if (name) localStorage.setItem(NAME, name.value.trim());
         await content.submitReply({ ideaId: idea.id, parent, to, text: t, author: name ? name.value : '' });
         text.value = '';
-        toast(owner() ? '回复好了，大家都能看到' : L('收到啦！她看到以后会回你', 'Got it! She will answer when she sees it'));
+        toast(owner() ? '回复好了，大家都能看到' : L('收到啦！主人看到以后会回你', 'Got it! You will get an answer here'));
         if (done) done();
         await paint();
       } catch (e) { console.warn(e); toast(L('没发出去，再点一次试试', 'Not sent. Please try again')); }
@@ -49,11 +49,11 @@ export function ideaTalk(idea) {
   function one(r, rootId, all) {
     const mineState = !owner() && r.mine && !r.published;
     return h('div', { class: 'tk-one' + (r.byOwner ? ' me' : '') + (rootId !== r.id ? ' sub' : ''), 'data-reply': r.id },
-      h('div', { class: 'tk-who' }, h('b', {}, r.byOwner ? L('顾湘', 'Xiang') : r.author || L('一位访客', 'A visitor')), h('span', {}, when(r.createdAt)),
+      h('div', { class: 'tk-who' }, h('b', {}, r.byOwner ? (content.ownerName() || L('主人', 'The owner')) : r.author || L('一位访客', 'A visitor')), h('span', {}, when(r.createdAt)),
         owner() && fresh.has(r.id) ? h('em', {}, '新') : null,
         owner() && !r.byOwner && !content.isAnswered(r, all) ? h('em', { class: 'tk-wait' }, '还没回') : null),
       h('p', {}, r.text),
-      mineState ? h('small', {}, L('现在只有你和她看得到', 'Only you and she can see this for now')) : null,
+      mineState ? h('small', {}, L('现在只有你和主人看得到', 'Only you and the owner can see this for now')) : null,
       h('div', { class: 'tk-acts' },
         owner() || r.published ? act(L('回复', 'Reply'), async () => { answering = answering === r.id ? null : r.id; }) : null,
         owner() && !r.byOwner ? act(r.published ? '改为不公开' : '公开', () => content.publishReply(r, !r.published)) : null,
@@ -81,10 +81,10 @@ export function ideaTalk(idea) {
   async function paintDoor() {
     const d = await content.innerDoor();
     doorLine.hidden = !d.count || d.open;
-    doorLine.textContent = L(`✦ 她已经回了你 ${d.count} 条。聊满 ${d.needs} 条，会有一扇门为你打开。`, `✦ She has answered ${d.count} of your replies. At ${d.needs}, a door will open for you.`);
+    doorLine.textContent = L(`✦ 主人已经回了你 ${d.count} 条。聊满 ${d.needs} 条，会有一扇门为你打开。`, `✦ ${d.count} of your replies have been answered. At ${d.needs}, a door will open for you.`);
   }
 
-  if (!owner()) root.append(box(null), h('p', { class: 'tk-hint' }, L('她会先看到你的回复。她回答之后，这段对话大家都能看到。', 'She sees your reply first. Once she answers, everyone can read the conversation.')), doorLine);
+  if (!owner()) root.append(box(null), h('p', { class: 'tk-hint' }, L('主人会先看到你的回复。回答之后，这段对话大家都能看到。', 'The owner sees your reply first. Once it is answered, everyone can read the conversation.')), doorLine);
   const off = content.onNotesChange(() => { if (root.isConnected) paint(); else if (root.dataset.shown) off(); });
   requestAnimationFrame(() => { root.dataset.shown = '1'; paint(); });
   return root;

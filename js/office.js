@@ -1,5 +1,6 @@
 // Office desk (placeholder scene): a raw-oak L-shaped desk whose inner corner, on my side, is a curve;
 // a black office chair; a curved monitor, a big monitor and a small laptop. Low partitions around it.
+import { ownerName } from './content.js';
 import * as THREE from 'three';
 import { B, C, S, group, mat, canvasTex, shadows } from './kit.js';
 import { createRoom, partOf } from './room.js';
@@ -126,7 +127,7 @@ export function buildOffice(scene) {
   officeChair(item('office-chair', '办公椅', group(root, 0.84, 0, 1.12, -0.75)));
 
   // name plate
-  const tag = canvasTex(160, 40, (c, w, h) => { c.fillStyle = '#2b2a2d'; c.fillRect(0, 0, w, h); c.fillStyle = '#f3f0e9'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('Xiang · 工位', w / 2, 27); });
+  const tag = canvasTex(160, 40, (c, w, h) => { c.fillStyle = '#2b2a2d'; c.fillRect(0, 0, w, h); c.fillStyle = '#f3f0e9'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText((ownerName() ? ownerName().slice(0, 8) + ' · ' : '') + '工位', w / 2, 27); });
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: tag }));
   item('office-plate', '名牌', group(root, 1.5, 1.12, -0.215), { cat: 'wall', wall: 'north' }).add(plate);
   room.finish();

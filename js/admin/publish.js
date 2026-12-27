@@ -2,7 +2,7 @@
 // Chrome / Edge: pick the project's content folder once and the files are written directly
 // (photos added in the editor become files in content/media/). Other browsers: download the files.
 import { h, toast } from '../dom.js';
-import { buildExport, clearLocalContent, localChangeCount, isCloud, importFilesToCloud } from '../content.js';
+import { buildExport, clearLocalContent, localChangeCount, isCloud, importPersonalSite, account } from '../content.js';
 
 const pretty = (v) => JSON.stringify(v, null, 2) + '\n';
 
@@ -86,13 +86,13 @@ export async function render(root, doneMessage = '') {
         canWrite ? h('button', { type: 'button', class: 'pn-btn pn-btn--main', disabled: !n, onclick: writeToFolder }, '直接写入 content 文件夹') : null,
         h('button', { type: 'button', class: 'pn-btn' + (canWrite ? '' : ' pn-btn--main'), onclick: downloadAll }, '下载三个文件'),
       ),
-      canWrite ? h('p', { class: 'muted ad-small' }, '第一次点"直接写入"时，浏览器会让你选文件夹：选 D:\\Projects\\Xiang-World\\content，然后允许编辑。') : null,
+      canWrite ? h('p', { class: 'muted ad-small' }, '第一次点"直接写入"时，浏览器会让你选文件夹：选 项目里的 content 文件夹，然后允许编辑。') : null,
       log,
     ),
     h('div', { class: 'pg-card ad-gap' },
       h('h3', { class: 'ad-h3' }, '其他'),
       h('div', { class: 'pn-row' },
-        h('button', { type: 'button', class: 'pn-btn', onclick: async () => download(`xiang-world-backup-${new Date().toISOString().slice(0, 10)}.json`, pretty(await buildExport())) }, '下载一份备份'),
+        h('button', { type: 'button', class: 'pn-btn', onclick: async () => download(`chuanmen-backup-${new Date().toISOString().slice(0, 10)}.json`, pretty(await buildExport())) }, '下载一份备份'),
         h('button', { type: 'button', class: 'pn-link ad-del', disabled: !n, onclick: () => { if (confirm('清空浏览器里还没写进文件的修改？已经下载或写入的文件不受影响。')) { clearLocalContent(); toast('已清空'); render(root); } } }, '清空浏览器里的修改'),
       ),
     ),
@@ -101,21 +101,23 @@ export async function render(root, doneMessage = '') {
 
 // Cloud: everything you save is already live. The only job here is the first import of the old files.
 function renderCloud(root) {
+  const { me } = account();
   const log = h('div', { class: 'ad-log' });
   root.replaceChildren(h('div', { class: 'ad-narrow' },
     h('div', { class: 'pg-card' },
-      h('h2', { class: 'ad-h2' }, '已经连上数据库了'),
-      h('p', { class: 'muted' }, '现在你保存的每一篇、每一个想法，网站上所有人马上就能看到，手机上也能发。不需要再“发布”。'),
-      h('h3', { class: 'ad-h3' }, '第一次：把原来的内容搬进数据库'),
-      h('p', { class: 'muted' }, '把 content 文件夹里的帖子、想法、网站信息（还有这个浏览器里没写进文件的修改）复制到数据库。同一个 id 会被覆盖，所以点两次也没关系。'),
-      h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async (e) => {
+      h('h2', { class: 'ad-h2' }, '保存就是发布'),
+      h('p', { class: 'muted' }, '现在你保存的每一篇、每一个想法，登录的朋友马上就能看到，手机上也能发。'),
+      me.admin ? h('h3', { class: 'ad-h3' }, '把个人网站的内容搬过来') : null,
+      me.admin ? h('p', { class: 'muted' }, '把 Xiang\'s World 上公开的帖子、想法、物品、房间布置和网站信息复制到你在这里的家。草稿和便签不会搬。这里相同的内容会被覆盖。') : null,
+      me.admin ? h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async (e) => {
+        if (!confirm('把个人网站的内容复制过来？你在这里改过的房间布置和网站信息会被覆盖。')) return;
         e.target.disabled = true;
-        try { const r = await importFilesToCloud(); log.replaceChildren(h('p', {}, `搬好了：${r.posts} 篇帖子、${r.ideas} 个想法和网站信息。`)); }
+        try { const r = await importPersonalSite(); log.replaceChildren(h('p', {}, `搬好了：${r.posts} 篇帖子、${r.ideas} 个想法、${r.things} 件物品，还有房间布置。`)); }
         catch (err) { log.replaceChildren(h('p', {}, '没成功：' + (err.message || err))); e.target.disabled = false; }
-      } }, '导入到数据库')),
+      } }, '搬过来')) : null,
       log,
       h('h3', { class: 'ad-h3' }, '备份'),
-      h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn', onclick: async () => download(`xiang-world-backup-${new Date().toISOString().slice(0, 10)}.json`, pretty(await buildExport())) }, '下载一份备份')),
+      h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn', onclick: async () => download(`chuanmen-backup-${new Date().toISOString().slice(0, 10)}.json`, pretty(await buildExport())) }, '下载一份备份')),
     ),
   ));
 }

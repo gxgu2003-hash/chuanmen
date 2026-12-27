@@ -11,6 +11,8 @@ const card = document.getElementById('ip-card');
 const viewBtn = document.getElementById('ip-view');
 viewBtn.textContent = L('列表', 'List');
 await content.ready;
+document.getElementById('ip-title').textContent = L(content.ownerName() ? `${content.ownerName()}的精神世界` : '精神世界', 'Inner world');
+document.getElementById('ip-back').href = content.pageUrl('index.html');
 const owner = content.isOwner();
 
 /* twinkling background */
@@ -45,10 +47,10 @@ async function locked(preview = false) {
   main.replaceChildren(h('div', { class: 'ip-locked' },
     h('div', { class: 'ip-door' }, '🚪'),
     h('h2', {}, L('这扇门还没打开', 'This door is still closed')),
-    h('p', {}, L(`小屋里的她会冒出一些想法。点开，和她聊聊。等她回了你 ${door.needs} 条，门就会为你打开。`, `In the little house, thoughts pop up above her head. Tap one and talk with her. Once she has answered ${door.needs} of your replies, this door opens for you.`)),
-    door.count ? h('p', { class: 'ip-count' }, L(`她已经回了你 ${door.count} 条`, `She has answered ${door.count} so far`)) : null,
+    h('p', {}, L(`小屋里的小人会冒出一些想法。点开聊聊。等主人回了你 ${door.needs} 条，门就会为你打开。`, `In the little house, thoughts pop up now and then. Tap one and talk about it. Once ${door.needs} of your replies have been answered, this door opens for you.`)),
+    door.count ? h('p', { class: 'ip-count' }, L(`主人已经回了你 ${door.count} 条`, `${door.count} answered so far`)) : null,
     preview ? h('button', { type: 'button', class: 'ip-btn ip-btn--main', onclick: () => { viewBtn.hidden = false; paint(); } }, '看好了，回去')
-      : h('a', { class: 'ip-btn ip-btn--main', href: 'index.html' }, L('回小屋看看', 'Back to the house')),
+      : h('a', { class: 'ip-btn ip-btn--main', href: content.pageUrl('index.html') }, L('回小屋看看', 'Back to the house')),
     isMe ? h('button', { type: 'button', class: 'ip-btn ip-me', onclick: async () => { await content.setOwner(true); location.reload(); } }, '我是主人，进去') : null,
   ));
 }

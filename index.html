@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Xiang's World · 顾湘的世界</title>
-<meta name="description" content="顾湘的小屋：点房间里的东西，看我做的作品。">
+<title>串门</title>
+<meta name="description" content="朋友们的小屋，登录后互相串门。">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/article.css">
 <link rel="stylesheet" href="css/moment.css">
@@ -28,12 +28,13 @@
 </head>
 <body>
 <div id="sky"></div>
-<div id="scene" aria-label="顾湘的小屋（3D）"></div>
+<div id="scene" aria-label="小屋（3D）"></div>
 
 <header class="hud hud-top">
-  <a class="brand" href="#">Xiang's World <span data-i18n="brand.sub">顾湘的世界</span></a>
+  <a class="brand" href="#">串门 <span id="whose"></span></a>
   <button type="button" class="status" id="status" title="看看我在干嘛"><span class="status-dot"></span><span id="status-text">……</span></button>
   <nav class="hud-nav">
+    <button type="button" id="nav-visit" class="hot" data-i18n="nav.visit" hidden>⌂ 串门</button>
     <button type="button" class="for-visitor hot" data-open="notepad" data-i18n="nav.note">✎ 留便签</button>
     <button type="button" class="for-owner" data-open="timeline" data-i18n="nav.timeline">时间轴</button>
     <a id="nav-mind" href="ideas.html" data-i18n="nav.mind" hidden>✦ 精神世界</a>
@@ -105,6 +106,6 @@
 </div>
 
 <noscript><p class="noscript">这个网站需要开启 JavaScript。</p></noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/gate.js"></script>
 </body>
 </html>

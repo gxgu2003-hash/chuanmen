@@ -4,3 +4,28 @@
 .lg-card h3 { margin: 0 0 8px; font: 700 20px var(--font-pixel); }
 .lg-msg { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0; }
 .lg-x { position: absolute; right: 12px; top: 8px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+
+/* the way in (js/gate.js, js/login.js) */
+body.at-gate .hud, body.at-gate .owner-bar, body.at-gate .clock { display: none; }
+.gate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; overflow: auto; }
+.gate-card { width: min(380px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 28px 24px 20px; box-shadow: var(--shadow); }
+.gate-card h1 { margin: 0 0 8px; font: 700 30px var(--font-pixel); }
+.gate-form { display: grid; gap: 10px; margin-top: 16px; }
+.gate-form .pn-input { font-size: 16px; width: 100%; box-sizing: border-box; } /* 16px: phones do not zoom in */
+.gate-form .pn-btn { justify-self: stretch; }
+.gate-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 14px; }
+.lg-err { margin: 0; font-size: 14px; line-height: 1.5; color: var(--danger); }
+
+/* 串门: the list of houses (js/neighbours.js) */
+.nb-list { display: grid; gap: 8px; margin: 12px 0; max-height: 46vh; overflow: auto; }
+.nb-house { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; background: var(--paper); }
+a.nb-house:hover { border-color: var(--accent); }
+.nb-house.here { background: none; }
+.nb-house span { margin-left: auto; font-size: 13px; color: var(--muted); }
+.nb-roof { width: 22px; height: 20px; background: var(--accent); clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%); }
+.nb-house.here .nb-roof { background: var(--line); }
+.nb-invite:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.nb-invite code { font: 700 16px ui-monospace, monospace; letter-spacing: 1px; user-select: all; }
+.nb-invite small { color: var(--muted); }
+.nb-me { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; }
+.nb-me span { margin-right: auto; }
