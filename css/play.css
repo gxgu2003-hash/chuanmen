@@ -88,7 +88,7 @@ body.owner .for-visitor { display: none !important; }
 body.placing #scene { cursor: crosshair; }
 
 @media (max-width: 760px) {
-  .owner-bar { top: auto; bottom: 64px; left: 8px; right: 8px; font-size: 12px; }
+  .owner-bar { top: auto; bottom: 64px; left: 8px; right: 8px; padding-right: 58px; font-size: 12px; } /* room for the clock button */
   .owner-tip { display: none; }
   .progress-bar { display: none; }
 }

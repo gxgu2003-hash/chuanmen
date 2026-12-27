@@ -1,0 +1,40 @@
+/* Talking about an idea (js/idea-talk.js): in the room, on ideas.html and in the 发布台. */
+.tk { color: var(--ink); font: 14px/1.6 var(--font-body); text-align: left; }
+.tk-list:not(:empty) { margin-bottom: 14px; }
+.tk-thread { padding: 12px 0 2px; border-top: 1px solid var(--line); }
+.tk-one { margin-bottom: 10px; }
+.tk-one.sub { margin-left: 18px; }
+.tk-one.me > p { background: #fff0d9; }
+.tk-who { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--muted); }
+.tk-who b { color: var(--ink); font-size: 13px; }
+.tk-who em { font-style: normal; color: var(--danger); font-weight: 600; }
+.tk-one > p { margin: 4px 0 0; padding: 8px 12px; border-radius: 4px 12px 12px 12px; background: var(--bg); width: fit-content; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-one > small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.tk-acts { display: flex; gap: 14px; }
+.tk-act { min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted); font: 12px var(--font-body); cursor: pointer; }
+.tk-act:hover { color: var(--ink); }
+.tk-act.del { color: var(--danger); }
+.tk-box { border: 1.5px solid var(--line); border-radius: 12px; background: #fff; padding: 8px 8px 8px 12px; }
+.tk-box:focus-within { border-color: var(--accent); }
+.tk-text, .tk-name { width: 100%; box-sizing: border-box; border: 0; background: none; color: var(--ink); font: 16px/1.5 var(--font-body); }
+.tk-text { resize: none; display: block; }
+.tk-text:focus, .tk-name:focus { outline: none; }
+.tk-row { display: flex; align-items: center; gap: 8px; }
+.tk-name { flex: 1; min-width: 0; font-size: 16px; }
+.tk-gap { flex: 1; }
+.tk-send { min-height: 38px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--ink); color: var(--card); font: 600 14px var(--font-body); cursor: pointer; }
+.tk-send:disabled { opacity: .4; }
+.tk-hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+
+/* the card in the room */
+.tk-back { position: fixed; inset: 0; z-index: 25; display: grid; place-items: center; padding: 20px; background: rgba(30, 24, 20, .32); }
+.tk-card { position: relative; box-sizing: border-box; width: min(480px, 100%); max-height: min(680px, 100%); overflow-y: auto; overscroll-behavior: contain; padding: 26px 24px 20px; background: var(--card); border: 2px solid var(--ink); border-radius: 18px; box-shadow: 4px 4px 0 var(--ink); }
+.tk-x { position: absolute; top: 6px; right: 8px; width: 40px; height: 40px; border: 0; background: none; font-size: 26px; line-height: 1; color: var(--muted); cursor: pointer; }
+.tk-idea { margin: 0 28px 4px 0; font: 500 18px/1.7 var(--font-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tk-date { margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .tk-back { place-items: end stretch; padding: 0; }
+  .tk-card { width: 100%; max-height: 82%; border-width: 2px 0 0; border-radius: 18px 18px 0 0; box-shadow: none; padding: 22px 18px calc(18px + env(safe-area-inset-bottom)); }
+}
+.pn-toast { z-index: 60; }
+.thought .th-talk { color: var(--accent); }

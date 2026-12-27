@@ -18,6 +18,8 @@ import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
 import { createNoteFinder } from './find-note.js';
+import { createRoomEditor } from './room-editor.js';
+import { createTalkCard } from './idea-talk.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -31,16 +33,19 @@ function toast(msg, ms = 2600) {
 
 /* ---------------- data + mode ---------------- */
 // posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
-const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [] };
+const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
 let play = null; // game layer (play.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
 document.getElementById('lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
 async function reload() {
-  const [s, p, i, th] = await Promise.all([content.loadSite(), content.loadPosts(), content.loadIdeas(), content.loadThings()]);
+  const [s, p, i, th, room] = await Promise.all([content.loadSite(), content.loadPosts(), content.loadIdeas(), content.loadThings(),
+    content.loadRoom().catch((e) => { console.warn('room', e); return data.room; })]);
   const { open, locked } = unlock.split(p, s, { owner: owner() });
   Object.assign(data, { site: s, allPosts: p, posts: open, lockedPosts: locked, ideas: i, things: th });
   if (things3d) things3d.update(th);
+  data.room = room;
+  if (!editor.isOpen()) showRoom(room);
 }
 // A visitor earned an earlier story (a return visit, a note they left …): tell them, and show it on the scroll.
 function storyEvent(type, text = '') {
@@ -118,7 +123,7 @@ const anim = areas.flatMap((a) => a.anim);
 const windows = areas.flatMap((a) => a.windows);
 const lampLights = world.lamps.map((l) => { // only the house lamps: every point light costs on every pixel
   const p = new THREE.PointLight(l.color, 0, 4.5, 2);
-  p.position.copy(l.pos); p.userData.power = l.power; scene.add(p);
+  p.position.copy(l.pos); p.userData.power = l.power; p.userData.lamp = l; scene.add(p);
   return p;
 });
 
@@ -130,6 +135,7 @@ for (const h of hotspots) {
 const discoverable = [...hsById.keys()].filter((id) => OBJECTS[id] && !OBJECTS[id].secret);
 // merge everything that never moves or gets clicked into a few big meshes (much less work per frame)
 for (const a of areas) bakeStatic(a.root);
+world.room.bake(); // each piece of furniture on its own, so it can still be moved
 for (const h of hotspots) bakeStatic(h.group);          // inside each clickable thing too (moving parts are marked noBake)
 for (const w of allWalls) { bakeStatic(w.full); bakeStatic(w.stub); }
 for (const h of hotspots) h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; }); // merged meshes need their tag too
@@ -160,8 +166,9 @@ const panel = createPanel({
 
 function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
   const g = hsById.get(id);
-  if (!g) return open();
+  if (!g || !visibleChain(g)) return open(); // put away (编辑房间): its stories still open
   const box = new THREE.Box3().setFromObject(g);
+  if (box.isEmpty()) return open();
   const c = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()).length();
   const dir = camera.position.clone().sub(controls.target).normalize();
@@ -228,7 +235,7 @@ function hoverTarget(hit) {
 }
 
 function updateHover() {
-  if (!pointer || fly || panel.isOpen() || placing) { setHover(null); return; }
+  if (!pointer || fly || panel.isOpen() || placing || editor.isOpen()) { setHover(null); return; }
   setHover(hoverTarget(pick(pointer.x, pointer.y, pickRoots())));
 }
 function setHover(t) {
@@ -255,6 +262,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => { downAt = { x: e.cli
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
   downAt = null;
+  if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
   const t = hoverTarget(pick(e.clientX, e.clientY, pickRoots()));
   if (!t) return;
@@ -311,7 +319,7 @@ function applyTime(h) {
   sun.position.set(t.x - Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, t.z - 5);
   if (night > 0.6) sun.position.set(t.x + 5, 10, t.z - 6);
   sun.target.position.copy(t);
-  for (const l of lampLights) l.intensity = l.userData.power * 4.5 * night;
+  for (const l of lampLights) l.intensity = l.userData.lamp.off ? 0 : l.userData.power * 4.5 * night;
   for (const w of windows) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
   for (const b of world.bulbs) b.material.emissiveIntensity = 1.4 * night;
   document.body.classList.toggle('night', night > 0.5);
@@ -324,7 +332,7 @@ function placeMe() {
   const act = activityAt(minutes, weekday);
   currentAct = act;
   const spot = spots[act.spot];
-  avatar.group.visible = !!spot;
+  avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
   if (spot) {
     avatar.group.position.copy(spot.pos);
@@ -340,6 +348,11 @@ $('#status').addEventListener('click', () => { goView(sceneOfAct()); });
 /* ---------------- thought bubbles (slow to unlock) ---------------- */
 const bubble = $('#thought');
 let bubbleIdea = null, bubbleUntil = 0, nextBubble = performance.now() + 15000, bubbleMode = '';
+function bubbleText(text, more) {
+  bubble.textContent = text;
+  const m = document.createElement('small'); m.className = 'th-talk'; m.textContent = more;
+  bubble.append(m);
+}
 function showThought() {
   if (!avatar.group.visible || !data.ideas.length || !play.thoughtsUnlocked()) return;
   bubbleIdea = data.ideas[Math.floor(Math.random() * data.ideas.length)];
@@ -348,8 +361,8 @@ function showThought() {
   bubbleMode = 'peek';
   bubble.classList.remove('open');
   const icon = currentAct.id === 'sleep' ? '💤 ' : '💭 ';
-  bubble.textContent = icon + short(t);
-  if (isEn && !field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubble.textContent = icon + short(o); });
+  bubbleText(icon + short(t), tr('thought.open'));
+  if (isEn && !field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubbleText(icon + short(o), tr('thought.open')); });
   bubble.hidden = false;
   bubbleUntil = performance.now() + 8000;
   avatar.look(8000);
@@ -362,21 +375,29 @@ function sayHi() {
   bubbleUntil = performance.now() + 2600;
 }
 bubble.addEventListener('click', () => {
-  if (bubbleMode !== 'peek' || !bubbleIdea) return;
-  // open the thought right here, in the bubble; no jumping away
-  bubbleMode = 'open';
-  bubble.classList.add('open');
-  const f = field(bubbleIdea, 'text');
-  bubble.innerHTML = '';
-  const p = document.createElement('span'); p.textContent = f.text;
-  const sm = document.createElement('small'); sm.textContent = content.fmtDate(bubbleIdea.date);
-  bubble.append(p, sm);
-  if (isEn && !f.mine) autoText(f.text).then((o) => { if (o) { p.textContent = o; sm.textContent += ' · auto-translated'; } });
-  bubbleUntil = performance.now() + 12000;
-  play.readThought();
+  if (!['peek', 'answer'].includes(bubbleMode) || !bubbleIdea) return;
+  bubble.hidden = true;
+  openTalk(bubbleIdea);
 });
+// The whole thought, and the conversation about it.
+let talkedAbout = null;
+const talk = createTalkCard({ onClose: () => { if (talkedAbout) play.readThought(); talkedAbout = null; } });
+function openTalk(idea, counts = true) { talk.open(idea); talkedAbout = counts ? idea : null; }
+// A visitor whose reply I answered: she tells them.
+async function tellAnswers() {
+  if (owner() || !avatar.group.visible || panel.isOpen() || talk.isOpen()) return;
+  const [a] = await content.newAnswers().catch(() => []);
+  const idea = a && data.ideas.find((i) => i.id === a.ideaId);
+  if (!idea) return;
+  bubbleIdea = idea; bubbleMode = 'answer';
+  bubble.classList.remove('open');
+  bubbleText('💬 ' + tr('thought.answered'), tr('thought.see'));
+  bubble.hidden = false;
+  bubbleUntil = performance.now() + 20000;
+  nextBubble = Math.max(nextBubble, bubbleUntil + 15000);
+}
 function stepBubble(now) {
-  if (now > nextBubble) { nextBubble = now + 25000 + Math.random() * 25000; if (!panel.isOpen() && bubble.hidden) showThought(); }
+  if (now > nextBubble) { nextBubble = now + 25000 + Math.random() * 25000; if (!panel.isOpen() && !talk.isOpen() && bubble.hidden) showThought(); }
   if (bubble.hidden) return;
   if (now > bubbleUntil || panel.isOpen() || !avatar.group.visible) { bubble.hidden = true; return; }
   const p = avatar.headPos().project(camera);
@@ -460,15 +481,20 @@ const sparkTex = (() => {
 })();
 const sparkles = new THREE.Group(); scene.add(sparkles);
 for (const id of discoverable) {
-  const box = new THREE.Box3().setFromObject(hsById.get(id));
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthTest: false }));
-  s.position.set((box.min.x + box.max.x) / 2, box.max.y + 0.16, (box.min.z + box.max.z) / 2);
-  s.scale.setScalar(0.16); s.userData = { y0: s.position.y, ph: Math.random() * 6, id }; s.renderOrder = 10;
+  s.scale.setScalar(0.16); s.userData = { y0: 0, ph: Math.random() * 6, id }; s.renderOrder = 10;
   sparkles.add(s);
+}
+function placeSparkles() {
+  for (const s of sparkles.children) {
+    const g = hsById.get(s.userData.id), box = new THREE.Box3().setFromObject(g);
+    s.visible = !box.isEmpty() && visibleChain(g);
+    if (s.visible) s.position.set((box.min.x + box.max.x) / 2, s.userData.y0 = box.max.y + 0.16, (box.min.z + box.max.z) / 2);
+  }
 }
 let sparkUntil = 0; // set at boot: only on a first visit
 function stepSparkles(now) {
-  const on = now < sparkUntil && !panel.isOpen();
+  const on = now < sparkUntil && !panel.isOpen() && !editor.isOpen();
   sparkles.visible = on;
   if (!on) return;
   const fade = clamp((sparkUntil - now) / 1500, 0, 1);
@@ -507,7 +533,10 @@ function orientNote(obj, pos, normal) {
   obj.lookAt(pos.clone().add(normal.clone().normalize()));
   obj.rotateZ((((pos.x * 13 + pos.z * 7) % 1) - 0.5) * 0.25);
 }
+let drawnNotes = '';
+const notesKey = () => JSON.stringify([owner(), data.notes]);
 function drawNotes() {
+  drawnNotes = notesKey();
   notesGroup.clear();
   for (const n of data.notes) {
     if (!n.pos || !n.normal) continue;
@@ -523,6 +552,34 @@ const finder = createNoteFinder({
   el: $('#note-pin'), camera, flyTo, updateWalls, open: openNote,
   getNotes: () => data.notes, blockers: areas.map((a) => a.root),
 });
+
+/* ---------------- 编辑房间 (room-editor.js) ---------------- */
+let shownRoom = 'null';
+// Put the furniture where the layout says; everything tied to it (me, cats, lamps, sparkles) follows.
+function showRoom(layout) {
+  const key = JSON.stringify(layout ?? null);
+  if (key === shownRoom) return;
+  shownRoom = key;
+  world.setLayout(layout);
+  for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
+  placeSparkles();
+  if (!editor.isOpen()) settle();
+}
+function settle() { // nobody is left sitting in the air
+  cats.forEach((c, i) => { c.g.position.set(...world.catSpots[(i * 3) % world.catSpots.length].p); c.path = []; c.wait = 2 + i * 3; });
+  tick(true);
+}
+const hideForEditing = (on) => { for (const c of cats) c.g.visible = !on; notesGroup.visible = world.beam.visible = !on; controls.minDistance = on ? 1.4 : 2.5; };
+const editor = createRoomEditor({
+  world, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
+  preview: showRoom,
+  save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
+  getNotes: () => data.notes, moveNote: content.moveNote,
+  onOpen: () => { setHover(null); goView('home'); hideForEditing(true); tick(true); },
+  onClose: () => { hideForEditing(false); settle(); goView('home'); refreshNotes(); },
+});
+placeSparkles();
+$('#owner-room').addEventListener('click', () => { if (owner()) editor.start(data.room); });
 
 let placing = null, ghost = null;
 function startPlacing(draft) {
@@ -566,8 +623,21 @@ function stopPlacing() {
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && placing) { stopPlacing(); toast(tr('cancelled')); } });
 async function refreshNotes() {
   try { data.notes = await content.loadNotes(); } catch (e) { console.warn(e); data.notes = []; }
-  drawNotes();
+  if (notesKey() !== drawnNotes) drawNotes();
+  finder.sync();
 }
+// A note can be deleted from another page or another phone while the room stays open here:
+// look again when the room comes back into view, and once a minute, so a deleted note also leaves the wall.
+let notesAt = 0;
+function checkNotes(gap) {
+  if (document.hidden || placing || editor.isOpen() || performance.now() - notesAt < gap) return;
+  notesAt = performance.now();
+  refreshNotes().then(tellAnswers);
+}
+document.addEventListener('visibilitychange', () => checkNotes(1500));
+addEventListener('focus', () => checkNotes(1500));
+addEventListener('pageshow', () => checkNotes(1500));
+setInterval(() => checkNotes(55000), 60000);
 
 /* ---------------- visitor / owner mode ---------------- */
 function paintMode() {
@@ -585,9 +655,23 @@ function paintOwnerBar() {
   if (!owner()) return;
   const n = content.noteCounts(), b = content.bookingCounts(), p = content.loadPlay();
   $('#ob-notes').textContent = n.unfound + n.unread;
+  paintReplies();
   $('#ob-book').textContent = b.pending;
   $('#ob-waves').textContent = p.waves;
 }
+// New replies to my ideas: the button opens the conversations one after another, unread ones first.
+let replyTurn = 0;
+async function waitingReplies() {
+  const all = (await content.loadReplies()).filter((r) => !r.byOwner && data.ideas.some((i) => i.id === r.ideaId));
+  return { unread: all.filter((r) => !r.read), all };
+}
+async function paintReplies() { const { unread } = await waitingReplies(); $('#ob-talk').textContent = unread.length; }
+$('#owner-talk').addEventListener('click', async () => {
+  const { unread, all } = await waitingReplies();
+  if (!all.length) { toast('还没有人回复你的想法'); return; }
+  const ids = [...new Set((unread.length ? unread : all.reverse()).map((r) => r.ideaId))];
+  openTalk(data.ideas.find((i) => i.id === ids[unread.length ? 0 : replyTurn++ % ids.length]), false);
+});
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', async () => {
   const want = b.dataset.mode === 'owner';
   if (want === owner()) return;
@@ -661,7 +745,7 @@ function tick(force) {
   const now = performance.now();
   if (!force && now - lastTick < 20000) return;
   lastTick = now;
-  applyTime(nowLocal().hour);
+  applyTime(editor.isOpen() ? 11 : nowLocal().hour); // daylight while editing
   placeMe();
 }
 
@@ -699,6 +783,7 @@ function frame(now) {
   if (avatar.group.visible) avatar.update(t, camera);
   stepBubble(now);
   finder.step();
+  editor.step();
   if (needHover) { needHover = false; updateHover(); }
   renderer.render(scene, camera);
 }
@@ -713,7 +798,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene,
+  scene, camera, editor, room: world.room, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
@@ -748,6 +833,7 @@ window.__xw = {
   });
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
+  setTimeout(tellAnswers, 4000);
   if (location.hash) panel.route();
   if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

@@ -3,7 +3,7 @@
 // leaning on the wall, the sewing machine, a wooden lattice shelf on the sill.
 import * as THREE from 'three';
 import { B, C, S, group, mat, canvasTex, rng, shadows } from './kit.js';
-import { addWall } from './world.js';
+import { addWall } from './walls.js';
 
 export const STUDIO_ORIGIN = { x: 7.0, z: 0.6 };
 const W = 4.6, D = 4.0, HT = 2.9, T = 0.1;

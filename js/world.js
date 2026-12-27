@@ -3,18 +3,13 @@
 // House size follows the structural model; furniture follows the Berkeley room plan.
 import * as THREE from 'three';
 import { B, C, S, group, mat, glass, canvasTex, rng, shadows, bakeStatic } from './kit.js';
+import { addWall, H } from './walls.js';
+import { COL, plant, books, woodChair } from './furniture.js';
+import { createRoom } from './room.js';
 
-const T = 0.1;          // wall thickness
-const H = 2.04;         // wall plate height
 const RIDGE_X = 1.74;   // ridge beam line
 const RIDGE_Y = 2.6;    // gable peak
 const ROOM_W = 3.48, KITCHEN_Z = 4.41, ROOM_L = 6.46, BATH_E = 4.06;
-
-const COL = {
-  wall: '#8b6448', wallDark: '#6e4c36', beam: '#4a3326', floor: '#8a5a3b', wood: '#b9824f', woodLight: '#d2a676',
-  white: '#f3f0e9', offwhite: '#e8e2d6', black: '#2b2a2d', metal: '#9aa1a8', pink: '#f2c4cf', yellow: '#f3c13a',
-  grey: '#8f969c', denim: '#4f74ab', green: '#5f9c4a', leaf: '#6fae54', soil: '#5b4031', cream: '#efe6d2',
-};
 
 /* ---------------- textures ---------------- */
 const boardTex = (base, w = 128, boards = 6, rot = false) => canvasTex(w, w, (g, W, Hh) => {
@@ -35,88 +30,7 @@ const tileTex = (a, b) => canvasTex(64, 64, (g, W) => {
   g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.strokeRect(0, 0, W, W);
 }, { repeat: [1, 1] });
 
-/* ---------------- walls ---------------- */
-// A wall from (x1,z1) to (x2,z2). top(u) gives height along the wall.
-// openings: [{u0,u1,sill,head,kind}] measured along the wall from its start.
-function wallMesh(len, topAt, openings, material) {
-  const doors = openings.filter((o) => o.sill <= 0.001).sort((a, b) => a.u0 - b.u0);
-  const wins = openings.filter((o) => o.sill > 0.001);
-  const s = new THREE.Shape();
-  s.moveTo(0, 0);
-  for (const d of doors) { s.lineTo(d.u0, 0); s.lineTo(d.u0, d.head); s.lineTo(d.u1, d.head); s.lineTo(d.u1, 0); }
-  s.lineTo(len, 0);
-  const steps = 16;
-  for (let i = steps; i >= 0; i--) { const u = (len * i) / steps; s.lineTo(u, topAt(u)); }
-  s.lineTo(0, 0);
-  for (const w of wins) {
-    const h = new THREE.Path();
-    h.moveTo(w.u0, w.sill); h.lineTo(w.u1, w.sill); h.lineTo(w.u1, w.head); h.lineTo(w.u0, w.head); h.lineTo(w.u0, w.sill);
-    s.holes.push(h);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth: T, bevelEnabled: false });
-  g.translate(0, 0, -T / 2);
-  return new THREE.Mesh(g, material);
-}
-
-function stubMesh(len, h, openings, material) {
-  const doors = openings.filter((o) => o.sill <= 0.001).sort((a, b) => a.u0 - b.u0);
-  const g = new THREE.Group();
-  let u = 0;
-  for (const d of [...doors, { u0: len, u1: len }]) {
-    if (d.u0 - u > 0.01) B(g, d.u0 - u, h, T + 0.002, material, (u + d.u0) / 2, 0, 0, 0.004);
-    u = d.u1;
-  }
-  return g;
-}
-
-export function addWall(parent, walls, spec) {
-  const { a, b, top = () => H, openings = [], center, cut = 0.22, interior = false, frame } = spec;
-  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-  const g = group(parent, a[0], 0, a[1], -Math.atan2(dz, dx));
-  g.userData.noBake = true;
-  const wallMat = interior ? mat(COL.wallDark) : spec.material;
-  const full = wallMesh(len, top, openings, wallMat);
-  const stub = stubMesh(len, cut, openings, wallMat);
-  g.add(full); g.add(stub);
-  // window glass + frames
-  for (const o of openings) {
-    const w = o.u1 - o.u0, h = o.head - o.sill, cx = (o.u0 + o.u1) / 2;
-    const fr = group(full, 0, 0, 0);
-    const frameCol = frame || (o.kind === 'door' ? COL.white : COL.offwhite);
-    B(fr, w + 0.06, 0.04, T + 0.03, frameCol, cx, o.head, 0, 0.006);
-    if (o.sill > 0) B(fr, w + 0.06, 0.04, T + 0.06, frameCol, cx, o.sill - 0.04, 0, 0.006);
-    B(fr, 0.04, h, T + 0.03, frameCol, o.u0 - 0.02, o.sill, 0, 0.006);
-    B(fr, 0.04, h, T + 0.03, frameCol, o.u1 + 0.02, o.sill, 0, 0.006);
-    if (o.kind === 'door' && o.glass !== false) {
-      const leaf = group(full, 0, 0, 0);
-      B(leaf, w, 0.08, 0.04, COL.white, cx, 0, 0, 0.004);
-      B(leaf, w, 0.06, 0.04, COL.white, cx, h - 0.06, 0, 0.004);
-      B(leaf, 0.06, h, 0.04, COL.white, o.u0 + 0.03, 0, 0, 0.004);
-      B(leaf, 0.06, h, 0.04, COL.white, o.u1 - 0.03, 0, 0, 0.004);
-      const gl = B(leaf, w - 0.1, h - 0.14, 0.012, glass(), cx, 0.08, 0, 0);
-      gl.userData.window = true;
-      C(leaf, 0.015, 0.015, 0.1, COL.metal, o.u1 - 0.1, 1.0, 0.04, 6).rotation.x = Math.PI / 2;
-      if (spec.onDoor) spec.onDoor(leaf, o);
-    } else if (o.kind !== 'door') {
-      const gl = B(full, w, h, 0.012, glass(), cx, o.sill, 0, 0);
-      gl.userData.window = true;
-      B(full, 0.025, h, 0.03, frame || COL.offwhite, cx, o.sill, 0, 0.004);
-    }
-  }
-  const mid = new THREE.Vector3((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2);
-  let n = new THREE.Vector3(-dz, 0, dx).normalize();
-  if (n.dot(mid.clone().sub(new THREE.Vector3(center[0], 1, center[1]))) < 0) n.negate();
-  walls.push({ full, stub, mid, n, interior });
-  return g;
-}
-
 /* ---------------- furniture ---------------- */
-function desk(p, w, d, h, top = COL.wood, legs = COL.wood) {
-  B(p, w, 0.035, d, top, 0, h - 0.035, 0, 0.008);
-  for (const sx of [-1, 1]) B(p, 0.04, h - 0.035, d - 0.04, legs, sx * (w / 2 - 0.03), 0, 0, 0.006);
-  B(p, w - 0.08, 0.08, 0.02, legs, 0, h - 0.12, -d / 2 + 0.03, 0.004);
-}
-
 function screenTex(kind) {
   return canvasTex(256, 160, (g, W, Hh) => {
     if (kind === 'laptop') {
@@ -178,56 +92,6 @@ function speaker(p, x, z) {
   B(g, 0.13, 0.06, 0.01, '#d9a520', 0, 0.015, 0.035, 0.004);
   B(g, 0.03, 0.012, 0.005, '#e8503a', 0, 0.065, 0.037, 0.002);
   return g;
-}
-
-function plant(p, x, y, z, size = 1, pot = '#c97a55') {
-  const g = group(p, x, y, z);
-  C(g, 0.05 * size, 0.04 * size, 0.08 * size, pot, 0, 0, 0, 8);
-  const r = rng(Math.round(x * 100 + z * 10));
-  for (let i = 0; i < 6; i++) {
-    const l = S(g, 0.045 * size, r() > 0.5 ? COL.leaf : COL.green, (r() - 0.5) * 0.06 * size, 0.1 * size + r() * 0.06 * size, (r() - 0.5) * 0.06 * size, 0);
-    l.scale.set(1, 0.6, 1);
-  }
-  return g;
-}
-
-function books(p, x0, y, z, len, depth = 0.18, seed = 1, rot = 0) {
-  const g = group(p, x0, y, z, rot);
-  const r = rng(seed);
-  const pal = ['#c44d3a', '#3d6e8f', '#e3b34b', '#6c8f5a', '#efe6d2', '#8a6bbf', '#2b2a2d', '#d98c6a', '#5b8bd6'];
-  let u = 0;
-  while (u < len - 0.03) {
-    const t = 0.02 + r() * 0.025, h = 0.16 + r() * 0.09;
-    B(g, t, h, depth * (0.8 + r() * 0.2), pal[Math.floor(r() * pal.length)], u + t / 2, 0, 0, 0.003);
-    u += t + 0.002;
-  }
-  return g;
-}
-
-function bed(p, w, l, h, duvet, extra) {
-  B(p, w, 0.22, l, COL.wood, 0, 0, 0, 0.02);
-  B(p, w - 0.04, h - 0.22, l - 0.06, '#f6f3ee', 0, 0.22, 0.01, 0.04);
-  B(p, w + 0.04, 0.08, l * 0.72, duvet, 0, h - 0.02, l * 0.13, 0.04);
-  B(p, w * 0.42, 0.09, 0.26, '#fbfaf6', -w * 0.22, h, -l / 2 + 0.2, 0.04);
-  B(p, w * 0.42, 0.09, 0.26, '#fbfaf6', w * 0.22, h, -l / 2 + 0.2, 0.04);
-  B(p, w, 0.4, 0.05, COL.wood, 0, 0, -l / 2 - 0.02, 0.01);
-  if (extra) extra();
-}
-
-function chairRound(p) {
-  C(p, 0.03, 0.22, 0.04, '#cfd2d6', 0, 0, 0, 5);
-  C(p, 0.02, 0.02, 0.38, COL.metal, 0, 0.04, 0, 6);
-  C(p, 0.22, 0.2, 0.08, COL.white, 0, 0.42, 0, 14);
-  const back = B(p, 0.38, 0.3, 0.06, COL.white, 0, 0.5, 0.18, 0.03);
-  back.rotation.x = 0.15;
-}
-
-function woodChair(p) {
-  B(p, 0.42, 0.04, 0.42, COL.wood, 0, 0.42, 0, 0.01);
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B(p, 0.035, 0.42, 0.035, COL.wood, sx * 0.18, 0, sz * 0.18, 0.004);
-  B(p, 0.42, 0.42, 0.035, COL.wood, 0, 0.46, 0.19, 0.01);
-  C(p, 0.18, 0.16, 0.07, '#c9b9a6', 0, 0.46, -0.02, 12);
-  C(p, 0.13, 0.13, 0.02, '#e9dccb', 0, 0.5, -0.02, 12);
 }
 
 function printer(p) {
@@ -452,6 +316,8 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const anim = [];
   const lamps = [];
   const windows = [];
+  const room = createRoom(root, walls); // every piece below can be moved, resized, restyled or put away (room.js)
+  const item = room.add;
   const hot = (id, g) => { g.userData.hotspot = id; hotspots.push({ id, group: g }); return g; };
   const count = (obj) => posts.filter((p) => p.object === obj).length;
 
@@ -481,49 +347,49 @@ export function buildWorld(scene, { posts = [] } = {}) {
     return H;
   };
   const C0 = [1.74, 3.0];
-  const op = (u0, u1, sill, head, kind = 'window', extra = {}) => ({ u0, u1, sill, head, kind, ...extra });
-  addWall(root, walls, { a: [-0.05, -0.05], b: [ROOM_W + 0.05, -0.05], center: C0, material: wallMat, top: gable(-0.05),
-    openings: [op(0.84, 1.78, 0, 1.98, 'door')],
-    onDoor: (leaf) => hot('door', leaf) });
-  addWall(root, walls, { a: [-0.05, -0.05], b: [-0.05, ROOM_L + 0.05], center: C0, material: wallMat,
-    openings: [op(0.84, 1.45, 0.78, 1.92), op(1.52, 3.48, 0.66, 1.92), op(4.47, 5.73, 1.0, 1.85)] });
-  addWall(root, walls, { a: [-0.05, ROOM_L + 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: C0, material: wallMat, top: gable(-0.05),
-    openings: [op(0.77, 1.59, 0, 1.98, 'door')] });
-  addWall(root, walls, { a: [ROOM_W + 0.05, -0.05], b: [ROOM_W + 0.05, KITCHEN_Z - 0.05], center: C0, material: wallMat,
-    openings: [op(0.25, 1.98, 1.5, 1.92), op(2.59, 3.15, 1.5, 1.92)] });
-  addWall(root, walls, { a: [ROOM_W + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, KITCHEN_Z - 0.05], center: [3.0, 5.4], material: wallMat });
-  addWall(root, walls, { a: [BATH_E + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: [3.0, 5.4], material: wallMat,
-    openings: [op(0.8, 1.35, 1.25, 1.85)] });
+  const op = (id, u0, u1, sill, head, kind = 'window', extra = {}) => ({ id, u0, u1, sill, head, kind, ...extra });
+  addWall(root, walls, { id: 'north', a: [-0.05, -0.05], b: [ROOM_W + 0.05, -0.05], center: C0, material: wallMat, top: gable(-0.05),
+    openings: [op('door-front', 0.84, 1.78, 0, 1.98, 'door', { hot: hot('door', group()) })] });
+  addWall(root, walls, { id: 'west', a: [-0.05, -0.05], b: [-0.05, ROOM_L + 0.05], center: C0, material: wallMat,
+    openings: [op('win-w1', 0.84, 1.45, 0.78, 1.92, 'window', { curtain: true }), op('win-w2', 1.52, 3.48, 0.66, 1.92, 'window', { curtain: true }), op('win-w3', 4.47, 5.73, 1.0, 1.85)] });
+  addWall(root, walls, { id: 'south', a: [-0.05, ROOM_L + 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: C0, material: wallMat, top: gable(-0.05),
+    openings: [op('door-back', 0.77, 1.59, 0, 1.98, 'door')] });
+  addWall(root, walls, { id: 'east', a: [ROOM_W + 0.05, -0.05], b: [ROOM_W + 0.05, KITCHEN_Z - 0.05], center: C0, material: wallMat,
+    openings: [op('win-e1', 0.25, 1.98, 1.5, 1.92), op('win-e2', 2.59, 3.15, 1.5, 1.92)] });
+  addWall(root, walls, { id: 'step', a: [ROOM_W + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, KITCHEN_Z - 0.05], center: [3.0, 5.4], material: wallMat });
+  addWall(root, walls, { id: 'bath', a: [BATH_E + 0.05, KITCHEN_Z - 0.05], b: [BATH_E + 0.05, ROOM_L + 0.05], center: [3.0, 5.4], material: wallMat,
+    openings: [op('win-bath', 0.8, 1.35, 1.25, 1.85)] });
   // bathroom walls: always cut low so they never block the view
-  addWall(root, walls, { a: [RIDGE_X, KITCHEN_Z], b: [ROOM_W + 0.05, KITCHEN_Z], center: [2.9, 5.4], interior: true, cut: 1.0,
-    openings: [op(0.56, 1.32, 0, 1.95, 'door', { glass: false })] });
+  addWall(root, walls, { id: 'inner', a: [RIDGE_X, KITCHEN_Z], b: [ROOM_W + 0.05, KITCHEN_Z], center: [2.9, 5.4], interior: true, cut: 1.0,
+    openings: [op('door-bath', 0.56, 1.32, 0, 1.95, 'door', { glass: false })] });
   addWall(root, walls, { a: [RIDGE_X + 0.03, KITCHEN_Z], b: [RIDGE_X + 0.03, ROOM_L], center: [2.9, 5.4], interior: true, cut: 1.0 });
 
   // ridge beam + the posts that carry it
-  B(root, 0.065, 0.26, ROOM_L + 0.2, COL.beam, RIDGE_X, 2.3, ROOM_L / 2, 0.01);
+  const beam = group(root); beam.userData.noBake = true; // hidden while editing the room: it hangs in front of the windows
+  B(beam, 0.065, 0.26, ROOM_L + 0.2, COL.beam, RIDGE_X, 2.3, ROOM_L / 2, 0.01);
   for (const z of [-0.05, KITCHEN_Z, ROOM_L + 0.05]) B(root, 0.1, 2.3, 0.1, COL.beam, RIDGE_X, 0, z, 0.01);
 
   /* north wall: wood cabinet + turntable, whiteboard, AC */
-  const ws = group(root, 0.395, 0, 0.17);
+  const ws = item('record-cabinet', '唱片柜', group(root, 0.395, 0, 0.17));
   B(ws, 0.79, 0.84, 0.32, COL.woodLight, 0, 0, 0, 0.012);
   for (let i = 0; i < 2; i++) { B(ws, 0.36, 0.3, 0.01, glass('#f5ead8', 0.55), -0.19 + i * 0.38, 0.45, 0.161, 0); B(ws, 0.06, 0.015, 0.02, COL.metal, -0.19 + i * 0.38, 0.74, 0.165, 0.003); }
   B(ws, 0.75, 0.35, 0.01, COL.wood, 0, 0.05, 0.161, 0.004);
-  const tt = turntable(group(ws, -0.14, 0.84, 0)); hot('music', tt.parent).userData.primary = true;
+  const tt = turntable(item('turntable', '唱片机', group(ws, -0.14, 0.84, 0), { cat: 'top' })); hot('music', tt.parent).userData.primary = true;
   anim.push((t) => (tt.userData.platter.rotation.y = -t * 3.5));
-  const vc = vinylCrate(group(ws, 0.24, 0.84, 0, 0)); hot('music', vc.parent);
-  B(root, 0.56, 0.4, 0.02, '#f7f7f4', 0.42, 1.35, 0.012, 0.01);
-  B(root, 0.6, 0.44, 0.015, COL.woodLight, 0.42, 1.33, 0.004, 0.01);
-  const ac = group(root, 2.49, 1.68, 0.13);
+  const vc = vinylCrate(item('vinyl', '黑胶箱', group(ws, 0.24, 0.84, 0, 0), { cat: 'top' })); hot('music', vc.parent);
+  const wbd = item('whiteboard', '白板', group(root, 0.42, 1.33, 0.004), { cat: 'wall', wall: 'north' });
+  B(wbd, 0.56, 0.4, 0.02, '#f7f7f4', 0, 0.02, 0.008, 0.01);
+  B(wbd, 0.6, 0.44, 0.015, COL.woodLight, 0, 0, 0, 0.01);
+  const ac = item('ac', '空调', group(root, 2.49, 1.68, 0.13), { cat: 'wall', wall: 'north' });
   B(ac, 0.8, 0.27, 0.22, '#f6f6f3', 0, 0, 0, 0.05);
   B(ac, 0.7, 0.02, 0.01, '#d6d6d2', 0, 0.05, 0.11, 0);
-  const shelf = hot('books', group(root));
-  books(shelf, 2.55, 1.25, 0.1, 0.8, 0.16, 5);
-  B(shelf, 0.85, 0.025, 0.2, COL.woodLight, 2.97, 1.225, 0.1, 0.004);
+  const shelf = hot('books', item('wall-shelf', '墙上书架', group(root, 2.97, 1.225, 0.1), { cat: 'wall', wall: 'north' }));
+  books(shelf, -0.42, 0.025, 0, 0.8, 0.16, 5);
+  B(shelf, 0.85, 0.025, 0.2, COL.woodLight, 0, 0, 0, 0.004);
 
   /* desk 1 + computer, facing the west wall */
-  const d1 = group(root, 0.32, 0, 0.66, Math.PI / 2);
-  desk(d1, 0.66, 0.6, 0.76, COL.wood, COL.wood);
-  const comp = hot('computer', group(d1, 0, 0.76, 0));
+  const d1 = item('desk-west', '电脑桌', group(root, 0.32, 0, 0.66, Math.PI / 2), { kind: 'desk', params: { w: 0.66, d: 0.6, h: 0.76, top: COL.wood, legs: COL.wood } });
+  const comp = hot('computer', item('computer', '电脑', group(d1, 0, 0.76, 0), { cat: 'top' }));
   // two wood drawers + riser like the photo
   B(comp, 0.2, 0.12, 0.2, COL.woodLight, 0.2, 0, -0.18, 0.01);
   B(comp, 0.2, 0.12, 0.2, COL.woodLight, -0.2, 0, -0.18, 0.01);
@@ -532,54 +398,48 @@ export function buildWorld(scene, { posts = [] } = {}) {
   B(comp, 0.26, 0.05, 0.16, glass('#ffffff', 0.45), -0.12, 0, -0.18, 0.006);
   keyboard(comp, -0.04, 0.12);
   B(comp, 0.05, 0.025, 0.08, COL.pink, 0.2, 0, 0.13, 0.02);
-  const sp = speaker(group(d1, -0.26, 0.76, 0.02), 0, 0);
+  const sp = speaker(item('speaker', '黄色音箱', group(d1, -0.26, 0.76, 0.02), { cat: 'top' }), 0, 0);
   hot('music', sp.parent);
-  bowlOfNoodles(d1, 0.12, 0.76, 0.2).visible = false;
-  plant(d1, 0.28, 0.76, 0.1, 0.8);
+  plant(item('desk-plant', '桌上小盆栽', group(d1, 0.28, 0.76, 0.1), { cat: 'top' }), 0, 0, 0, 0.8);
   // pegboard on the west wall
+  const pgb = item('pegboard', '洞洞板', group(root, 0.002, 1.05, 0.56, Math.PI / 2), { cat: 'wall', wall: 'west' });
+  const pgi = group(pgb, 0, 0, 0, -Math.PI / 2); // drawn facing east
   const peg = canvasTex(128, 128, (g, W) => { g.fillStyle = '#d7b88d'; g.fillRect(0, 0, W, W); g.fillStyle = '#6b5236'; for (let y = 6; y < W; y += 12) for (let x = 6; x < W; x += 12) g.fillRect(x, y, 3, 3); });
   const pb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.7, 0.46), [mat('#d7b88d'), new THREE.MeshStandardMaterial({ map: peg, roughness: 0.9 }), mat('#d7b88d'), mat('#d7b88d'), mat('#d7b88d'), mat('#d7b88d')]);
   pb.material[0] = new THREE.MeshStandardMaterial({ map: peg, roughness: 0.9 });
-  pb.position.set(0.012, 1.4, 0.56); root.add(pb);
-  for (let i = 0; i < 5; i++) C(root, 0.02, 0.018, 0.09, ['#f19e4a', '#5b8bd6', '#f3f0e9', '#6c8f5a', '#e5b33b'][i], 0.06, 1.15 + (i % 2) * 0.2, 0.4 + i * 0.07, 8);
-  B(root, 0.06, 0.12, 0.12, '#f3f0e9', 0.05, 1.55, 0.72, 0.03);
-  const chair = group(root, 0.92, 0, 0.64, -Math.PI / 2); chairRound(chair);
+  pb.position.set(0.01, 0.35, 0); pgi.add(pb);
+  for (let i = 0; i < 5; i++) C(pgi, 0.02, 0.018, 0.09, ['#f19e4a', '#5b8bd6', '#f3f0e9', '#6c8f5a', '#e5b33b'][i], 0.058, 0.1 + (i % 2) * 0.2, -0.16 + i * 0.07, 8);
+  B(pgi, 0.06, 0.12, 0.12, '#f3f0e9', 0.048, 0.5, 0.16, 0.03);
+  item('desk-chair', '电脑椅', group(root, 0.92, 0, 0.64, -Math.PI / 2), { kind: 'chair', style: 'round' });
 
   /* dresser with the 3D printer and spools */
-  const dr = group(root, 0.675, 0, 1.2, Math.PI);
+  const dr = item('dresser', '斗柜', group(root, 0.675, 0, 1.2, Math.PI));
   const drw = hot('dresser', group(dr)); // the body and its six drawers (the printer on top is its own thing)
   B(drw, 1.35, 0.8, 0.4, '#b98a5e', 0, 0, 0, 0.012);
   for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) {
     B(drw, 0.64, 0.23, 0.01, '#c99a6c', -0.33 + c * 0.66, 0.06 + r * 0.25, 0.201, 0.004);
     B(drw, 0.1, 0.02, 0.02, '#5b4031', -0.33 + c * 0.66, 0.2 + r * 0.25, 0.21, 0.004);
   }
-  const pr = hot('printer', group(dr, -0.42, 0.8, 0.0));
+  const pr = hot('printer', item('printer', '3D 打印机', group(dr, -0.42, 0.8, 0.0), { cat: 'top' }));
   const prn = printer(pr);
   anim.push((t) => { prn.userData.head.position.x = 0.02 + Math.sin(t * 2.2) * 0.07; });
   spools(group(pr, 0.48, 0, 0.05));
 
   /* grey bed */
-  const gb = group(root, 0.5, 0, 2.36); bed(gb, 0.98, 1.9, 0.46, COL.grey);
-  B(gb, 0.92, 0.06, 0.55, '#f4efe4', 0, 0.48, 0.55, 0.03);
-  // window curtains (west)
-  for (const [z0, z1] of [[0.84, 1.45], [1.52, 3.48]]) {
-    for (const zz of [z0 + 0.06, z1 - 0.06]) for (let k = 0; k < 3; k++) B(root, 0.06, 1.26, 0.06, '#efe6d2', 0.06, 0.66, zz + (k - 1) * 0.045, 0.03);
-    B(root, 0.03, 0.03, z1 - z0 + 0.2, COL.metal, 0.06, 1.95, (z0 + z1) / 2, 0.006);
-  }
+  item('bed-grey', '灰色的床', group(root, 0.5, 0, 2.36), { kind: 'bed', params: { w: 0.98, l: 1.9, h: 0.46, duvet: COL.grey, throwColor: '#f4efe4' } });
 
   /* yarn basket */
-  const yb = hot('yarn', group(root, 1.22, 0, 2.95));
+  const yb = hot('yarn', item('yarn', '毛线篮', group(root, 1.22, 0, 2.95)));
   C(yb, 0.19, 0.15, 0.2, '#c9a06a', 0, 0, 0, 12);
   C(yb, 0.17, 0.17, 0.01, '#8a6a43', 0, 0.2, 0, 12);
   [['#e5b33b', -0.06, 0.03], ['#f2c4cf', 0.07, -0.02], ['#efe6d2', 0, 0.08], ['#6c8f5a', 0.02, -0.08]].forEach(([c, x, z]) => S(yb, 0.075, c, x, 0.24, z, 1));
   const needle = B(yb, 0.008, 0.008, 0.36, '#d9c9a8', 0.03, 0.3, 0, 0); needle.rotation.x = 0.5; needle.rotation.z = 0.3;
 
   /* rug */
-  const rug = C(root, 0.6, 0.6, 0.01, '#e2c39a', 1.45, 0.002, 2.2, 24); rug.scale.z = 1.4; rug.receiveShadow = true;
-  C(root, 0.48, 0.48, 0.002, '#d6a978', 1.45, 0.012, 2.2, 24).scale.z = 1.4;
+  item('rug', '地毯', group(root, 1.45, 0.002, 2.2), { kind: 'rug' });
 
   /* tea table: teapot, cups, plants, the idea jar; the timeline scroll on the wall */
-  const tb = group(root, 0.51, 0, 3.92);
+  const tb = item('tea-table', '茶桌', group(root, 0.51, 0, 3.92));
   B(tb, 1.0, 0.04, 0.84, '#9a6a44', 0, 0.7, 0, 0.01);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B(tb, 0.04, 0.7, 0.04, '#9a6a44', sx * 0.45, 0, sz * 0.37, 0.006);
   B(tb, 0.36, 0.02, 0.24, '#6b4a33', 0.15, 0.74, 0.12, 0.004);
@@ -587,7 +447,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(tb, 0.02, 0.02, 0.015, '#8a4a32', 0.1, 0.85, 0.1, 6);
   for (let i = 0; i < 3; i++) C(tb, 0.022, 0.018, 0.035, '#f3f0e9', 0.22 + i * 0.05, 0.76, 0.2, 8);
   plant(tb, -0.36, 0.74, -0.28, 1.2); plant(tb, -0.2, 0.74, -0.32, 0.8, '#efe6d2');
-  const jar = hot('ideas', group(tb, -0.25, 0.74, 0.18));
+  const jar = hot('ideas', item('jar', '想法罐', group(tb, -0.25, 0.74, 0.18), { cat: 'top' }));
   C(jar, 0.075, 0.075, 0.2, glass('#e8f4f6', 0.35), 0, 0, 0, 14);
   C(jar, 0.06, 0.06, 0.04, '#c9a06a', 0, 0.2, 0, 10);
   const r0 = rng(21);
@@ -596,12 +456,13 @@ export function buildWorld(scene, { posts = [] } = {}) {
     n.rotation.set(r0(), r0(), r0());
   }
   // lamp with fringed shade
-  const tl = group(tb, 0.38, 0.74, -0.28);
+  const tl = item('tea-lamp', '茶桌台灯', group(tb, 0.38, 0.74, -0.28), { cat: 'top' });
   C(tl, 0.05, 0.06, 0.03, '#c9a06a', 0, 0, 0, 8); C(tl, 0.01, 0.01, 0.28, '#c9a06a', 0, 0.03, 0, 6);
   C(tl, 0.07, 0.12, 0.12, '#f3e3c2', 0, 0.28, 0, 10);
-  lamps.push({ pos: new THREE.Vector3(0.89, 1.0, 3.64), color: '#ffcf8a', power: 1.2 });
+  lamps.push({ on: 'tea-lamp', pos: new THREE.Vector3(0.89, 1.0, 3.64), color: '#ffcf8a', power: 1.2 });
   // scroll
-  const sc = hot('timeline', group(root, 0.02, 1.05, 3.92));
+  const scw = hot('timeline', item('scroll', '时间卷轴', group(root, 0.02, 1.05, 3.92, Math.PI / 2), { cat: 'wall', wall: 'west' }));
+  const sc = group(scw, 0, 0, 0, -Math.PI / 2); // drawn facing east
   const scrollTex = canvasTex(64, 160, (g, W, Hh) => {
     g.fillStyle = '#f3e7cc'; g.fillRect(0, 0, W, Hh);
     g.strokeStyle = '#9c6b3f'; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2, 14); g.lineTo(W / 2, Hh - 14); g.stroke();
@@ -613,10 +474,10 @@ export function buildWorld(scene, { posts = [] } = {}) {
   for (const y of [0.0, 0.84]) { const rod = C(sc, 0.018, 0.018, 0.44, '#5b4031', 0.02, 0, 0, 8); rod.rotation.x = Math.PI / 2; rod.position.y = y; }
 
   /* cat chair */
-  const cc = group(root, 1.27, 0, 3.94, Math.PI); woodChair(cc);
+  item('cat-chair', '猫的椅子', group(root, 1.27, 0, 3.94, Math.PI), { kind: 'chair', style: 'wood' });
 
   /* wire shelf by the door */
-  const wsh = group(root, 2.17, 0, 0.25);
+  const wsh = item('wire-shelf', '门边铁架', group(root, 2.17, 0, 0.25));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) C(wsh, 0.01, 0.01, 1.02, '#f3f0e9', sx * 0.27, 0, sz * 0.23, 6);
   for (const y of [0.15, 0.5, 0.85, 1.0]) B(wsh, 0.56, 0.015, 0.48, '#f3f0e9', 0, y, 0, 0.004);
   for (let i = 0; i < 3; i++) B(wsh, 0.12, 0.1, 0.28, ['#2b2a2d', '#8a5a3b', '#efe6d2'][i], -0.17 + i * 0.17, 0.165, 0, 0.04);
@@ -624,36 +485,27 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(wsh, 0.05, 0.06, 0.12, glass('#f5d58a', 0.6), -0.12, 1.015, 0, 10);
 
   /* white bed */
-  const wb = group(root, 2.98, 0, 0.98); bed(wb, 1.0, 1.9, 0.5, '#f4f2ee');
-  B(wb, 1.02, 0.05, 0.5, '#9aa0a6', 0, 0.56, 0.62, 0.02);
+  item('bed-white', '白色的床', group(root, 2.98, 0, 0.98), { kind: 'bed', params: { w: 1.0, l: 1.9, h: 0.5, duvet: '#f4f2ee', throwColor: '#9aa0a6' } });
 
   /* bookcase (divider) */
-  const bc = hot('books', group(root, 2.32, 0, 1.54, Math.PI / 2));
+  const bc = hot('books', item('bookcase', '书柜', group(root, 2.32, 0, 1.54, Math.PI / 2), { kind: 'bookcase' }));
   bc.userData.primary = true;
-  B(bc, 0.79, 1.83, 0.28, COL.white, 0, 0, -0.0, 0.01);
-  for (let i = 0; i < 5; i++) {
-    B(bc, 0.74, 0.02, 0.24, '#e7e3da', 0, 0.06 + i * 0.36, 0.02, 0.003);
-    books(bc, -0.36, 0.08 + i * 0.36, 0.03, 0.72 - (i % 2) * 0.25, 0.2, 30 + i);
-  }
-  // books shelf group above the white bed was added earlier; nudge into the same hotspot id
   // where things I put on a shelf stand (things-3d.js): shelf 1 is the top one; coordinates are inside the bookcase
   const slots = {};
   for (let i = 0; i < 5; i++) slots[`books/${5 - i}`] = { group: bc, y: 0.08 + i * 0.36, x0: 0.34, step: -0.125, z: 0.15, max: 6 };
 
   /* bins tower, floor lamp */
-  const bins = hot('bins', group(root, 2.16, 0, 2.19));
+  const bins = hot('bins', item('bins', '收纳格', group(root, 2.16, 0, 2.19)));
   for (let i = 0; i < 5; i++) { B(bins, 0.4, 0.3, 0.46, '#f3f0e9', 0, i * 0.32, 0, 0.02); B(bins, 0.2, 0.04, 0.01, '#d6d0c4', 0, i * 0.32 + 0.2, 0.235, 0.004); }
-  const fl2 = group(root, 1.78, 0, 2.6);
-  C(fl2, 0.12, 0.13, 0.03, COL.black, 0, 0, 0, 10); C(fl2, 0.012, 0.012, 1.5, COL.black, 0, 0.03, 0, 6);
-  C(fl2, 0.1, 0.17, 0.2, '#f3e3c2', 0, 1.48, 0, 10);
-  lamps.push({ pos: new THREE.Vector3(1.78, 1.5, 2.6), color: '#ffd49a', power: 1.6 });
+  item('floor-lamp', '落地灯', group(root, 1.78, 0, 2.6), { kind: 'lamp' });
+  lamps.push({ on: 'floor-lamp', pos: new THREE.Vector3(1.78, 1.5, 2.6), color: '#ffd49a', power: 1.6 });
 
   /* desk 2: monitor, notebook, lamp; calendar on the east wall */
-  const d2 = group(root, 2.92, 0, 2.22);
-  desk(d2, 1.1, 0.56, 0.76, '#7a5236', '#5b3d29');
-  B(d2, 0.5, 0.08, 0.2, COL.black, -0.05, 0.76, -0.16, 0.01);
-  monitor(d2, -0.05, -0.16, 0.6, 0.34).position.y = 0.84;
-  const nb = hot('notebook', group(d2, -0.28, 0.76, 0.1, 0.25));
+  const d2 = item('desk-east', '深色书桌', group(root, 2.92, 0, 2.22), { kind: 'desk', params: { w: 1.1, d: 0.56, h: 0.76, top: '#7a5236', legs: '#5b3d29' } });
+  const m2 = item('monitor', '显示器', group(d2, -0.05, 0.76, -0.16), { cat: 'top' });
+  B(m2, 0.5, 0.08, 0.2, COL.black, 0, 0, 0, 0.01);
+  monitor(m2, 0, 0, 0.6, 0.34).position.y = 0.08;
+  const nb = hot('notebook', item('notebook', '笔记本', group(d2, -0.28, 0.76, 0.1, 0.25), { cat: 'top' }));
   const nbTex = canvasTex(128, 96, (g, W, Hh) => {
     g.fillStyle = '#fbf8ef'; g.fillRect(0, 0, W, Hh); g.strokeStyle = '#c9d6e8'; for (let y = 12; y < Hh; y += 10) { g.beginPath(); g.moveTo(4, y); g.lineTo(W - 4, y); g.stroke(); }
     g.strokeStyle = '#d9b0a0'; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, Hh); g.stroke();
@@ -664,14 +516,14 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const page = new THREE.Mesh(new THREE.PlaneGeometry(0.29, 0.21), new THREE.MeshStandardMaterial({ map: nbTex, roughness: 0.9 }));
   page.rotation.x = -Math.PI / 2; page.position.y = 0.0135; nb.add(page);
   const pen = B(nb, 0.008, 0.008, 0.14, '#d9534f', 0.1, 0.014, 0.02, 0); pen.rotation.y = 0.6;
-  const dl = group(d2, 0.4, 0.76, -0.12);
+  const dl = item('desk-lamp', '书桌台灯', group(d2, 0.4, 0.76, -0.12), { cat: 'top' });
   C(dl, 0.06, 0.07, 0.02, '#c9a24a', 0, 0, 0, 10); C(dl, 0.008, 0.008, 0.3, '#c9a24a', 0, 0.02, 0, 6); C(dl, 0.05, 0.1, 0.09, '#c9a24a', 0, 0.3, 0, 10);
-  lamps.push({ pos: new THREE.Vector3(3.32, 1.05, 2.1), color: '#ffcf8a', power: 1.0 });
-  C(d2, 0.035, 0.035, 0.16, '#5f9c4a', 0.22, 0.76, 0.1, 10);
-  S(d2, 0.045, COL.yellow, 0.3, 0.805, 0.14, 1);
-  const stool = group(root, 2.82, 0, 2.8);
-  C(stool, 0.18, 0.18, 0.4, '#e9dfc9', 0, 0, 0, 12); C(stool, 0.19, 0.19, 0.06, '#d9c6a8', 0, 0.4, 0, 12);
-  const cal = hot('calendar', group(root, ROOM_W - 0.015, 0.98, 2.24, -Math.PI / 2));
+  lamps.push({ on: 'desk-lamp', pos: new THREE.Vector3(3.32, 1.05, 2.1), color: '#ffcf8a', power: 1.0 });
+  const dk = item('desk-bits', '水杯和小球', group(d2, 0.22, 0.76, 0.1), { cat: 'top' });
+  C(dk, 0.035, 0.035, 0.16, '#5f9c4a', 0, 0, 0, 10);
+  S(dk, 0.045, COL.yellow, 0.08, 0.045, 0.04, 1);
+  item('stool', '圆凳', group(root, 2.82, 0, 2.8), { kind: 'chair', style: 'pouf' });
+  const cal = hot('calendar', item('calendar', '墙上的日历', group(root, ROOM_W - 0.015, 0.98, 2.24, -Math.PI / 2), { cat: 'wall', wall: 'east' }));
   const now = new Date();
   const calTex = canvasTex(160, 180, (g, W, Hh) => {
     g.fillStyle = '#fffdf8'; g.fillRect(0, 0, W, Hh);
@@ -693,43 +545,44 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(cal, 0.008, 0.008, 0.02, COL.metal, 0, 0.43, 0.005, 6);
 
   /* guitar leaning on the east wall */
-  const gt = hot('guitar', group(root, 3.3, 0, 2.95, -Math.PI / 2));
+  const gt = hot('guitar', item('guitar', '吉他', group(root, 3.3, 0, 2.95, -Math.PI / 2)));
   const gtr = guitar(gt);
   gtr.userData.noBake = true;
 
   /* wardrobe rack */
-  const rk = hot('wardrobe', group(root, 2.88, 0, 3.36));
+  const rk = hot('wardrobe', item('wardrobe', '衣架', group(root, 2.88, 0, 3.36)));
   rack(rk, 1.18);
 
   /* kitchen */
-  const fr = hot('kitchen', group(root, 1.43, 0, 4.72, -Math.PI / 2));
+  const fr = hot('kitchen', item('fridge', '冰箱', group(root, 1.43, 0, 4.72, -Math.PI / 2)));
   fridge(fr, count('kitchen'));
-  const ce = group(root, 1.47, 0, 5.54, -Math.PI / 2);
+  const ce = item('sink', '水槽和吊柜', group(root, 1.47, 0, 5.54, -Math.PI / 2));
   counter(ce, 1.12, 0.5);
   B(ce, 0.42, 0.02, 0.36, '#c9ced3', 0.2, 0.9, 0, 0.01);
   C(ce, 0.012, 0.012, 0.22, COL.metal, 0.2, 0.9, -0.18, 6);
   B(ce, 1.12, 0.6, 0.32, COL.white, 0, 1.4, -0.09, 0.01);
   C(ce, 0.1, 0.11, 0.2, COL.black, -0.3, 0.9, 0.02, 12);
   plant(ce, -0.45, 0.9, -0.08, 0.9);
-  const cw = group(root, 0.27, 0, 6.06, Math.PI / 2);
+  const cw = item('stove', '灶台', group(root, 0.27, 0, 6.06, Math.PI / 2));
   counter(cw, 0.78, 0.5);
   B(cw, 0.32, 0.03, 0.34, '#1f1f22', 0.05, 0.9, 0, 0.01);
   const pan = C(cw, 0.12, 0.1, 0.05, '#3a3a3e', 0.05, 0.93, 0, 14);
   bowlOfNoodles(cw, -0.24, 0.9, -0.05);
-  const mw = group(root, 0.23, 0, 4.62, Math.PI / 2);
+  const mw = item('microwave', '微波炉架', group(root, 0.23, 0, 4.62, Math.PI / 2));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) C(mw, 0.01, 0.01, 1.22, COL.black, sx * 0.19, 0, sz * 0.2, 6);
   for (const y of [0.1, 0.55, 1.0]) B(mw, 0.4, 0.015, 0.42, '#3a3a3e', 0, y, 0, 0.004);
   B(mw, 0.36, 0.22, 0.3, '#f3f0e9', 0, 1.015, 0, 0.02); B(mw, 0.24, 0.16, 0.005, '#2b2a2d', -0.04, 1.045, 0.15, 0.004);
   B(mw, 0.22, 0.26, 0.24, '#2b2a2d', 0, 0.565, 0, 0.05);
-  C(root, 0.06, 0.05, 0.03, '#f3f0e9', 0.2, 0, 5.1, 10); C(root, 0.06, 0.05, 0.03, '#f3f0e9', 0.34, 0, 5.1, 10);
+  const cb = item('cat-bowls', '猫碗', group(root, 0.27, 0, 5.1));
+  for (const sx of [-1, 1]) C(cb, 0.06, 0.05, 0.03, '#f3f0e9', sx * 0.07, 0, 0, 10);
 
   /* bathroom */
-  const toilet = group(root, 3.75, 0, 4.85, -Math.PI / 2);
+  const toilet = item('toilet', '马桶', group(root, 3.75, 0, 4.85, -Math.PI / 2));
   C(toilet, 0.17, 0.13, 0.4, '#fbfbf8', 0, 0, 0.05, 12); B(toilet, 0.38, 0.32, 0.17, '#fbfbf8', 0, 0.38, -0.22, 0.04);
-  const sh = group(root, 3.62, 0, 6.0);
+  const sh = item('shower', '淋浴间', group(root, 3.62, 0, 6.0));
   B(sh, 0.82, 0.08, 0.86, '#f3f3f0', 0, 0, 0, 0.02);
   B(sh, 0.02, 1.9, 0.86, glass('#e6f3f7', 0.25), -0.4, 0.08, 0, 0);
-  const vn = group(root, 2.6, 0, 6.2, Math.PI);
+  const vn = item('vanity', '洗手台', group(root, 2.6, 0, 6.2, Math.PI));
   B(vn, 0.72, 0.8, 0.44, '#e9e4da', 0, 0, 0, 0.02); C(vn, 0.17, 0.15, 0.06, '#fbfbf8', 0, 0.8, 0, 14);
   B(vn, 0.5, 0.6, 0.02, glass('#dfeef5', 0.6), 0, 1.15, 0.21, 0.01);
 
@@ -828,7 +681,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   setGrowth(0);
 
   /* travel map above the front door, and a little globe on desk 2 */
-  const mapG = hot('map', group(root, 1.32, 2.05, 0.012));
+  const mapG = hot('map', item('map', '旅行地图', group(root, 1.32, 2.05, 0.012), { cat: 'wall', wall: 'north' }));
   mapG.userData.primary = true;
   const mapTex = canvasTex(192, 84, (g, w, hh) => {
     g.fillStyle = '#cfe6ee'; g.fillRect(0, 0, w, hh);
@@ -842,9 +695,12 @@ export function buildWorld(scene, { posts = [] } = {}) {
   B(mapG, 0.72, 0.32, 0.02, COL.wood, 0, 0, 0, 0.006);
   const mapFace = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.27), new THREE.MeshStandardMaterial({ map: mapTex, roughness: 0.9 }));
   mapFace.position.set(0, 0.16, 0.012); mapG.add(mapFace);
-  const globe = hot('map', group(d2, 0.47, 0.76, 0.16));
+  const globe = hot('map', item('globe', '地球仪', group(d2, 0.47, 0.76, 0.16), { cat: 'top' }));
   C(globe, 0.04, 0.05, 0.015, '#c9a24a', 0, 0, 0, 8); C(globe, 0.006, 0.006, 0.05, '#c9a24a', 0, 0.015, 0, 5);
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
+
+  room.finish();
+  for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
 
   /* windows list (for the night glow) */
   root.traverse((o) => { if (o.userData.window) windows.push(o); });
@@ -875,10 +731,35 @@ export function buildWorld(scene, { posts = [] } = {}) {
     shadows(c);
     return c;
   });
-  const catSpots = [
-    { p: [1.27, 0.5, 3.92], sit: true }, { p: [0.3, 0, 0.75], sit: true }, { p: [0.6, 0.48, 2.9], sit: true },
-    { p: [1.45, 0, 2.2], sit: true }, { p: [1.4, 0, 1.0] }, { p: [1.0, 0, 5.2] }, { p: [3.0, 0.53, 1.5], sit: true }, { p: [1.6, 0, 3.4] },
+  const catPlaces = [
+    { p: [1.27, 0.5, 3.92], sit: true, on: 'cat-chair' }, { p: [0.3, 0, 0.75], sit: true }, { p: [0.6, 0.48, 2.9], sit: true, on: 'bed-grey' },
+    { p: [1.45, 0, 2.2], sit: true }, { p: [1.4, 0, 1.0] }, { p: [1.0, 0, 5.2] }, { p: [3.0, 0.53, 1.5], sit: true, on: 'bed-white' }, { p: [1.6, 0, 3.4] },
   ];
+  const catSpots = [];
 
-  return { root, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter: new THREE.Vector3(2.0, -0.3, gz + 0.6) };
+  /* the little me, the cats and the lamp light follow the furniture they belong to */
+  const follow = [];
+  const at = (id, v, fn) => { const where = room.anchor(id, v.x, v.y, v.z); follow.push(() => fn(where())); };
+  const me = (name, id, away) => {
+    const s = spots[name], home = { pos: s.pos.clone(), rotY: s.rotY, pose: s.pose };
+    at(id, home.pos, (w) => { if (w) { s.pos.copy(w.pos); s.rotY = home.rotY + w.turn; s.pose = home.pose; } else { s.pos.copy(away.pos || home.pos); s.rotY = home.rotY; s.pose = away.pose; } });
+  };
+  me('desk', 'desk-chair', { pose: 'stand' });
+  me('bed', 'bed-grey', { pose: 'sleep', pos: new THREE.Vector3(1.45, 0.03, 2.6) }); // no bed: she sleeps on the floor
+  me('kitchen', 'stove', { pose: 'stand' });
+  me('guitar', 'stool', { pose: 'stand' });
+  for (const l of lamps) if (l.on) at(l.on, l.pos.clone(), (w) => { l.off = !w; if (w) l.pos.copy(w.pos); });
+  const catWhere = catPlaces.map((c) => (c.on ? room.anchor(c.on, ...c.p) : null));
+  function setLayout(layout) {
+    room.apply(layout);
+    for (const f of follow) f();
+    catSpots.length = 0;
+    catPlaces.forEach((c, i) => {
+      const w = catWhere[i] ? catWhere[i]() : { pos: new THREE.Vector3(...c.p) };
+      if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit });
+    });
+  }
+  setLayout(null);
+
+  return { root, room, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter: new THREE.Vector3(2.0, -0.3, gz + 0.6) };
 }

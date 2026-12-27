@@ -1,0 +1,507 @@
+// 编辑房间 (owner only): see every piece of furniture, window and door; move, turn, resize, restyle, put away, add.
+// It edits a draft layout (format: room.js) and shows it live; nothing is stored until 保存.
+//   tap a piece = select it · drag the selected piece = move it · drag anywhere else = look around
+import * as THREE from 'three';
+import { h } from './dom.js';
+import { KINDS, buildKind } from './furniture.js';
+import { WINDOW_STYLES, DOOR_STYLES, addWall } from './walls.js';
+import { r3 } from './room.js';
+import { mat } from './kit.js';
+
+const TABS = [['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门']];
+const WALLS = { north: '前门那面墙', west: '西墙', east: '东墙', south: '后门那面墙', step: '卫生间北墙', bath: '卫生间东墙', inner: '卫生间隔墙' };
+const HOUSE = { x: [0, 4.06], z: [0, 6.46] };
+const DEG = Math.PI / 180;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+export function createRoomEditor({ world, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast }) {
+  const room = world.room;
+  let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
+  let sel = null;            // { type: 'item' | 'opening', id }
+  let tab = 'floor', adding = false, leaving = false, busy = false;
+  let drag = null, rows = [], stuck = [];
+
+  /* ---------------- the draft ---------------- */
+  const itemOf = (id) => room.items.get(id);
+  const openings = () => draft.openings || room.defaultOpenings;
+  const openingOf = (id) => openings().find((o) => o.id === id);
+  const isOriginal = (id) => room.defaultOpenings.some((o) => o.id === id);
+  const dirty = () => JSON.stringify(draft) !== saved;
+
+  // Every change goes through here. Quick repeats with the same tag (holding ＋) are one step for 撤销.
+  function change(fn, tag = '') {
+    const before = JSON.stringify(draft), now = performance.now();
+    fn();
+    if (JSON.stringify(draft) === before) return;
+    if (!tag || tag !== lastTag || now - lastAt > 900) undo.push(before);
+    lastTag = tag; lastAt = now;
+    show();
+  }
+  function show() { preview(draft); outline(); for (const f of rows) f(); paintHead(); }
+  function entry(it) {
+    if (it.added) return draft.added.find((a) => a.id === it.id);
+    draft.items = draft.items || {};
+    return (draft.items[it.id] = draft.items[it.id] || {});
+  }
+  const patchItem = (it, patch, tag) => change(() => Object.assign(entry(it), patch), tag);
+  function patchOpening(id, patch, tag) {
+    const list = clone(openings()), i = list.findIndex((o) => o.id === id);
+    const next = { ...list[i], ...patch };
+    const ok = next.off ? next : room.fit(next, list);
+    if (!ok) { toast('这面墙上放不下了，先挪开旁边的'); return false; }
+    list[i] = ok;
+    change(() => { draft.openings = list; }, tag);
+    return true;
+  }
+  function doUndo() {
+    if (!undo.length) return;
+    draft = JSON.parse(undo.pop()); lastTag = '';
+    show(); checkSel(); paint();
+  }
+  function checkSel() {
+    if (sel?.type === 'item' && !draftHas(sel.id)) sel = null;
+    if (sel?.type === 'opening' && !openingOf(sel.id)) sel = null;
+    outline();
+  }
+  const draftHas = (id) => !!itemOf(id);
+
+  /* ---------------- outline around the selected piece ---------------- */
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: '#f19e4a', depthTest: false, transparent: true }));
+  box.renderOrder = 20; box.matrixAutoUpdate = false; box.visible = false; box.userData.ghost = true; box.raycast = () => {};
+  scene.add(box);
+  function selBox() { // → { matrix, box } in the coordinates of the piece
+    if (sel?.type === 'item') {
+      const it = itemOf(sel.id);
+      return it && room.shown(it) ? { matrix: it.body.matrixWorld, box: room.boxOf(it) } : null;
+    }
+    const o = sel && openingOf(sel.id), w = o && !o.off && room.wallById(o.wall);
+    return w ? { matrix: w.group.matrixWorld, box: new THREE.Box3(new THREE.Vector3(o.u - o.w / 2 - 0.04, o.sill - 0.04, -0.09), new THREE.Vector3(o.u + o.w / 2 + 0.04, o.sill + o.h + 0.04, 0.09)) } : null;
+  }
+  function outline() {
+    const s = open && selBox();
+    box.visible = !!s && !s.box.isEmpty();
+    if (!box.visible) return;
+    const c = s.box.getCenter(new THREE.Vector3()), d = s.box.getSize(new THREE.Vector3()).addScalar(0.01);
+    box.matrix.copy(s.matrix).multiply(new THREE.Matrix4().compose(c, new THREE.Quaternion(), d));
+    box.matrixWorldNeedsUpdate = true;
+  }
+
+  /* ---------------- touching the room ---------------- */
+  const ray = new THREE.Raycaster();
+  function aim(x, y) {
+    const r = canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera);
+  }
+  const seen = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+  function hitAt(x, y) { // → { type, id, point } of the piece under the finger
+    aim(x, y);
+    const hit = ray.intersectObject(world.root, true).find((i) => i.object.isMesh && seen(i.object));
+    if (!hit) return null;
+    for (let n = hit.object; n && n !== world.root; n = n.parent) {
+      if (n.userData.item) return { type: 'item', id: n.userData.item, point: hit.point };
+      const w = room.walls.find((q) => q.id && q.group === n);
+      if (w) {
+        const p = w.group.worldToLocal(hit.point.clone());
+        const o = openings().find((q) => q.wall === w.id && !q.off && Math.abs(p.x - q.u) < q.w / 2 + 0.07 && p.y > q.sill - 0.07 && p.y < q.sill + q.h + 0.07);
+        return o ? { type: 'opening', id: o.id, point: hit.point } : null;
+      }
+    }
+    return null;
+  }
+  function within(id, top) { for (let i = itemOf(id); i; i = i.parent) if (i.id === top) return true; return false; }
+  function grabbed(x, y) { // is the finger on the selected piece?
+    if (!sel) return null;
+    const hit = hitAt(x, y);
+    if (hit && hit.type === sel.type && (hit.id === sel.id || (sel.type === 'item' && within(hit.id, sel.id)))) return hit.point;
+    const s = selBox(); // small things are hard to hit exactly: near them is good enough
+    if (!s) return null;
+    const size = s.box.getSize(new THREE.Vector3());
+    if (Math.max(size.x, size.y, size.z) > 0.5) return null;
+    const local = ray.ray.clone().applyMatrix4(new THREE.Matrix4().copy(s.matrix).invert());
+    const p = local.intersectBox(s.box.clone().expandByScalar(0.05), new THREE.Vector3());
+    return p && p.applyMatrix4(s.matrix);
+  }
+
+  // The wall under the finger: [wall, u, y]. Walls cut away for the view do not count, except the one the piece is on.
+  function wallUnder(own) {
+    let best = null, bd = Infinity;
+    for (const w of room.outer()) {
+      if (w !== own && !w.full.visible) continue;
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(w.n, new THREE.Vector3(w.a[0], 0, w.a[1]));
+      const p = ray.ray.intersectPlane(plane, new THREE.Vector3());
+      if (!p) continue;
+      const u = room.onWall(w, p.x, p.z).u;
+      if (w !== own && (u < 0 || u > w.len || p.y < 0 || p.y > w.top(clamp(u, 0, w.len)))) continue;
+      const d = p.distanceTo(ray.ray.origin) + (w === own ? 0 : 0.05);
+      const inside = u >= 0 && u <= w.len && p.y >= -0.3 && p.y <= 2.8;
+      if (inside && d < bd) { bd = d; best = [w, u, p.y]; }
+    }
+    return best;
+  }
+
+  function down(e) {
+    if (!open || busy) return;
+    if (!e.isPrimary) { endDrag(); return; }
+    const p = grabbed(e.clientX, e.clientY);
+    if (!p) return;
+    controls.enabled = false;
+    drag = { id: e.pointerId, before: JSON.stringify(draft), point: p.clone(), next: null, moved: false, x: e.clientX, y: e.clientY };
+    if (sel.type === 'item') {
+      const it = itemOf(sel.id);
+      drag.start = room.pose(it, draft);
+      if (it.cat === 'wall') { const w = room.wallOf(it), at = wallUnder(w); drag.wall = w; drag.du = at ? room.onWall(w, drag.start.x, drag.start.z).u - at[1] : 0; drag.dy = at ? drag.start.y - at[2] : 0; }
+    } else {
+      const o = openingOf(sel.id), w = room.wallById(o.wall), at = wallUnder(w);
+      drag.start = { ...o }; drag.du = at ? o.u - at[1] : 0; drag.dy = at ? o.sill - at[2] : 0;
+    }
+  }
+  function move(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+    drag.moved = true; drag.next = [e.clientX, e.clientY]; // applied once per frame, in step()
+  }
+  function endDrag() {
+    if (!drag) return;
+    step();
+    if (drag.moved && JSON.stringify(draft) !== drag.before) { undo.push(drag.before); lastTag = ''; paintHead(); }
+    drag = null; controls.enabled = true;
+  }
+  function step() {
+    if (open) thumbs.step();
+    if (!drag?.next) return;
+    aim(...drag.next); drag.next = null;
+    if (sel.type === 'opening') {
+      const o = openingOf(sel.id), own = room.wallById(o.wall);
+      const at = own.interior ? innerWall(own) : wallUnder(own);
+      if (!at) return;
+      const list = clone(openings()), i = list.findIndex((q) => q.id === o.id);
+      const ok = room.fit({ ...o, wall: at[0].id, w: drag.start.w, h: drag.start.h, u: at[1] + drag.du, sill: o.kind === 'door' ? 0 : at[2] + drag.dy }, list);
+      if (!ok) return;
+      list[i] = ok; draft.openings = list;
+      return show();
+    }
+    const it = itemOf(sel.id);
+    if (it.cat === 'wall') {
+      const at = wallUnder(room.wallOf(it));
+      if (!at) return;
+      const [w, u, y] = at, p = room.wallPose(w, clamp(u + drag.du, 0.05, w.len - 0.05), it.inset);
+      Object.assign(entry(it), { x: r3(p.x), z: r3(p.z), r: r3(p.r), y: r3(clamp(y + drag.dy, 0, 2.5)) });
+      return show();
+    }
+    const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.point.y), new THREE.Vector3());
+    if (!at) return;
+    const from = drag.point.clone(), ps = it.parent ? room.pose(it.parent, draft) : { sx: 1, sz: 1 };
+    if (it.parent) { it.parent.group.worldToLocal(from); it.parent.group.worldToLocal(at); }
+    let x = drag.start.x + (at.x - from.x) / ps.sx, z = drag.start.z + (at.z - from.z) / ps.sz;
+    if (!it.parent) { x = clamp(x, ...HOUSE.x); z = clamp(z, ...HOUSE.z); }
+    Object.assign(entry(it), { x: r3(x), z: r3(z) });
+    show();
+  }
+  function innerWall(w) { // the bathroom wall is always cut low, so slide along its foot
+    const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return p && [w, room.onWall(w, p.x, p.z).u, 0];
+  }
+  host.addEventListener('pointerdown', down, true); // before the camera controls get it
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) endDrag(); });
+  addEventListener('pointercancel', endDrag);
+
+  function tap(e) { // main.js: a short press that was not a drag
+    if (busy) return;
+    const hit = hitAt(e.clientX, e.clientY);
+    select(hit && { type: hit.type, id: hit.id });
+  }
+
+  /* ---------------- selecting ---------------- */
+  function select(next, look = false) {
+    sel = next; adding = false;
+    if (sel?.type === 'item') tab = itemOf(sel.id).cat;
+    if (sel?.type === 'opening') tab = openingOf(sel.id).kind;
+    outline(); paint();
+    if (sel && look) lookAt();
+  }
+  function lookAt() {
+    const s = selBox();
+    if (!s) return;
+    const b = s.box.clone().applyMatrix4(s.matrix), c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()).length();
+    let dir = camera.position.clone().sub(controls.target).normalize();
+    const w = sel.type === 'opening' ? room.wallById(openingOf(sel.id).wall) : itemOf(sel.id).cat === 'wall' ? room.wallOf(itemOf(sel.id)) : null;
+    if (w && !w.interior) dir = w.n.clone().negate().setY(0.62).normalize(); // from inside, or the wall would be cut away
+    flyTo(c, c.clone().addScaledVector(dir, clamp(size * 2.4, 3, 7) * (camera.aspect < 1.1 ? 1.25 : 1)), 600);
+  }
+
+  /* ---------------- adding ---------------- */
+  function addPiece(kind) {
+    const id = newId('add');
+    change(() => { (draft.added = draft.added || []).push({ id, kind, style: KINDS[kind].styles[0][0], x: 1.45, y: 0, z: 2.4, r: 0 }); });
+    select({ type: 'item', id }, true);
+    toast('放在房间中间了，拖到你要的地方');
+  }
+  function addOpening(kind) {
+    const walls = room.outer().sort((a, b) => (b.full.visible - a.full.visible) || b.len - a.len);
+    const base = kind === 'door' ? { w: 0.82, sill: 0, h: 1.95, style: 'wood' } : { w: 0.7, sill: 0.95, h: 0.9, style: 'two', curtain: false };
+    const id = newId(kind === 'door' ? 'door' : 'win'), list = clone(openings());
+    for (const w of walls) {
+      const o = room.fit({ id, wall: w.id, kind, u: w.len / 2, ...base }, list);
+      if (!o || o.w < base.w * 0.8) continue;
+      change(() => { draft.openings = [...list, o]; });
+      return select({ type: 'opening', id }, true);
+    }
+    toast('墙上没有空位了，先收起一扇');
+  }
+  function remove() {
+    const { type, id } = sel;
+    sel = null;
+    change(() => {
+      if (type === 'opening') draft.openings = clone(openings()).filter((o) => o.id !== id);
+      else draft.added = draft.added.filter((a) => a.id !== id);
+    });
+    outline(); paint();
+  }
+
+  /* ---------------- small pictures ---------------- */
+  const thumbs = (() => {
+    const cache = new Map(), queue = [];
+    let gl = null, sc, cam;
+    function draw(make) {
+      if (!gl) {
+        gl = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        gl.setSize(160, 120, false);
+        sc = new THREE.Scene(); cam = new THREE.PerspectiveCamera(28, 160 / 120, 0.01, 60);
+        sc.add(new THREE.HemisphereLight('#fff6e8', '#8a7766', 2.4));
+        const k = new THREE.DirectionalLight('#fff1dc', 2.2); k.position.set(2, 4, 3); sc.add(k);
+      }
+      const g = make();
+      sc.add(g); g.updateMatrixWorld(true);
+      const s = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere());
+      cam.position.copy(s.center).add(new THREE.Vector3(0.75, 0.6, 1).normalize().multiplyScalar(Math.max(0.05, s.radius) / Math.sin(14 * DEG) * 0.95));
+      cam.lookAt(s.center);
+      gl.render(sc, cam);
+      sc.remove(g);
+      return gl.domElement.toDataURL();
+    }
+    return {
+      img(key, make) {
+        const el = h('img', { alt: '', class: 're-pic' });
+        if (cache.has(key)) el.src = cache.get(key); else queue.push([key, make, el]);
+        return el;
+      },
+      step() { // two a frame, so the room stays smooth
+        for (let i = 0; i < 2 && queue.length; i++) {
+          const [key, make, el] = queue.shift();
+          if (!el.isConnected) continue;
+          if (!cache.has(key)) cache.set(key, draw(make));
+          el.src = cache.get(key);
+        }
+      },
+      stop() { queue.length = 0; if (gl) { gl.dispose(); gl.forceContextLoss(); gl = null; } },
+    };
+  })();
+  const picItem = (it) => thumbs.img(`i:${it.id}:${it.style}`, () => { const g = new THREE.Group(), b = it.body.clone(true); b.traverse((o) => { if (o.userData.thing) o.visible = false; }); g.add(b); return g; });
+  const picKind = (kind, style, params, id = '') => thumbs.img(`k:${kind}:${style}:${id}`, () => { const g = new THREE.Group(); buildKind(g, kind, style, params); return g; });
+  const picOpening = (o) => thumbs.img(`o:${o.kind}:${o.style}:${o.w}:${o.h}:${o.curtain}`, () => {
+    const g = new THREE.Group(), list = [], len = o.w + 0.5, sill = o.kind === 'door' ? 0 : 0.25;
+    addWall(g, list, { a: [0, 0], b: [len, 0], center: [len / 2, 1], material: mat('#8b6448'), top: () => sill + o.h + 0.22, openings: [{ kind: o.kind, u0: 0.25, u1: 0.25 + o.w, sill, head: sill + o.h, style: o.style, curtain: o.curtain }] });
+    list[0].stub.visible = false;
+    return g;
+  });
+
+  /* ---------------- the panel ---------------- */
+  const btn = (label, onclick, cls = '') => h('button', { type: 'button', class: 're-btn ' + cls, onclick }, label);
+  const undoBtn = btn('撤销', doUndo), saveBtn = btn('保存', doSave, 'main');
+  const head = h('div', { class: 're-head' }), body = h('div', { class: 're-body' });
+  const root = h('section', { class: 're', 'aria-label': '编辑房间', hidden: true }, head, body);
+  document.body.append(root);
+
+  function paintHead() { undoBtn.disabled = !undo.length || busy; saveBtn.disabled = !dirty() || busy; saveBtn.textContent = busy ? '保存中…' : '保存'; }
+  function paint() {
+    paintHead();
+    rows = [];
+    head.replaceChildren(...(leaving
+      ? [h('b', {}, '有改动还没保存'), h('span', { class: 're-gap' }), btn('继续编辑', () => { leaving = false; paint(); }), btn('不保存，退出', () => close(true), 'warn')]
+      : [h('b', {}, '编辑房间'), h('span', { class: 're-gap' }), undoBtn, btn('退出', () => close()), saveBtn]));
+    body.replaceChildren(...(adding ? addView() : sel ? detailView() : listView()));
+    body.scrollTop = 0;
+  }
+
+  function card(pic, name, { off, onpick, ontoggle }) {
+    return h('div', { class: 're-card' + (off ? ' off' : '') },
+      h('button', { type: 'button', class: 're-pick', onclick: onpick }, pic, h('span', {}, name)),
+      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': `${name}：放在房间里`, onclick: ontoggle }) : null);
+  }
+  function openingName(o) {
+    const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);
+    return WALLS[o.wall] + (same.length > 1 ? ` ${same.findIndex((q) => q.id === o.id) + 1}` : '');
+  }
+  function listView() {
+    const tabs = h('div', { class: 're-tabs' }, TABS.map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; paint(); } }, name)));
+    const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
+    let cards;
+    if (tab === 'window' || tab === 'door') {
+      cards = openings().filter((o) => o.kind === tab).map((o) => card(picOpening(o), openingName(o), {
+        off: o.off, onpick: () => { if (o.off && !patchOpening(o.id, { off: false })) return; select({ type: 'opening', id: o.id }, true); },
+        ontoggle: () => keep(() => patchOpening(o.id, { off: !o.off })),
+      }));
+      cards.push(h('button', { type: 'button', class: 're-add', onclick: () => addOpening(tab) }, tab === 'door' ? '＋ 加一扇门' : '＋ 加一扇窗'));
+    } else {
+      cards = [...room.items.values()].filter((it) => it.cat === tab).map((it) => {
+        const off = room.pose(it, draft).off;
+        return card(picItem(it), it.name, {
+          off, onpick: () => { if (off) patchItem(it, { off: false }); select({ type: 'item', id: it.id }, true); },
+          ontoggle: () => keep(() => patchItem(it, { off: !off })),
+        });
+      });
+      if (tab === 'floor') cards.push(h('button', { type: 'button', class: 're-add', onclick: () => { adding = true; paint(); } }, '＋ 加一件家具'));
+    }
+    return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。开关决定放不放。'), h('div', { class: 're-grid' }, cards),
+      h('div', { class: 're-row' }, btn('整个房间恢复原样', () => { change(() => { draft = {}; }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
+  }
+  function addView() {
+    return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一件家具')),
+      h('div', { class: 're-grid' }, Object.entries(KINDS).filter(([, k]) => k.add).map(([id, k]) => card(picKind(id, k.styles[0][0]), k.name, { onpick: () => addPiece(id) })))];
+  }
+
+  // One number with − and ＋ (hold to repeat); type an exact value in the middle.
+  function row(label, unit, stepBy, get, set) {
+    const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', 'aria-label': label });
+    const sync = () => { if (document.activeElement !== input) input.value = String(Math.round(get() * 10) / 10); };
+    input.addEventListener('change', () => { const v = parseFloat(input.value); if (Number.isFinite(v)) set(v); input.blur(); sync(); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+    const press = (d) => {
+      let t = 0;
+      const stop = () => { clearTimeout(t); t = 0; };
+      const go = (wait) => { set(Math.round((get() + d) * 10) / 10); t = setTimeout(() => go(70), wait); };
+      return h('button', {
+        type: 'button', 'aria-label': `${label}${d > 0 ? '加' : '减'}`, onpointerdown: (e) => { e.preventDefault(); stop(); go(380); },
+        onpointerup: stop, onpointerleave: stop, onpointercancel: stop, oncontextmenu: (e) => e.preventDefault(),
+        onclick: (e) => { if (e.detail === 0) { go(1e9); stop(); } }, // keyboard
+      }, d > 0 ? '＋' : '−');
+    };
+    rows.push(sync); sync();
+    return h('div', { class: 're-num' }, h('span', {}, label), press(-stepBy), h('label', {}, input, h('i', {}, unit)), press(stepBy));
+  }
+  function stylePicker(list, now, pic, pick) {
+    return h('div', { class: 're-styles' }, list.map(([id, name]) => h('button', { type: 'button', class: id === now ? 'on' : '', onclick: () => pick(id) }, pic(id), h('span', {}, name))));
+  }
+  const titleRow = (name) => h('div', { class: 're-title' }, btn('‹ 全部', () => select(null)), h('b', {}, name), btn('看着它', lookAt));
+
+  function detailView() { return sel.type === 'item' ? itemView(itemOf(sel.id)) : openingView(openingOf(sel.id)); }
+
+  function itemView(it) {
+    const P = () => room.pose(it, draft), size = room.boxOf(it).getSize(new THREE.Vector3());
+    const cm = (axis, s) => [() => size[axis] * P()[s] * 100, (v) => patchItem(it, { [s]: clamp(v / 100 / Math.max(size[axis], 0.001), 0.1, 6) }, it.id + s)];
+    const place = (k, a, b) => [() => P()[k] * 100, (v) => patchItem(it, { [k]: r3(clamp(v / 100, a, b)) }, it.id + k)];
+    const nums = [];
+    if (it.cat === 'wall') {
+      nums.push(row('沿墙位置', 'cm', 1, () => room.onWall(room.wallOf(it), P().x, P().z).u * 100, (v) => {
+        const w = room.wallOf(it), p = room.wallPose(w, clamp(v / 100, 0.05, w.len - 0.05), it.inset);
+        patchItem(it, { x: r3(p.x), z: r3(p.z), r: r3(p.r) }, it.id + 'u');
+      }));
+    } else {
+      const far = it.parent ? [-3, 3, -3, 3] : [...HOUSE.x, ...HOUSE.z];
+      nums.push(row('左右', 'cm', 1, ...place('x', far[0], far[1])), row('前后', 'cm', 1, ...place('z', far[2], far[3])));
+      nums.push(row('转角', '°', 5, () => { const d = (P().r - it.base.r) / DEG; return ((d + 180) % 360 + 360) % 360 - 180; }, (v) => patchItem(it, { r: it.base.r + v * DEG }, it.id + 'r')));
+    }
+    nums.push(row(it.parent ? '桌面高度' : '离地', 'cm', 1, ...place('y', 0, 2.6)));
+    nums.push(row('宽', 'cm', 1, ...cm('x', 'sx')), row('深', 'cm', 1, ...cm('z', 'sz')), row('高', 'cm', 1, ...cm('y', 'sy')));
+    return [titleRow(it.name),
+      it.kind ? stylePicker(KINDS[it.kind].styles, P().style, (s) => picKind(it.kind, s, it.params, it.id), (s) => { patchItem(it, { style: s }); paint(); }) : null,
+      h('p', { class: 're-hint' }, it.cat === 'wall' ? '在房间里按住它拖，可以挪到别的墙上。' : '在房间里按住它拖，或者用下面的数字调准。'),
+      h('div', { class: 're-nums' }, nums),
+      h('div', { class: 're-row' },
+        it.cat === 'wall' ? null : btn('转 90°', () => patchItem(it, { r: P().r + Math.PI / 2 })),
+        it.added ? btn('删掉', remove, 'warn') : btn('收起来', () => { patchItem(it, { off: true }); select(null); }),
+        it.added ? null : btn('这件恢复原样', () => { change(() => { if (draft.items) delete draft.items[it.id]; }); paint(); })),
+    ].filter(Boolean);
+  }
+
+  function openingView(o0) {
+    const id = o0.id, O = () => openingOf(id), win = o0.kind === 'window', inner = room.wallById(o0.wall).interior;
+    const cm = (label, k) => row(label, 'cm', 1, () => O()[k] * 100, (v) => patchOpening(id, { [k]: v / 100 }, id + k));
+    const setStyle = (s) => { // a floor-to-ceiling window starts at the floor; going back gives a normal height again
+      const now = O(), p = { style: s };
+      if (win && s === 'tall') Object.assign(p, { sill: 0.05, h: 1.85, curtain: false });
+      else if (win && now.style === 'tall') Object.assign(p, { sill: 0.9, h: 0.95 });
+      if (win && s === 'round') { const d = Math.min(now.w, p.h || now.h, 0.9); Object.assign(p, { w: d, h: d, sill: Math.max(p.sill ?? now.sill, 0.8), curtain: false }); }
+      patchOpening(id, p); paint();
+    };
+    return [titleRow(`${win ? '窗户' : '门'} · ${openingName(o0)}`),
+      inner ? null : stylePicker(win ? WINDOW_STYLES : DOOR_STYLES, o0.style, (s) => picOpening({ kind: o0.kind, style: s, w: win ? 0.9 : 0.85, h: win ? (s === 'round' ? 0.9 : s === 'tall' ? 1.6 : 0.95) : 1.95 }), setStyle),
+      h('p', { class: 're-hint' }, inner ? '这面墙为了看得见里面，一直只显示下半截，所以这里只有门洞。' : '在房间里按住它拖，可以沿着墙挪，也可以挪到别的墙上。'),
+      h('div', { class: 're-nums' }, [cm('沿墙位置', 'u'), win ? cm('离地', 'sill') : null, cm('宽', 'w'), cm('高', 'h')].filter(Boolean)),
+      h('div', { class: 're-row' },
+        win ? btn(o0.curtain ? '拿掉窗帘' : '挂上窗帘', () => { patchOpening(id, { curtain: !O().curtain }); paint(); }) : null,
+        isOriginal(id) ? btn('收起来', () => { patchOpening(id, { off: true }); select(null); }) : btn('删掉', remove, 'warn'),
+        isOriginal(id) ? btn('恢复原样', () => { if (patchOpening(id, { off: false, curtain: false, ...room.defaultOpenings.find((o) => o.id === id) })) paint(); }) : null),
+    ].filter(Boolean);
+  }
+
+  /* ---------------- sticky notes go along with the furniture they are on ---------------- */
+  function rememberNotes() {
+    stuck = [];
+    for (const n of getNotes()) {
+      if (!n.pos || !n.normal || n.pos[1] < 0.02) continue;
+      const p = new THREE.Vector3(...n.pos);
+      let best = null, bv = Infinity;
+      for (const it of room.items.values()) {
+        if (!room.shown(it)) continue;
+        const b = room.boxOf(it).expandByScalar(0.02), local = it.body.worldToLocal(p.clone());
+        const d = b.getSize(new THREE.Vector3()), v = d.x * d.y * d.z;
+        if (b.containsPoint(local) && v < bv) { bv = v; best = { id: n.id, it, p, local, normal: new THREE.Vector3(...n.normal), turn: room.turn(it) }; }
+      }
+      if (best) stuck.push(best);
+    }
+  }
+  async function carryNotes() {
+    for (const s of stuck) {
+      let pos, normal;
+      if (room.items.has(s.it.id) && room.shown(s.it)) {
+        pos = s.it.body.localToWorld(s.local.clone());
+        normal = s.normal.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), room.turn(s.it) - s.turn);
+      } else { pos = new THREE.Vector3(s.p.x, 0.012, s.p.z); normal = new THREE.Vector3(0, 1, 0); } // put away: the note drops to the floor
+      if (pos.distanceTo(s.p) < 0.002 && normal.distanceTo(s.normal) < 0.01) continue;
+      await moveNote(s.id, pos.toArray().map(r3), normal.toArray().map(r3));
+    }
+  }
+
+  /* ---------------- open / save / close ---------------- */
+  function start(layout) {
+    if (open) return;
+    draft = clone(layout || {}); saved = JSON.stringify(draft);
+    undo = []; lastTag = ''; sel = null; adding = leaving = busy = false; tab = 'floor';
+    rememberNotes();
+    open = true; root.hidden = false; document.body.classList.add('editing');
+    paint(); onOpen();
+  }
+  async function doSave() {
+    if (busy) return;
+    busy = true; paintHead();
+    try { await save(clone(draft)); }
+    catch (e) { console.warn(e); busy = false; paintHead(); toast('没保存成功，检查一下网络再点一次保存', 5000); return; }
+    saved = JSON.stringify(draft);
+    let notesOk = true;
+    try { await carryNotes(); } catch (e) { console.warn(e); notesOk = false; }
+    busy = false;
+    close(true);
+    toast(notesOk ? '保存好了，大家看到的就是现在的样子' : '房间保存好了，不过有便签没跟着家具移动', 4500);
+  }
+  function close(force = false) {
+    if (!open || busy) return;
+    if (!force && dirty()) { leaving = true; paint(); return; }
+    endDrag();
+    if (dirty()) { draft = JSON.parse(saved); preview(draft); }
+    open = false; sel = null; outline(); thumbs.stop();
+    root.hidden = true; document.body.classList.remove('editing');
+    onClose();
+  }
+  addEventListener('beforeunload', (e) => { if (open && dirty()) e.preventDefault(); });
+  addEventListener('keydown', (e) => {
+    if (!open || /INPUT/.test(e.target.tagName)) return;
+    if (e.key === 'Escape') { if (sel) select(null); else close(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); }
+  });
+
+  return { start, close, tap, step, isOpen: () => open, select, get draft() { return draft; } };
+}

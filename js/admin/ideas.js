@@ -1,12 +1,13 @@
 // Admin tab: ideas. As light as possible: type, add tags, press Enter.
 import { h, toast } from '../dom.js';
-import { loadIdeas, saveIdea, deleteIdea, uid, fmtDate } from '../content.js';
+import { ideaTalk } from '../idea-talk.js';
+import { loadReplies, loadIdeas, saveIdea, deleteIdea, uid, fmtDate } from '../content.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const splitTags = (s) => s.split(/[,，、\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean);
 
 export async function render(root) {
-  const ideas = await loadIdeas();
+  const [ideas, replies] = await Promise.all([loadIdeas(), loadReplies()]);
   const text = h('textarea', { class: 'pn-input', rows: '3', placeholder: '冒出一个想法？写下来……（Ctrl + Enter 保存）' });
   const tags = h('input', { class: 'pn-input', placeholder: '标签，可以不写' });
   const add = async () => {
@@ -26,7 +27,14 @@ export async function render(root) {
       t, g,
       h('div', { class: 'pn-row' },
         h('button', { type: 'button', class: 'pn-btn', onclick: async () => { await saveIdea({ ...it, text: t.value.trim(), tags: splitTags(g.value) }); toast('已保存'); } }, '保存修改'),
-        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm('删掉这条想法？')) { await deleteIdea(it.id); render(root); } } }, '删除')));
+        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm('删掉这条想法？')) { await deleteIdea(it.id); render(root); } } }, '删除')),
+      talkRow(it));
+  };
+  const talkRow = (it) => {
+    const n = replies.filter((r) => r.ideaId === it.id), fresh = n.filter((r) => !r.read && !r.byOwner).length;
+    if (!n.length) return null;
+    const box = h('div', {}), b = h('button', { type: 'button', class: 'pn-link', onclick: () => { b.remove(); box.append(ideaTalk(it)); } }, `看 ${n.length} 条回复${fresh ? `（${fresh} 条新的）` : ''}`);
+    return h('div', {}, b, box);
   };
 
   root.replaceChildren(h('div', { class: 'ad-narrow' },

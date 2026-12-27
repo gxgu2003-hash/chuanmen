@@ -2,6 +2,7 @@
 // Only open to visitors who have read a few of my thoughts in the room (or to me).
 import * as content from './content.js';
 import { h, toast } from './dom.js';
+import { ideaTalk } from './idea-talk.js';
 import { L, field, isEn, autoText, applyDom } from './i18n.js';
 
 applyDom();
@@ -59,6 +60,7 @@ function openCard(idea) {
     h('div', { class: 'ip-row' },
       h('button', { type: 'button', class: 'ip-btn', onclick: () => openCard(ideas[Math.floor(Math.random() * ideas.length)]) }, L('再看一颗 ✦', 'Another star ✦')),
       owner ? h('button', { type: 'button', class: 'ip-link', onclick: async () => { if (confirm('删掉这个想法？')) { await content.deleteIdea(idea.id); card.hidden = true; start(); } } }, '删除') : null),
+    h('div', { class: 'ip-talk' }, ideaTalk(idea)),
   ));
 }
 card.addEventListener('click', (e) => { if (e.target === card) card.hidden = true; });

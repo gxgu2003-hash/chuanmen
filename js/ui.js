@@ -54,10 +54,12 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     stage.style.setProperty('--obj', OBJECTS[objectId]?.color || '#f19e4a');
     if (!src) return;
     const copy = src.clone(true);
+    copy.visible = true; // it may be put away in the room
     copy.position.set(0, 0, 0);
     copy.rotation.set(0, 0, 0);
     copy.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(copy);
+    if (box.isEmpty()) return;
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     copy.position.copy(center).negate();
     const holder = new THREE.Group(); holder.add(copy);

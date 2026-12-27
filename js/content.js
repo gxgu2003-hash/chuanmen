@@ -40,6 +40,8 @@ const KEYS = {
   visitor: 'xw-visitor-v1',
   stories: 'xw-stories-v1',
   play: 'xw-play-v1',
+  room: 'xw-local-room-v1',
+  answers: 'xw-seen-answers-v1',
 };
 export const POSTS_KEY = KEYS.posts;
 export const IDEAS_KEY = KEYS.ideas;
@@ -133,6 +135,9 @@ export async function loadSite() {
   return { ...SITE_FALLBACK, ...base, ...(local || {}) };
 }
 export async function saveSite(site) { if (C) return C.saveSite(clean(site)); writeKey(KEYS.site, clean(site)); }
+// How I arranged the room (see js/room.js); null = the original arrangement.
+export async function loadRoom() { return C ? C.loadRoom() : readKey(KEYS.room, null); }
+export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room); writeKey(KEYS.room, room); }
 export function hasLocalSite() { return !C && readKey(KEYS.site, null) != null; }
 
 /* ------------------------------------------------------------------ posts */
@@ -272,7 +277,8 @@ function writeNotes(list) { writeKey(KEYS.notes, list); }
 function myNoteIds() { return new Set(readKey(KEYS.myNotes, [])); }
 
 // Owner sees every note. A visitor sees published notes and the ones posted from this device.
-export async function loadNotes() {
+export async function loadNotes() { return (await everyNote()).filter((n) => !isReply(n)); }
+async function everyNote() {
   if (C) return C.loadNotes();
   const mine = myNoteIds();
   const owner = isOwner();
@@ -318,16 +324,64 @@ function patchNote(id, patch) {
 export async function markNoteFound(id) { if (isOwner()) return patchNote(id, { found: true }); }
 export async function markNoteRead(id) { if (isOwner()) return patchNote(id, { found: true, read: true }); }
 export async function setNotePublished(id, on) { if (isOwner()) return patchNote(id, { found: true, published: !!on }); }
+// The furniture a note was stuck on has moved: the note goes along.
+export async function moveNote(id, pos, normal) { if (isOwner()) return patchNote(id, { pos, normal }); }
 export async function deleteNote(id) { if (!isOwner()) return; if (C) return C.deleteNote(id); writeNotes(allNotes().filter((n) => n.id !== id)); }
 
 export function noteCounts() {
-  const list = C ? C.notesCache() : allNotes();
+  const list = (C ? C.notesCache() : allNotes()).filter((n) => !isReply(n));
   return {
     total: list.length,
     unfound: list.filter((n) => !n.found).length,
     unread: list.filter((n) => n.found && !n.read).length,
     published: list.filter((n) => n.published).length,
   };
+}
+
+/* ------------------------------------------------------------------ replies to my ideas */
+// A reply is kept next to the sticky notes (same table, same rules: anyone may add one, only I can publish or delete),
+// with scene = "idea|<idea id>" or "idea|<idea id>|<reply it answers>" and no place in the room.
+// My own answers carry color 'me'; that only counts once published, which only I can do.
+const isReply = (n) => String(n.scene || '').startsWith('idea|');
+function toReply(n) {
+  const [, ideaId, parent] = n.scene.split('|');
+  return { ...n, ideaId, parent: parent || null, byOwner: n.color === 'me' && !!n.published };
+}
+export async function loadReplies(ideaId = null) { // oldest first
+  return (await everyNote()).filter(isReply).map(toReply).filter((r) => !ideaId || r.ideaId === ideaId)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+export async function submitReply({ ideaId, parent = null, to = parent, text, author }) {
+  const t = String(text || '').trim().slice(0, NOTE_MAX);
+  if (!t) throw new Error('empty reply');
+  const me = isOwner();
+  const note = {
+    id: uid('r'), text: t, color: me ? 'me' : 'visitor', author: me ? '' : String(author || '').trim().slice(0, 40), pos: null, normal: null,
+    scene: ['idea', ideaId, parent].filter(Boolean).join('|'), createdAt: new Date().toISOString(), found: false, read: false, published: false,
+  };
+  if (C) await C.submitNote(note);
+  else { writeNotes([...allNotes(), note]); writeKey(KEYS.myNotes, [...myNoteIds(), note.id]); }
+  if (!me) return;
+  await patchNote(note.id, { found: true, read: true, published: true });
+  const all = await loadReplies(ideaId); // an answer needs its question: make that public too
+  for (const id of new Set([parent, to])) if (all.some((r) => r.id === id && !r.published)) await patchNote(id, { found: true, read: true, published: true });
+}
+export async function publishReply(r, on) { if (isOwner()) return patchNote(r.id, { found: true, read: true, published: !!on, color: 'visitor' }); }
+export async function markReplyRead(id) { if (isOwner()) return patchNote(id, { found: true, read: true }); }
+export async function deleteReply(r) { // with everything said under it
+  for (const s of (await loadReplies(r.ideaId)).filter((x) => x.parent === r.id)) await deleteNote(s.id);
+  return deleteNote(r.id);
+}
+// Visitors: answers from me, in conversations they started, that this device has not shown yet.
+export async function newAnswers() {
+  if (isOwner()) return [];
+  const all = await loadReplies(), seen = new Set(readKey(KEYS.answers, []));
+  const mine = new Set(all.filter((r) => r.mine).flatMap((r) => [r.id, r.parent]));
+  return all.filter((r) => r.byOwner && mine.has(r.parent) && !seen.has(r.id));
+}
+export function seeAnswers(list) {
+  const seen = new Set(readKey(KEYS.answers, [])), fresh = list.filter((r) => r.byOwner && !seen.has(r.id));
+  if (fresh.length) localStorage.setItem(KEYS.answers, JSON.stringify([...seen, ...fresh.map((r) => r.id)].slice(-500)));
 }
 
 export function onNotesChange(fn) {

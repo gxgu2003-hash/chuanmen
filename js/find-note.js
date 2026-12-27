@@ -68,5 +68,7 @@ export function createNoteFinder({ el, camera, getNotes, flyTo, updateWalls, blo
     el.style.left = ((v.x + 1) / 2) * innerWidth + 'px';
     el.style.top = ((1 - v.y) / 2) * innerHeight + 'px';
   }
-  return { next, clear, step };
+  // The note I was led to may have been deleted meanwhile.
+  function sync() { if (at && !getNotes().some((n) => n.id === current)) clear(); }
+  return { next, clear, step, sync };
 }

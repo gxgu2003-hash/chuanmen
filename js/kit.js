@@ -79,13 +79,13 @@ export function shadows(root) {
 
 // Performance: merge every static mesh under `root` into one mesh per material (far fewer draw calls).
 // Skips anything that moves, changes, or can be clicked: meshes under a node whose userData has
-// hotspot / play / cat / noBake, meshes with userData.screen or userData.window, and transparent ones.
+// hotspot / play / cat / noBake / item, meshes with userData.screen or userData.window, and transparent ones.
 export function bakeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const groups = new Map();
   const victims = [];
-  const skip = (o) => { for (let n = o; n && n !== root; n = n.parent) { const u = n.userData; if (u.hotspot || u.play || u.cat !== undefined || u.noBake) return true; } return false; };
+  const skip = (o) => { for (let n = o; n && n !== root; n = n.parent) { const u = n.userData; if (u.hotspot || u.play || u.cat !== undefined || u.noBake || u.item) return true; } return false; };
   root.traverse((o) => {
     if (o === root || !o.isMesh || skip(o) || o.userData.screen || o.userData.window) return;
     const m = o.material;

@@ -8,7 +8,11 @@ const cache = { notes: [], avail: new Set(), taken: new Set(), bookings: [], pla
 const MY_NOTES = 'xw-cloud-my-notes-v1', MY_BOOKINGS = 'xw-cloud-my-bookings-v1', VIEW_AS_VISITOR = 'xw-view-as-visitor';
 const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const writeLS = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-const changed = (key) => window.dispatchEvent(new CustomEvent('xw:change', { detail: { key } }));
+const announce = (key) => window.dispatchEvent(new CustomEvent('xw:change', { detail: { key } }));
+// Notes changed in one tab (say, deleted in the 发布台) also change in the others, so the room takes them off the wall.
+const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('xw-notes') : null;
+if (tabs) tabs.onmessage = () => announce('xw-notes');
+const changed = (key) => { announce(key); if (key === 'xw-notes') tabs?.postMessage(1); };
 const fail = (error) => { if (error) { console.error(error); throw new Error(error.message || 'cloud error'); } };
 
 // Did this page open from the login email? (checked before the client tidies up the address bar)
@@ -55,6 +59,18 @@ export async function loadSite() {
   const { data, error } = await sb.from('site').select('data').eq('id', 'site').maybeSingle();
   fail(error);
   return data ? data.data : null;
+}
+// How the room is arranged: its own row next to the site info, so saving one never overwrites the other.
+export async function loadRoom() {
+  const { data, error } = await sb.from('site').select('data').eq('id', 'room').maybeSingle();
+  fail(error);
+  return data ? data.data : null;
+}
+export async function saveRoom(room) {
+  const { data, error } = await sb.from('site').upsert({ id: 'room', data: room }).select('id');
+  fail(error);
+  if (!data.length) throw new Error('room not saved');
+  changed('xw-room');
 }
 async function upsert(table, item) {
   const { id, ...rest } = item;
