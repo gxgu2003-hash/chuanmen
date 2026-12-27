@@ -2,8 +2,8 @@
 // Project URL + publishable key (Supabase → Project Settings → API Keys). The publishable key is meant to be public:
 // who may read or write what is decided by supabase/schema.sql. Never put a secret / service_role key here.
 export const SUPABASE = {
-  url: '',
-  anonKey: '',
+  url: 'https://tokfganfdsqhawnquvuf.supabase.co',
+  anonKey: 'sb_publishable_XVFtFKt6tRLX-NjRU74JHA_08QRQwg-',
 };
 
 // The personal site this one grew out of. Its public content can be copied into the admin's house once (发布台 → 发布).

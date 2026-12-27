@@ -6,10 +6,12 @@ import { B, C, S, group, mat, glass, canvasTex, rng, shadows, bakeStatic } from 
 import { addWall } from './walls.js';
 import { COL, plant, books, woodChair } from './furniture.js';
 import { createRoom, partOf } from './room.js';
-import { ORIGINAL, wallSpecs, eastOf, widest, lengthOf, ridgeX, shiftBox, housePlan, fixedPlan } from './house.js';
+import { ORIGINAL, eastOf, widest, lengthOf, ridgeX, housePlan, fixedPlan } from './house.js';
+import { isOwnRoom, ownPlan, painter, at3 } from './own-room.js';
 
 // The furniture below is placed in the house as built; when I change its size (house.js), room.js moves it along.
 const ROOM_W = ORIGINAL.w, ROOM_L = lengthOf(ORIGINAL);
+// With a house of its owner's own (own-room.js) the walls and pieces come from there; the cottage's pieces it does not keep are taken out again.
 
 /* ---------------- textures ---------------- */
 const boardTex = (base, w = 128, boards = 6, rot = false) => canvasTex(w, w, (g, W, Hh) => {
@@ -309,14 +311,15 @@ function tree(p, x, z, s = 1, seed = 1) {
 }
 
 /* ---------------- build ---------------- */
-export function buildWorld(scene, { posts = [] } = {}) {
+export function buildWorld(scene, { posts = [], house = null } = {}) {
+  const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? ownPlan(house.size) : housePlan;
   const root = group(scene);
   const walls = [];
   const hotspots = [];
   const anim = [];
   const lamps = [];
   const windows = [];
-  const room = createRoom(root, walls, housePlan, (size) => resize(size)); // every piece below can be moved, resized, restyled or put away (room.js)
+  const room = createRoom(root, walls, plan, (size) => resize(size)); // every piece below can be moved, resized, restyled or put away (room.js)
   const item = room.add;
   const hot = (id, g) => { g.userData.hotspot = id; hotspots.push({ id, group: g }); return g; };
   const count = (obj) => posts.filter((p) => p.object === obj).length;
@@ -330,6 +333,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const floorMat = (map, roughness) => new THREE.MeshStandardMaterial({ map, roughness });
   const floors = { bed: floorMat(boardTex(COL.floor, 128, 8, false), 0.85), kitchen: floorMat(tileTex('#cf8f6a', '#c27f5c'), 0.7), bath: floorMat(tileTex('#e9e4da', '#dcd5c8'), 0.6) };
   function buildShell(s) {
+    if (own) return own.paint.shell(shell, s);
     const E = eastOf(s), L = lengthOf(s), rx = ridgeX(s);
     for (const g of [shell, beam]) { g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); }); g.clear(); }
     B(shell, s.w + 0.2, 0.3, s.l + 0.21, '#5a4636', s.w / 2, -0.3, s.l / 2, 0.01);
@@ -346,13 +350,19 @@ export function buildWorld(scene, { posts = [] } = {}) {
     for (const z of [-0.05, s.l, L + 0.05]) B(shell, 0.1, s.p - 0.3, 0.1, COL.beam, rx, 0, z, 0.01);
     shadows(shell); shadows(beam); bakeStatic(shell);
   }
-  buildShell(ORIGINAL);
+  buildShell(plan.original);
 
   /* walls */
   const wallTex = boardTex(COL.wall, 128, 6, false); wallTex.repeat.set(1 / 0.9, 1 / 2.6);
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9 });
-  const at0 = wallSpecs(ORIGINAL);
+  const at0 = plan.specs(plan.original);
+  let partWall = null;
   const op = (id, u0, u1, sill, head, kind = 'window', extra = {}) => ({ id, u0, u1, sill, head, kind, ...extra });
+  if (own) {
+    for (const id of Object.keys(at0)) {
+      addWall(root, walls, { id, ...at0[id], material: own.paint.wall, openings: (own.walls?.[id] || []).map((o) => ({ ...o, ...(o.id === 'door-front' ? { hot: hot('door', group()) } : {}) })) });
+    }
+  } else {
   addWall(root, walls, { id: 'north', ...at0.north, material: wallMat,
     openings: [op('door-front', 0.84, 1.78, 0, 1.98, 'door', { hot: hot('door', group()) })] });
   addWall(root, walls, { id: 'west', ...at0.west, material: wallMat,
@@ -368,7 +378,8 @@ export function buildWorld(scene, { posts = [] } = {}) {
   addWall(root, walls, { id: 'inner', ...at0.inner, interior: true, cut: 1.0,
     openings: [op('door-bath', 0.56, 1.32, 0, 1.95, 'door', { glass: false })] });
   addWall(root, walls, { ...at0.part, interior: true, cut: 1.0 });
-  const partWall = walls.at(-1);
+  partWall = walls.at(-1);
+  }
 
   /* north wall: wood cabinet + turntable, whiteboard, AC */
   const ws = item('record-cabinet', '唱片柜', group(root, 0.395, 0, 0.17));
@@ -580,9 +591,9 @@ export function buildWorld(scene, { posts = [] } = {}) {
   B(vn, 0.5, 0.6, 0.02, glass('#dfeef5', 0.6), 0, 1.15, 0.21, 0.01);
 
   /* front: step, doormat, and the visitors' notepad on a stand right by the door */
-  B(root, 1.2, 0.16, 0.5, '#9a8a78', 1.31, -0.3, -0.35, 0.02);
-  B(root, 0.8, 0.012, 0.42, '#b5562c', 1.31, -0.14, -0.35, 0.004);
-  plant(root, 0.45, -0.3, -0.4, 2.4, '#b9653f');
+  const step = B(root, 1.2, 0.16, 0.5, '#9a8a78', 1.31, -0.3, -0.35, 0.02);
+  const doormat = B(root, 0.8, 0.012, 0.42, '#b5562c', 1.31, -0.14, -0.35, 0.004);
+  const frontPlant = plant(root, 0.45, -0.3, -0.4, 2.4, '#b9653f');
   const note = hot('notepad', group(root, 2.2, -0.3, -0.45));
   B(note, 0.06, 1.05, 0.06, COL.wood, 0, 0, 0, 0.01);
   B(note, 0.4, 0.03, 0.3, COL.woodLight, 0, 1.05, 0, 0.01).rotation.x = 0.35;
@@ -701,9 +712,10 @@ export function buildWorld(scene, { posts = [] } = {}) {
   C(globe, 0.04, 0.05, 0.015, '#c9a24a', 0, 0, 0, 8); C(globe, 0.006, 0.006, 0.05, '#c9a24a', 0, 0.015, 0, 5);
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
+  if (own) furnish();
   room.finish(); garden.finish();
   bakeStatic(yard); bakeStatic(side);
-  for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
+  if (!own) for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
 
   /* windows list (for the night glow) */
   root.traverse((o) => { if (o.userData.window) windows.push(o); });
@@ -720,6 +732,35 @@ export function buildWorld(scene, { posts = [] } = {}) {
     garden:  { pos: new THREE.Vector3(2.7, -0.3, gz + 0.65), rotY: Math.PI / 4, pose: 'stand' },
   };
 
+  // A house of its owner's own: their pieces in, the cottage's pieces out, except the ones it keeps (each at its new place).
+  function furnish() {
+    const old = [...room.items.keys()], place = (g, p) => {
+      (p.on && room.items.get(p.on)?.group || root).add(g);
+      g.position.set(...at3(p.at)); g.rotation.set(0, Number(p.r) || 0, 0);
+    };
+    for (const it of own.items) {
+      if (!it?.id || room.items.has(it.id)) continue;
+      const g = item(String(it.id), String(it.name || '家具'), group(root), { cat: ['floor', 'wall', 'top'].includes(it.cat) ? it.cat : 'floor', wall: at0[it.wall] ? it.wall : null });
+      place(g, it);
+      own.paint.parts(g, it.parts);
+      if (it.hs) { g.userData.hotspot = it.hs; hotspots.unshift({ id: it.hs, group: g }); } // first, so what stands on it keeps its own
+    }
+    const kept = old.filter((id) => own.keep?.[id]);
+    for (const id of kept) { // out of whatever it stood on, before that is taken away
+      const it = room.items.get(id), p = own.keep[id];
+      place(it.group, p);
+      Object.assign(it, { cat: p.cat || (p.on ? 'top' : it.cat), wall: at0[p.wall] ? p.wall : null });
+    }
+    for (const id of old) if (!kept.includes(id)) { room.items.get(id).group.removeFromParent(); room.items.delete(id); }
+    const here = (g) => { for (let n = g; n; n = n.parent) if (n === root) return true; return false; };
+    hotspots.splice(0, hotspots.length, ...hotspots.filter((h) => here(h.group)));
+    lamps.splice(0, lamps.length, ...(own.lamps || []).map((l) => ({ on: room.items.has(l.on) ? l.on : null, pos: new THREE.Vector3(...at3(l.at)), color: l.color, power: Number(l.power) || 1 })));
+    step.visible = false; step.removeFromParent();
+    const f = own.front || {};
+    doormat.position.set(...at3(f.mat)); frontPlant.position.set(...at3(f.plant));
+    note.position.set(...at3(f.note)); note.rotation.y = Number(f.note?.[3]) || 0;
+  }
+
   const catLooks = [
     { base: '#f6f2ea', head: '#f6f2ea', mask: '#f6f2ea', ear: '#8a6a4a', eye: '#7a9a4a', tail: '#7a5a40', paws: '#f6f2ea',
       spots: [{ c: '#7a5a40', s: [0.85, 0.5, 1.0], p: [0.02, 0.2, -0.05] }, { c: '#d98c4a', s: [0.5, 0.4, 0.6], p: [-0.06, 0.19, 0.08] }] },
@@ -734,7 +775,7 @@ export function buildWorld(scene, { posts = [] } = {}) {
     shadows(c);
     return c;
   });
-  const catPlaces = [
+  const catPlaces = own ? (own.cats || []).map((c) => ({ p: at3(c.p), sit: !!c.sit, on: room.items.has(c.on) ? c.on : null })) : [
     { p: [1.27, 0.5, 3.92], sit: true, on: 'cat-chair' }, { p: [0.3, 0, 0.75], sit: true }, { p: [0.6, 0.48, 2.9], sit: true, on: 'bed-grey' },
     { p: [1.45, 0, 2.2], sit: true }, { p: [1.4, 0, 1.0] }, { p: [1.0, 0, 5.2] }, { p: [3.0, 0.53, 1.5], sit: true, on: 'bed-white' }, { p: [1.6, 0, 3.4] },
   ];
@@ -744,27 +785,43 @@ export function buildWorld(scene, { posts = [] } = {}) {
   const follow = [];
   const at = (id, v, fn) => { const where = room.anchor(id, v.x, v.y, v.z); follow.push(() => fn(where())); };
   const me = (name, id, gone) => follow.push(room.seat(spots[name], id, gone));
+  if (own) {
+    for (const [name, m] of Object.entries(own.me || {})) {
+      if (!spots[name] || name === 'garden') continue;
+      const v = new THREE.Vector3(...at3(m.at));
+      Object.assign(spots[name], { pos: v, rotY: Number(m.r) || 0, pose: m.pose || 'stand' });
+      if (room.items.has(m.on)) me(name, m.on, { pose: m.gone?.pose || 'stand', pos: m.gone?.at && new THREE.Vector3(...at3(m.gone.at)) });
+    }
+    for (const k in slots) delete slots[k];
+    for (const [k, s] of Object.entries(own.slots || {})) if (room.items.has(s.on)) slots[k] = { ...s, group: room.items.get(s.on).body };
+  } else {
   me('desk', 'desk-chair', { pose: 'stand' });
   me('bed', 'bed-grey', { pose: 'sleep', pos: new THREE.Vector3(1.45, 0.03, 2.6) }); // no bed: she sleeps on the floor
   me('kitchen', 'stove', { pose: 'stand' });
   me('guitar', 'stool', { pose: 'stand' });
+  }
   for (const l of lamps) if (l.on) at(l.on, l.pos.clone(), (w) => { l.off = !w; if (w) l.pos.copy(w.pos); });
   /* another size: the shell is built again, the yard and the trees step aside, and views and spots follow */
   const gardenCenter = new THREE.Vector3(2.0, -0.3, gz + 0.6), gardenSpot = spots.garden.pos.z, gardenZ = gardenCenter.z;
   let away = 0; // how far the back wall is from where it was built
   function resize(s) {
     buildShell(s);
-    const to = wallSpecs(s);
+    const to = plan.specs(s);
     for (const w of walls) w.reshape(w === partWall ? to.part : to[w.id]);
-    away = lengthOf(s) - ROOM_L;
+    moveYard(s);
+  }
+  function moveYard(s) {
+    const [w, l] = plan.extent(s);
+    away = l - ROOM_L;
     yard.position.z = away;
-    side.position.x = Math.max(0, widest(s) - widest(ORIGINAL));
+    side.position.x = Math.max(0, w - widest(ORIGINAL));
     gardenCenter.z = gardenZ + away; spots.garden.pos.z = gardenSpot + away;
   }
-  const inHouse = (x, z, y = 0) => { const [dx, dz] = shiftBox([x, x, z, z], ORIGINAL, room.size); return new THREE.Vector3(x + dx, y, z + dz); };
+  if (own) moveYard(plan.original);
+  const inHouse = (x, z, y = 0) => { const [dx, dz] = plan.shiftBox([x, x, z, z], plan.original, room.size); return new THREE.Vector3(x + dx, y, z + dz); };
   // A sticky note on a wall, on the floor or in the yard: the returned function says where it is after the house changed size.
   function noteAnchor(p, n) {
-    const back = away, L = lengthOf(room.size);
+    const back = away, L = plan.extent(room.size)[1];
     return room.noteAnchor(p, n) || (() => ({ pos: new THREE.Vector3(p.x, p.y, p.z + (p.z > L && p.x > -3 && p.x < 6.5 ? away - back : 0)), normal: n.clone() }));
   }
 
@@ -781,5 +838,5 @@ export function buildWorld(scene, { posts = [] } = {}) {
   }
   setLayout(null);
 
-  return { root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
+  return { own: !!own, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
 }

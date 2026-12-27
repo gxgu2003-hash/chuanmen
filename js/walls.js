@@ -7,7 +7,7 @@ export const H = 2.04;   // wall plate height
 const WHITE = '#f3f0e9', OFFWHITE = '#e8e2d6', METAL = '#9aa1a8', DARK = '#6e4c36', WOOD = '#9a6a44', CURTAIN = '#efe6d2';
 
 // [id, name] of every look a window or a door can have; the first one is the original.
-export const WINDOW_STYLES = [['two', '两扇窗'], ['grid', '格子窗'], ['round', '圆窗'], ['tall', '落地窗']];
+export const WINDOW_STYLES = [['two', '两扇窗'], ['grid', '格子窗'], ['round', '圆窗'], ['tall', '落地窗'], ['arch', '拱窗']];
 export const DOOR_STYLES = [['glass', '玻璃门'], ['wood', '木门'], ['half', '半玻璃门'], ['arch', '拱门'], ['open', '空门洞']];
 
 /* ---------------- outlines ---------------- */
@@ -86,7 +86,7 @@ const pane = (m) => { m.userData.window = true; return m; };
 
 function windowIn(p, o, color) {
   const w = o.u1 - o.u0, h = o.head - o.sill, cx = (o.u0 + o.u1) / 2, cy = o.sill + h / 2;
-  if (o.style === 'round') {
+  if (o.style === 'round' || o.style === 'arch') {
     p.add(pane(extrude(outline(o, 0, THREE.Shape), 0.012, glass())));
     B(p, 0.022, h, 0.03, color, cx, o.sill, 0, 0.004);
     B(p, w, 0.022, 0.03, color, cx, cy - 0.011, 0, 0.004);

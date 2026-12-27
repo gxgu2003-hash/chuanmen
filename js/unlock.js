@@ -1,7 +1,7 @@
 // Stories that come out slowly. A new visitor sees my life from university on; what happened before
 // (posts dated before site.story.from) stays folded until something earns it.
 //
-// Two pieces, both plain registries so the open decisions (see PLAN.md) stay settings instead of code:
+// Two pieces, both plain registries so the open decisions stay settings instead of code:
 //   TRIGGERS    when a visitor has earned a story: coming back (visit), leaving me a story (story), chatting (chat, later)
 //   STRATEGIES  which story to share then: random | match (by what the visitor wrote) | none | owner (I pick, later) | reply (later)
 // Settings live in site.story: { from: 'YYYY-MM-DD', strategy, everyVisits }. Without `from`, nothing is folded.

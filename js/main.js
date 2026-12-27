@@ -3,11 +3,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
-import { OBJECTS, SCENES, registerRoom } from './objects.js';
+import { OBJECTS, SCENES, registerRoom, registerHouse } from './objects.js';
 import { buildWorld } from './world.js';
 import { buildStudio, STUDIO_ORIGIN } from './studio.js';
 import { buildOffice, OFFICE_ORIGIN } from './office.js';
-import { ORIGINAL, widest, lengthOf } from './house.js';
+import { ORIGINAL, housePlan } from './house.js';
 import { createPanel } from './ui.js';
 import { createAvatar } from './avatar.js';
 import { createPlay } from './play.js';
@@ -88,16 +88,19 @@ const VIEWS = {
   studio: { target: [STUDIO_ORIGIN.x + 2.3, 0.6, STUDIO_ORIGIN.z + 2.0], offset: [5.4, 7.4, 7.0] },
   office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
 };
-let houseSize = ORIGINAL; // set in showRoom
+let houseSize = null; // set in showRoom
 function viewPose(name) {
   const v = VIEWS[name], s = houseSize;
   const t = new THREE.Vector3(...v.target);
   let narrow = innerWidth / innerHeight < 0.8 ? 1.45 : 1;
-  if (name === 'home') { // a bigger house is seen from further away
-    t.x += (widest(s) - widest(ORIGINAL)) / 2; t.z += (lengthOf(s) - lengthOf(ORIGINAL)) / 2;
-    narrow *= Math.max(1, widest(s) / widest(ORIGINAL), lengthOf(s) / lengthOf(ORIGINAL));
+  if (s) {
+    const [w0, l0] = housePlan.extent(ORIGINAL), [w, l] = world.room.plan.extent(s);
+    if (name === 'home') { // a bigger house is seen from further away, a single room from nearer
+      t.x += (w - w0) / 2; t.z += (l - l0) / 2;
+      narrow *= Math.max(world.own ? 0.6 : 1, w / w0, l / l0);
+    }
+    if (name === 'garden') t.z += l - l0;
   }
-  if (name === 'garden') t.z += lengthOf(s) - lengthOf(ORIGINAL);
   if (name === 'studio' && studio) {
     const a = studio.room.size, o = studio.room.plan.original;
     t.x += (a.w - o.w) / 2; t.z += (a.d - o.d) / 2; narrow *= Math.max(1, a.w / o.w, a.d / o.d);
@@ -130,7 +133,19 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
 /* ---------------- world: home + garden, studio, office ---------------- */
-const world = buildWorld(scene, { posts: [] });
+// Which house stands here. Never guess: with the wrong house on show, saving the room would mix the two up.
+async function loadedHouse() {
+  for (let i = 0; ; i++) {
+    try { return await content.loadHouse(); } catch (e) {
+      console.warn('house', e);
+      if (i === 1) toast('网络不太好，正在再试…', 6000);
+      await new Promise((r) => setTimeout(r, Math.min(8000, 800 * 2 ** i)));
+    }
+  }
+}
+const house = await loadedHouse();
+registerHouse(house);
+const world = buildWorld(scene, { posts: [], house });
 studio = buildStudio(scene);
 const office = buildOffice(scene);
 const areas = [world, studio, office];
@@ -498,7 +513,7 @@ const cats = world.cats.map((g, i) => {
 });
 const catInfo = (i) => (data.site.cats || [])[i] || { personality: i === 1 ? 'shy' : 'friendly' };
 // Places a scared cat runs to (floor level, tucked away)
-const HIDES = [{ p: [0.3, 0, 0.75], sit: true }, { p: [2.05, 0, 2.75], sit: true }, { p: [0.95, 0, 5.15], sit: true }];
+const HIDES = world.hides || [{ p: [0.3, 0, 0.75], sit: true }, { p: [2.05, 0, 2.75], sit: true }, { p: [0.95, 0, 5.15], sit: true }];
 function reactCat(i) {
   const c = cats[i], info = catInfo(i);
   const r = play.petCat(c.g, info.name || '🐱', info.personality);
@@ -650,7 +665,7 @@ function showRoom(layout) {
   registerRoom(layout);
   for (const a of areas) a.setLayout(layout);
   if (houseSize !== world.room.size) {
-    const start = houseSize === ORIGINAL && !play; // still opening the page: start from the right place
+    const start = !houseSize && !play; // still opening the page: start from the right place
     houseSize = world.room.size;
     if (start) { const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target); }
   }

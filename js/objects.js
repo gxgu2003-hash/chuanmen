@@ -57,6 +57,16 @@ export function registerRoom(layout) {
   }
 }
 
+// Objects that have no place in this house (own-room.js: house.absent) are not offered anywhere.
+export function registerHouse(house) {
+  for (const id of Array.isArray(house?.absent) ? house.absent : []) {
+    if (OBJECTS[id]?.scene !== 'home') continue;
+    delete OBJECTS[id];
+    const i = POSTABLE.findIndex((o) => o.id === id);
+    if (i >= 0) POSTABLE.splice(i, 1);
+  }
+}
+
 export const SCENES = {
   home:   { name: '家', built: true },
   garden: { name: '菜园', built: true },

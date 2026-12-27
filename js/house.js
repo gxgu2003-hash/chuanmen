@@ -77,7 +77,7 @@ export function shiftBox(box, from, to) {
   const name = roomAt((box[0] + box[1]) / 2, (box[2] + box[3]) / 2, from);
   return shiftIn(box, rooms(from)[name], rooms(to)[name]);
 }
-function shiftIn([x0, x1, z0, z1], a, b) { // a, b: the room before and after, [x0, x1, z0, z1]
+export function shiftIn([x0, x1, z0, z1], a, b) { // a, b: the room before and after, [x0, x1, z0, z1]
   const axis = (lo, hi, A0, A1, B0, B1) => {
     const gapLo = lo - A0, gapHi = A1 - hi;
     let by = gapHi < NEAR && gapHi < gapLo ? B1 - A1 : B0 - A0;
@@ -92,6 +92,7 @@ function shiftIn([x0, x1, z0, z1], a, b) { // a, b: the room before and after, [
 
 /* ---------------- plans ---------------- */
 // { original, clean, same, limits, specs, shiftU, shiftBox }  its size (see above)
+// extent(size) → [west to east, north to south]
 // bounds(size) → { x0, x1, z0, z1, h }  how far things can be moved · ground(x, z)  the floor there · put  where a new piece lands
 // flat(size), side(size)  the drawings of the 2D view (room-plan.js): { box: [x0, x1, y0, y1], rooms, edges, dims }.
 //   An edge goes from a to b; move says which way it is dragged and what that adds to which numbers (anchor: it lies at the
@@ -99,8 +100,8 @@ function shiftIn([x0, x1, z0, z1], a, b) { // a, b: the room before and after, [
 //   dims: where each number is measured. From the side, y goes down on paper: heights are negative.
 // wallNames  what the editor calls the walls (no doors and windows where `fixed`)
 const flat0 = () => 0;
-const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-const mid = (x0, x1, z0, z1) => [(x0 + x1) / 2, (z0 + z1) / 2];
+export const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export const mid = (x0, x1, z0, z1) => [(x0 + x1) / 2, (z0 + z1) / 2];
 function houseFlat(s) {
   const E = eastOf(s), L = lengthOf(s), r = rooms(s), inner = Math.min(s.w, E);
   const edges = [
@@ -139,6 +140,7 @@ function houseSide(s) { // seen from the front door
 }
 export const housePlan = {
   flat: houseFlat, side: houseSide, original: ORIGINAL, clean: cleanSize, same: sameSize, limits, specs: wallSpecs, shiftU, shiftBox,
+  extent: (s) => [widest(s), lengthOf(s)],
   bounds: (s) => ({ x0: 0, x1: widest(s), z0: 0, z1: lengthOf(s), h: s.p }), ground: flat0, put: [1.45, 0, 2.4],
   wallNames: { north: '前门那面墙', west: '西墙', east: '东墙', south: '后门那面墙', step: '卫生间北墙', bath: '卫生间东墙', inner: '卫生间隔墙' },
 };

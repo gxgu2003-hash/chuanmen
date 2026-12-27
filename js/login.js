@@ -44,9 +44,9 @@ export function showSignUp(filled = '') {
   gate(h('p', { class: 'lg-msg' }, '注册后，你会有一间自己的小屋。'),
     form([name, email, pw, code], '注册', async () => {
       if (pw.value.length < 8) throw new Error('at least 8 characters');
-      try { sessionStorage.setItem('cm-join', JSON.stringify([code.value.trim(), name.value.trim()])); } catch { /* only a convenience */ }
+      try { localStorage.setItem('cm-join', JSON.stringify([code.value.trim(), name.value.trim()])); } catch { /* only a convenience */ }
       await signUp(email.value.trim(), pw.value);
-      try { await join(code.value.trim(), name.value.trim()); enter(); }
+      try { await join(code.value.trim(), name.value.trim()); localStorage.removeItem('cm-join'); enter(); }
       catch (e) { showJoin(); toast(say(e), 5000); } // the account exists now; only the code is missing
     }),
     h('div', { class: 'gate-links' }, link('已经有账号，去登录', () => showLogin(email.value))));
@@ -54,10 +54,10 @@ export function showSignUp(filled = '') {
 }
 // Logged in, but no invite code used yet.
 export function showJoin() {
-  let last = ['', '']; try { last = JSON.parse(sessionStorage.getItem('cm-join')) || last; } catch { /* nothing kept */ }
+  let last = ['', '']; try { last = JSON.parse(localStorage.getItem('cm-join')) || last; } catch { /* nothing kept */ }
   const name = input('text', 'nickname', '你的名字', { maxlength: '24', value: last[1] }), code = input('text', 'off', '邀请码', { value: last[0], autocapitalize: 'characters' });
   gate(h('p', { class: 'lg-msg' }, '还差一个邀请码，问邀请你的朋友要。'),
-    form([name, code], '进去', async () => { await join(code.value.trim(), name.value.trim()); enter(); }),
+    form([name, code], '进去', async () => { await join(code.value.trim(), name.value.trim()); localStorage.removeItem('cm-join'); enter(); }),
     h('div', { class: 'gate-links' }, link('换个账号', () => signOut())));
 }
 function showForgot(filled) {

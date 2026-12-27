@@ -22,7 +22,7 @@ function ok({ data, error }) {
 }
 
 // Did this page open from an email (forgotten password)? Checked before the client tidies up the address bar.
-const fromEmailLink = /access_token=|type=recovery|[?&]code=/.test(location.hash + location.search);
+const fromEmailLink = /type=recovery/.test(location.hash + location.search);
 export const cameFromEmailLink = () => fromEmailLink && !!session;
 
 /* ---------- start, account ---------- */

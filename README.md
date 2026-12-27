@@ -1,33 +1,39 @@
-# Xiang's World · 顾湘的世界
+# 串门
 
-A personal website shaped like my little house: click things in the room to see what I made.
-Plain HTML + ES modules + three.js (no build step). Hosted on GitHub Pages.
+一小群朋友的社群：每人一间能点、能逛的 3D 小屋，互相串门。只有登录的成员看得到。
+Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数据在 Supabase。
+
+线上：https://gxgu2003-hash.github.io/chuanmen/
+
+## 怎么进来
+
+- 用邮箱、密码和邀请码注册，自动得到一间自己的小屋。之后同一台设备会记住登录。
+- 第一个注册的人是管理员，能在「⌂ 串门」里看到和更换邀请码。
+- 主人能改自己家里的一切；在别人家里只能看、留便签、回复想法、约时间、浇水、打招呼。
 
 ## 本地预览
 
-双击 `start-preview.bat`，或者：
+双击 `start-preview.bat`，或者 `python serve.py 5174`，然后打开 http://localhost:5174/ 。
+地址后面加 `?local` 就不连数据库，数据只在这个浏览器里（只在 localhost 有效）。
 
-```
-python serve.py 5174
-```
+## 检查
 
-然后打开 http://localhost:5174/
+需要 `bun` 和 PGlite（环境变量 `PGLITE` 指向装了 `@electric-sql/pglite` 的文件夹）。
 
-本机试用、不碰线上数据：地址后面加 `?local`（只在 localhost 有效）。
+- `bun test/rules.js`：数据库规则，谁能看、谁能改。
+- `bun test/server.js 5190`：网站加一个假的 Supabase，用的是真规则，可以随便注册试用。
 
-## 内容放在哪里
+## 重新搭一个数据库
 
-- 没连数据库时：`content/*.json` + 浏览器里的修改（发布台 → 发布 → 写入文件）。
-- 连上 Supabase 后：所有内容在数据库里，手机上登录发布台就能写、传照片、音频和视频，保存后所有人马上看到。
+1. Supabase 新建项目，在 SQL Editor 里运行 `supabase/schema.sql`。最后一行会显示邀请码。
+2. Authentication → URL Configuration：Site URL 填网站地址。
+3. Project URL 和 publishable key 填进 `js/config.js`。secret key 绝不放进来。
 
-## 连接 Supabase（手机编辑、访客便签、预约要用）
+## 要知道的
 
-1. 在 supabase.com 新建一个项目（免费版就够）。
-2. 打开 SQL Editor，把 `supabase/schema.sql` 全部粘贴进去，点 Run。
-3. Authentication → URL Configuration：Site URL 填网站地址，Redirect URLs 加上同一个地址。
-4. Project Settings → API：把 Project URL 和 anon public key 填进 `js/config.js`。
-5. 推送到 GitHub，等一分钟网站更新。
-6. 在网站地址后面加 `?me`，点「我」→ 发登录链接 → 在邮箱里点开 → 进入发布台 → 「发布」→「导入到数据库」。
+- 照片、音频、视频在私有的文件夹里，每个文件最大 25 MB，每人 150 MB。
+- 草稿和藏起来的物品别人看不到，但它们的照片文件本身，懂技术的成员有办法打开。太私密的照片不要传。
+- 小屋有两种：默认的木屋，或者按自己房间量出来的一间（`js/own-room.js`）。真实尺寸和家具清单只存在数据库里，不进这个公开仓库。
 
 ## 文件
 
@@ -36,6 +42,8 @@ python serve.py 5174
 | `index.html`, `js/main.js` | 3D 小屋主页面 |
 | `js/world.js`, `js/studio.js`, `js/office.js`, `js/avatar.js`, `js/kit.js` | 建模 |
 | `js/room.js`, `js/room-editor.js`, `js/room-plan.js`, `js/house.js`, `js/furniture.js`, `js/walls.js` | 编辑房间（家、菜园、工作室、公司，看着哪个就编辑哪个）：尺寸（`house.js`），在平面图上拖（`room-plan.js`），每件家具、窗户、门的位置、尺寸和款式，以及点它能不能打开（`content`）。布局存在 `site` 表 id 为 `room` 的一行，菜园、工作室、公司各占其中一块 |
+| `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
+| `js/gate.js`, `js/login.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；「⌂ 串门」里的邻居列表 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |
