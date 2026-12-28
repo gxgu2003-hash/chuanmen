@@ -97,8 +97,9 @@ let translate = false, translated = 0, aiPrice = 1000, ai = false, thingFails = 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
-  const { step, images, items, text, answers, what, texts, to } = await req.json();
+  const { step, images, items, text, answers, what, texts, to, url } = await req.json();
   if (step === 'hello') return json({ ready: ai });
+  if (step === 'link') return /163cn/.test(url) ? json({ url: 'https://y.music.163.com/m/playlist?id=10129009940' }) : json({ error: 'bad_request' }, 400);
   if (!ai) return json({ error: 'no_key' }, 501);
   const { rows: [{ v: month }] } = await as('service_role', 'select public.ai_take($1, $2) v', [userOf(req), aiPrice]); // every made-up answer costs the same
   if (!month) return json({ error: 'allowance' }, 429);

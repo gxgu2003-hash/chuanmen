@@ -109,11 +109,11 @@ function renderCloud(root) {
       h('h2', { class: 'ad-h2' }, '保存就是发布'),
       h('p', { class: 'muted' }, '现在你保存的每一篇、每一个想法，登录的朋友马上就能看到，手机上也能发。'),
       me.admin ? h('h3', { class: 'ad-h3' }, '把个人网站的内容搬过来') : null,
-      me.admin ? h('p', { class: 'muted' }, '把 Xiang\'s World 上公开的帖子、想法、物品、房间布置和网站信息复制到你在这里的家。草稿和便签不会搬。这里相同的内容会被覆盖。') : null,
+      me.admin ? h('p', { class: 'muted' }, '把 Xiang\'s World 上公开的帖子、想法、物品、照片和网站信息复制到你在这里的家。草稿和便签不会搬。只补上这里还没有的，你在这里改过的不会动。') : null,
       me.admin ? h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async (e) => {
-        if (!confirm(T('把个人网站的内容复制过来？你在这里改过的房间布置和网站信息会被覆盖。'))) return;
+        if (!confirm(T('把个人网站上有、这里还没有的内容复制过来？'))) return;
         e.target.disabled = true;
-        try { const r = await importPersonalSite(); log.replaceChildren(h('p', {}, T`搬好了：${r.posts} 篇帖子、${r.ideas} 个想法、${r.things} 件物品，还有房间布置。`)); }
+        try { const r = await importPersonalSite((n, all) => log.replaceChildren(h('p', {}, T`正在搬照片：${n} / ${all}`))); log.replaceChildren(h('p', {}, T`搬好了：${r.posts} 篇帖子、${r.ideas} 个想法、${r.things} 件物品、${r.photos} 张照片。`)); }
         catch (err) { log.replaceChildren(h('p', {}, T('没成功：') + (err.message || err))); e.target.disabled = false; }
       } }, '搬过来')) : null,
       log,

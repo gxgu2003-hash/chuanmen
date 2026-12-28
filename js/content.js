@@ -346,18 +346,37 @@ export async function buildExport() {
   return { 'posts.json': posts, 'ideas.json': ideas, 'site.json': site };
 }
 
-// Copy what everybody can see on my personal site into my house here. Pictures stay where they are and are linked.
-export async function importPersonalSite() {
+// Bring what everybody can see on my personal site into my house here, photos included: from then on nothing here needs that site.
+// Only adds what is not here yet; what I already changed here stays as it is, so it can be done again safely.
+export async function importPersonalSite(onStep = () => {}) {
   if (!cloud().me().admin || !isOwner()) throw new Error('not yours');
   const get = async (q) => {
     const r = await fetch(`${PERSONAL_SITE.url}/rest/v1/${q}`, { headers: { apikey: PERSONAL_SITE.anonKey } });
     if (!r.ok) throw new Error('personal site ' + r.status);
     return r.json();
   };
-  const [posts, ideas, things, topics] = await Promise.all([get('posts?select=id,data'), get('ideas?select=id,data'), get('things?select=id,parent,data'), get('site?select=id,data&id=in.(site,room)')]);
+  const [posts, ideas, things, topics, myPosts, myIdeas, myThings, site, room] = await Promise.all([
+    get('posts?select=id,data'), get('ideas?select=id,data'), get('things?select=id,parent,data'), get('site?select=id,data&id=in.(site,room)'),
+    C.loadPosts(), C.loadIdeas(), C.loadThings(), C.rawSite(), C.loadRoom()]);
+  const missing = (rows, have) => { const ids = new Set(have.map((x) => x.id)); return rows.filter((r) => !ids.has(r.id)); };
   const flat = (rows) => rows.map((r) => ({ ...r.data, id: r.id })), topic = (id) => topics.find((t) => t.id === id)?.data;
-  await C.importAll({ posts: flat(posts), ideas: flat(ideas), things, site: topic('site'), room: topic('room') });
-  return { posts: posts.length, ideas: ideas.length, things: things.length };
+  const there = topic('site'), filled = (o) => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)));
+  const next = { posts: flat(missing(posts, myPosts)), ideas: flat(missing(ideas, myIdeas)), things: missing(things, myThings), site: there && { ...there, ...filled(site) }, room: room ? null : topic('room') };
+  if (!site?.playlist?.length && next.site) { // records there may be whole sentences with a short link: keep each list once, with its real link
+    const { recordFrom } = await import('./player.js'), shelf = new Map();
+    for (const r of there.playlist || []) { const f = await recordFrom(r.url).catch(() => null); if (f?.url && !shelf.has(f.url)) shelf.set(f.url, { url: f.url, label: f.name || r.label }); }
+    next.site.playlist = [...shelf.values()];
+  }
+  let text = JSON.stringify(next);
+  const files = [...new Set(text.match(new RegExp(PERSONAL_SITE.url.replace(/[.]/g, '\\.') + '/storage/[^"\\\\\\s)]+', 'g')) || [])];
+  for (const [i, url] of files.entries()) {
+    onStep(i + 1, files.length);
+    const r = await fetch(url); if (!r.ok) throw new Error('photo ' + r.status);
+    const mine = await C.uploadMedia(await r.blob(), url.split('?')[0].split('/').pop());
+    text = text.replaceAll(JSON.stringify(url).slice(1, -1), JSON.stringify(mine).slice(1, -1));
+  }
+  await C.importAll(JSON.parse(text));
+  return { posts: next.posts.length, ideas: next.ideas.length, things: next.things.length, photos: files.length };
 }
 
 // Photos, audio, video → a public URL (cloud), or an inline data URL for images (local).

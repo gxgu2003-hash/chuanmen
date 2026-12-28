@@ -41,4 +41,15 @@ await set(1999999); asked = 0; for (const b of [tr, room, thing]) { r = await as
 await set(1700000); answer = says({}, u); asked = 0; r = await Promise.all(Array.from({ length: 8 }, () => ask(thing))); check('many at once stop near the limit', r.some((x) => x[0] === 429) && (await used()) <= 2000000 + dear, [r.map((x) => x[0]), await used()]);
 await set(0); booksWork = false; asked = 0; r = await ask(tr); check('no books, no spending', r[0] === 502 && asked === 0, r); booksWork = true;
 r = await ask(tr, C); check('not a member', r[0] === 403 && asked === 0, r); r = await ask({ step: 'hello' }); check('hello is free', r[1].ready && (await used()) === 0);
+// short music links: only the known services are asked, only a music address comes back, no allowance is used
+{
+  const real = fetch, went = [], hops = { 'https://163cn.tv/a': 'https://y.music.163.com/m/playlist?id=1', 'https://163cn.tv/b': 'http://169.254.169.254/x', 'https://163cn.tv/c': 'https://163cn.tv/c' };
+  globalThis.fetch = async (u) => { went.push(String(u)); return new Response(null, { status: 302, headers: hops[String(u)] ? { location: hops[String(u)] } : {} }); };
+  await set(0); asked = 0; const link = (url, u) => ask({ step: 'link', url }, u);
+  r = await link('https://163cn.tv/a'); check('short link opened', r[1].url === 'https://y.music.163.com/m/playlist?id=1', r);
+  for (const x of ['https://163cn.tv/b', 'https://163cn.tv/c', 'https://evil.test/', 'http://localhost/', 'file:///etc', '', null]) { r = await link(x); check('refused: ' + x, r[0] === 400, r); }
+  check('nobody else was asked', went.every((x) => x.startsWith('https://163cn.tv/')), went); check('costs nothing', asked === 0 && (await used()) === 0);
+  went.length = 0; r = await link('https://163cn.tv/a', C); check('not a member: no', r[0] === 403 && !went.length, r);
+  globalThis.fetch = real;
+}
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

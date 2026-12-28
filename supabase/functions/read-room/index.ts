@@ -199,6 +199,27 @@ function cost(model: string, usage: any): number {
   return Math.ceil(tries ? tries.reduce((n: number, u: any) => n + of(u, u.type === "fallback_message" ? FALLBACK : PRICE[model]), 0) : of(usage, PRICE[model]));
 }
 
+// Step 'link': where a short music link leads (a browser may not look). No AI, no cost. Only asks these short-link services,
+// and only answers with an address at a music service.
+const SHORT_HOSTS = ["163cn.tv", "spotify.link", "spotify.app.link", "on.soundcloud.com", "b23.tv"];
+const MUSIC_HOST = /(^|\.)(music\.163\.com|open\.spotify\.com|soundcloud\.com|bilibili\.com)$/;
+async function longLink(raw: unknown): Promise<string | null> {
+  try {
+    let u = new URL(String(raw).slice(0, 500));
+    for (let hop = 0; hop < 4; hop++) {
+      if (u.protocol !== "https:" || u.port) return null;
+      if (!SHORT_HOSTS.includes(u.hostname)) return MUSIC_HOST.test(u.hostname) ? u.href : null;
+      const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(6000) });
+      await r.body?.cancel();
+      const to = r.headers.get("location");
+      if (!to) return null;
+      u = new URL(to, u);
+      if (u.protocol === "http:") u.protocol = "https:";
+    }
+  } catch { /* not a link, or no answer */ }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "bad_request" });
@@ -209,6 +230,7 @@ Deno.serve(async (req) => {
   let body;
   try { body = await req.json(); } catch { return reply(400, { error: "bad_request" }); }
   if (body?.step === "hello") return reply(200, { ready: !!key });
+  if (body?.step === "link") { const url = await longLink(body.url); return url ? reply(200, { url }) : reply(400, { error: "bad_request" }); }
   if (!key) return reply(501, { error: "no_key" });
   const job = body?.step === "translate" ? toTranslate(body) : null;
   if (typeof job === "string") return reply(400, { error: job });
