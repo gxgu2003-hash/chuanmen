@@ -52,7 +52,7 @@ export function render(el, ctx) {
         if (!old) play(r);
       } catch (err) { save.disabled = false; toast(T('没保存成功：') + (err.message || err)); }
     } }, link, name, wrong,
-      h('small', { class: 'muted' }, 'YouTube 能放完整的歌。Spotify 和 Apple Music 要在这个浏览器里登录过才放完整的，没登录的人只能听到片段。'),
+      h('small', { class: 'muted' }, 'YouTube 最稳，能放完整的歌。Spotify 和 Apple Music 要在这个浏览器里登录过才放完整的，没登录的人只能听到片段。网易云在国外大多放不出声音。'),
       h('div', { class: 'pn-row' }, save, h('button', { type: 'button', class: 'pn-btn', onclick: () => more.replaceChildren() }, '取消'),
         old ? h('button', { type: 'button', class: 'pn-link', onclick: async () => {
           try { await change((list) => list.filter((r) => !same(r))); toast('拿走了'); } catch (err) { toast(T('没保存成功：') + (err.message || err)); }

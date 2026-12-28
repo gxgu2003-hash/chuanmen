@@ -103,6 +103,6 @@ export const EN = {
   '粘贴歌单、专辑或一首歌的链接': 'Paste a link to a playlist, an album or a song', '唱片名字，不填就用歌单自己的名字': 'Name of the record; empty uses the playlist’s own name', '放上唱片机': 'Put it on',
   '这里没有找到链接。': 'There is no link here.', '这个短链接现在打不开，等一下再试，或者换成浏览器地址栏里的长链接。': 'This short link does not open right now. Try again in a moment, or use the long link from the browser’s address bar.',
   '这个链接没法在网站里放。现在支持 Spotify、Apple Music、网易云、YouTube、SoundCloud 和 B 站视频。': 'This link cannot play inside the site. Spotify, Apple Music, NetEase Music, YouTube, SoundCloud and Bilibili videos work.',
-  'YouTube 能放完整的歌。Spotify 和 Apple Music 要在这个浏览器里登录过才放完整的，没登录的人只能听到片段。': 'YouTube plays whole songs. Spotify and Apple Music play whole songs only where you are logged in to them in this browser; others hear a short part.',
+  'YouTube 最稳，能放完整的歌。Spotify 和 Apple Music 要在这个浏览器里登录过才放完整的，没登录的人只能听到片段。网易云在国外大多放不出声音。': 'YouTube works best and plays whole songs. Spotify and Apple Music play whole songs only where you are logged in to them in this browser; others hear a short part. Outside China most NetEase songs stay silent.',
   '从唱片架拿走': 'Take off the shelf', '拿走了': 'Taken away', '改这张唱片': 'Change this record', '加一张唱片': 'Add a record', '停下': 'Stop', '收起': 'Fold', '播放器': 'Player', '唱片': 'Record', '网易云音乐': 'NetEase Music', '{} 播放器': '{} player',
 };
