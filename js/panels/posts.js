@@ -9,7 +9,7 @@ export function render(el, ctx) {
   const list = ctx.posts.filter((p) => p.object === ctx.objectId);
   const add = ownerNewButton(ctx);
   if (add) el.append(add);
-  const things = thingsSection(ctx); // real things kept here (and, for me, a way to add one)
+  const things = thingsSection(ctx); // things kept here since before (panels/things.js)
   if (!list.length) {
     if (things) { el.append(things); if (!(ctx.things || []).some((t) => t.in === ctx.objectId)) things.before(emptyNote(ctx)); return; }
     el.insertAdjacentHTML('beforeend', `<div class="empty"><div class="empty-icon">✦</div><p>${t('panel.empty')}</p>${soon(ctx)}</div>`);

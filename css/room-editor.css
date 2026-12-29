@@ -110,3 +110,4 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-making img { width: 150px; height: 112px; object-fit: cover; border-radius: var(--radius-sm); }
 .re-making i { width: 160px; height: 5px; border-radius: 99px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat, var(--line); animation: re-making 1.3s ease-in-out infinite alternate; }
 @keyframes re-making { to { background-position: 100% 0, 0 0; } }
+.re-words textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: 16px/1.5 var(--font-body); resize: vertical; }

@@ -7,7 +7,19 @@ import { askJoin } from './guest.js';
 const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString('sv').replace(/-/g, '.') : '');
 
-export function comments(post) {
+// The same under a sticky note (on: 'note'), between whoever stuck it there and the owner. Coming from a message (inbox.js), that very comment is shown.
+let wanted = '', shown = 0;
+export const lookFor = (id) => { wanted = id || ''; shown = 0; };
+export function hitReply(list, attr) { // also for idea-talk.js
+  const hit = wanted && [...list.querySelectorAll(`[data-${attr}]`)].find((e) => e.dataset[attr] === wanted);
+  if (!hit) return;
+  hit.classList.add('hit'); // the list may be drawn again right away, when it is marked as read
+  if (shown) return;
+  shown = setTimeout(() => (list.querySelector('.hit') || list).scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+  const id = wanted;
+  setTimeout(() => { if (wanted === id) wanted = ''; }, 4000);
+}
+export function comments(id, on = 'post') {
   const list = h('div', { class: 'tk-list' }), title = h('h3', { class: 'cm-title' });
   const root = h('section', { class: 'tk cm' }, title, list);
   const owner = () => content.isOwner(), fresh = new Set();
@@ -20,7 +32,7 @@ export function comments(post) {
     send.addEventListener('click', async () => {
       if (!text.value.trim()) return text.focus();
       send.disabled = true;
-      try { await content.submitComment({ postId: post.id, parent, text: text.value }); text.value = ''; if (done) done(); await paint(); }
+      try { await content.submitComment({ id, on, parent, text: text.value }); text.value = ''; if (done) done(); await paint(); }
       catch (e) { console.warn(e); toast(L('没发出去，再点一次试试', 'Not sent. Please try again')); }
       send.disabled = false;
     });
@@ -41,17 +53,18 @@ export function comments(post) {
       answering === c.id ? box(top, () => { answering = null; }) : null);
   }
   async function paint(force = false) {
-    const me = ++run, all = await content.loadComments(post.id);
+    const me = ++run, all = await content.loadComments(id, on);
     if (me !== run) return;
     if (owner()) for (const c of all) if (!c.read && !c.byOwner) fresh.add(c.id);
     if (!force && answering && list.querySelector('.tk-box textarea')?.value.trim()) return; // do not wipe what is being written
-    title.textContent = all.length ? T`评论 ${all.length}` : T('评论');
+    title.textContent = on === 'note' ? T('回复') : all.length ? T`评论 ${all.length}` : T('评论');
     const ids = new Set(all.map((c) => c.id));
     list.replaceChildren(...all.filter((c) => !c.parent || !ids.has(c.parent)).map((c) => h('div', { class: 'tk-thread' }, one(c, c.id), all.filter((s) => s.parent === c.id).map((s) => one(s, c.id)))));
     if (answering) list.querySelector('.tk-box textarea')?.focus();
+    hitReply(list, 'comment');
     if (owner() && root.isConnected) for (const c of all) if (!c.read && !c.byOwner) content.markNoteRead(c.id).catch(() => {});
   }
-  root.append(box(), h('p', { class: 'tk-hint' }, '能看到这条内容的人，都能看到评论。'));
+  root.append(box(), h('p', { class: 'tk-hint' }, on === 'note' ? '能看到这张便签的人，都能看到回复。' : '能看到这条内容的人，都能看到评论。'));
   const off = content.onNotesChange(() => { if (root.isConnected) paint(); else if (root.dataset.shown) off(); });
   requestAnimationFrame(() => { root.dataset.shown = '1'; paint(); });
   return root;

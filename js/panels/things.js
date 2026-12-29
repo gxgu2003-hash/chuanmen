@@ -1,6 +1,7 @@
 // kind = "things": open a container layer by layer. Bookcase → a shelf → a thing → what is inside that thing …
 // One panel for every level; which level is shown comes from ctx.placeId (an object, a part like 'books/2', or a thing id).
-// Things are added by me (owner mode): photo, name, story, optional sound and link. Data: things.js / content.js.
+// What belongs to a piece of furniture is published in it as a post. Things (photo, name, story, sound, link) that were put on its
+// shelves before that are still shown here and can be edited; new ones are not added any more. Data: things.js / content.js.
 //
 // Also exports thingsSection(): the "things kept here" strip that ordinary post panels show.
 import { h } from '../dom.js';
@@ -10,7 +11,7 @@ import { thingsStatus } from '../content.js';
 import { carousel } from '../moment.js';
 import { thingForm } from '../thing-form.js';
 import { ownerNewButton } from '../article.js';
-import { L, say, bilingual } from '../i18n.js';
+import { L, t, say, bilingual } from '../i18n.js';
 
 const owner = (ctx) => !!(ctx.isOwner && ctx.isOwner());
 const bg = (src) => ({ backgroundImage: `url("${String(src).replace(/"/g, '')}")` });
@@ -46,7 +47,8 @@ function containerView(view, info, ctx) {
   const o = OBJECTS[info.root] || {};
   if (info.type === 'object' && o.parts) {
     const look = o.look || 'shelf';
-    view.append(h('div', { class: `th-furn th-look-${look}` }, partsOf(info.id).map((p) => {
+    const used = partsOf(info.id).filter((p) => countInside(p.id, things)); // empty shelves have nothing to say
+    if (used.length) view.append(h('div', { class: `th-furn th-look-${look}` }, used.map((p) => {
       const n = countInside(p.id, things);
       const peek = look === 'shelf' ? photosInside(p.id, things, 5) : []; // shelves are open; drawers and boxes keep their secrets
       return h('button', { type: 'button', class: 'th-part' + (n ? '' : ' th-part--empty'), onclick: () => ctx.openPlace(p.id) },
@@ -57,14 +59,14 @@ function containerView(view, info, ctx) {
   const here = inside(info.id, things);
   if (here.length) view.append(grid(here, ctx));
   else if (info.type !== 'object') view.append(h('div', { class: 'empty' }, h('p', {}, L('这里还空着。', 'Nothing here yet.'))));
-  if (owner(ctx)) view.append(addButton(view, info.id, ctx, info.type === 'object' && o.parts ? L('＋ 放一件东西（之后可选哪一层）', '+ Add a thing') : L(`＋ 放一件东西到「${info.name}」`, '+ Add a thing here')));
 
   // the posts filed under this object still live here
   if (info.type === 'object') {
     const posts = (ctx.posts || []).filter((p) => p.object === info.id);
     const add = ownerNewButton(ctx);
-    if (posts.length || add) view.append(h('h3', { class: 'th-h th-h--posts' }, L('发在这里的', 'Posts')));
+    if (view.childElementCount && (posts.length || add)) view.append(h('h3', { class: 'th-h th-h--posts' }, L('发在这里的', 'Posts')));
     if (add) view.append(add);
+    if (!posts.length && !view.querySelector('.th-furn, .th-grid')) view.append(h('div', { class: 'empty' }, h('div', { class: 'empty-icon' }, '✦'), h('p', {}, t('panel.empty'))));
     if (posts.length) view.append(h('div', { class: 'post-grid' }, posts.map((p) => ctx.postCard(p, ctx))));
   }
 }
@@ -78,18 +80,6 @@ function grid(list, ctx) {
       h('span', { class: 'th-tile-name' }, t.name));
     return tile;
   }));
-}
-
-function addButton(view, placeId, ctx, label) {
-  return h('button', { type: 'button', class: 'owner-new th-add', onclick: () => {
-    const parts = partsOf(placeId);
-    view.replaceChildren(thingForm({
-      things: ctx.things, defaults: { in: parts.length ? parts[0].id : placeId },
-      onCancel: () => ctx.openPlace(placeId),
-      onSaved: async (t) => { await ctx.reload(); ctx.openPlace(t ? t.id : placeId); },
-    }));
-    view.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } }, label);
 }
 
 /* ---------- one thing: its photos, its story, its sound, its link, and what is inside it ---------- */
@@ -113,11 +103,10 @@ function thingView(view, t, ctx, stop) {
   }
 
   const kids = inside(t.id, ctx.things);
-  if (kids.length || owner(ctx)) view.append(h('h3', { class: 'th-h' }, L('里面', 'Inside')));
+  if (kids.length) view.append(h('h3', { class: 'th-h' }, L('里面', 'Inside')));
   if (kids.length) view.append(grid(kids, ctx));
   if (owner(ctx)) {
     view.append(h('div', { class: 'pn-row' },
-      addButton(view, t.id, ctx, L(`＋ 往「${t.name}」里放东西`, '+ Put something inside')),
       h('button', { type: 'button', class: 'pn-btn', onclick: () => view.replaceChildren(thingForm({
         thing: t, things: ctx.things,
         onCancel: () => ctx.openPlace(t.id),
@@ -129,9 +118,6 @@ function thingView(view, t, ctx, stop) {
 /* ---------- for ordinary post panels: things kept in this object ---------- */
 export function thingsSection(ctx) {
   const here = inside(ctx.objectId, ctx.things || []);
-  if (!here.length && !owner(ctx)) return null;
-  const box = h('div', { class: 'th th-section' });
-  if (here.length) box.append(h('h3', { class: 'th-h' }, L(`${objName(ctx.objectId)}里的东西`, 'Things here')), grid(here, ctx));
-  if (owner(ctx)) box.append(addButton(box, ctx.objectId, ctx, L('＋ 放一件东西在这里', '+ Add a thing here')));
-  return box;
+  if (!here.length) return null;
+  return h('div', { class: 'th th-section' }, h('h3', { class: 'th-h' }, L(`${objName(ctx.objectId)}里的东西`, 'Things here')), grid(here, ctx));
 }

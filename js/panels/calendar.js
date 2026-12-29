@@ -210,6 +210,11 @@ export function render(el, ctx) {
 
   /* ---------- side: requests (owner) or my requests (visitor) ---------- */
   const STATUS = { pending: L('等确认', 'Waiting'), accepted: L('已确认', 'Confirmed'), declined: L('没约成', 'Declined') };
+  function answerRow(b) { // yes or no, with a few words if I like; the other person finds both in their messages
+    const words = h('input', { class: 'pn-input', maxlength: '280', placeholder: '想附一句话就写这里（可以不写）', 'aria-label': '附一句话' });
+    const say = (status) => async () => { try { await content.setBookingStatus(b.id, status, words.value); refresh(); paint(); } catch (e) { console.warn(e); toast('没保存上，请检查网络或重新登录'); } };
+    return h('div', {}, words, h('div', { class: 'pn-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: say('accepted') }, '接受'), h('button', { type: 'button', class: 'pn-link', onclick: say('declined') }, '婉拒')));
+  }
   function paintSide() {
     if (owner) {
       const list = bookings.filter((b) => b.status !== 'declined');
@@ -221,10 +226,9 @@ export function render(el, ctx) {
           h('div', { class: 'muted' }, b.contact),
           ...(b.topic ? said(b.topic) : []),
           b.status === 'pending'
-            ? h('div', { class: 'pn-row' },
-                h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async () => { await content.setBookingStatus(b.id, 'accepted'); refresh(); paint(); } }, '接受'),
-                h('button', { type: 'button', class: 'pn-link', onclick: async () => { await content.setBookingStatus(b.id, 'declined'); refresh(); paint(); } }, '婉拒'))
+            ? answerRow(b)
             : h('span', { class: 'cal-status' }, STATUS[b.status]),
+          b.answer ? h('div', { class: 'muted' }, T`你说：${b.answer}`) : null,
         ))) : h('p', { class: 'muted' }, '还没有人约你。'),
       );
       return;
@@ -232,7 +236,7 @@ export function render(el, ctx) {
     const mine = bookings.filter((b) => b.mine);
     side.replaceChildren(...(mine.length ? [
       h('h3', {}, L('我发出的预约', 'My requests')),
-      ...mine.map((b) => h('div', { class: 'cal-req ' + b.status }, `${md(b.slot.slice(0, 10))} ${Number(b.slot.slice(11))}:00 · `, h('b', {}, STATUS[b.status]))),
+      ...mine.map((b) => h('div', { class: 'cal-req ' + b.status }, `${md(b.slot.slice(0, 10))} ${Number(b.slot.slice(11))}:00 · `, h('b', {}, STATUS[b.status]), ...(b.answer ? said(b.answer) : []))),
     ] : []));
   }
 

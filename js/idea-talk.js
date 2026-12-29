@@ -6,6 +6,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, L, field, bilingual } from './i18n.js';
 import { askJoin } from './guest.js';
+import { hitReply } from './comments.js';
 
 const NAME = 'xw-talk-name'; // the name they signed with last time, on their own device
 const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
@@ -74,6 +75,7 @@ export function ideaTalk(idea) {
     const tops = all.filter((r) => !r.parent || !ids.has(r.parent));
     list.replaceChildren(...tops.map((r) => h('div', { class: 'tk-thread' }, one(r, r.id, all), all.filter((s) => s.parent === r.id).map((s) => one(s, r.id, all)))));
     if (answering) list.querySelector('.tk-box textarea')?.focus();
+    hitReply(list, 'reply');
     if (!owner()) { content.seeAnswers(all); paintDoor(); }
     if (owner() && root.isConnected) for (const r of all) if (!r.read && !r.byOwner) content.markReplyRead(r.id).catch(() => {});
   }

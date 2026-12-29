@@ -220,7 +220,7 @@ function refreshNotes() {
 export async function loadNotes() {
   await refreshNotes();
   // looking at my own house as a visitor: only what a visitor would see
-  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published || String(n.scene).startsWith('post|')) : cache.notes;
+  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published || /^(post|note)\|/.test(n.scene || '')) : cache.notes;
 }
 export const notesCache = () => cache.notes;
 export async function submitNote(n) {
@@ -233,6 +233,10 @@ export async function patchNote(id, patch) {
   await refreshNotes(); changed('xw-notes');
   if (!data.length) throw new Error('note not saved'); // the note is gone, or the login has expired
 }
+// Messages: what others left in my house, and answers to what I left anywhere (schema.sql: inbox). seen: up to when I have looked.
+const mySeen = async () => ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', 'inbox').maybeSingle())?.data?.seen || '';
+export async function inbox() { const [list, seen] = await Promise.all([sb.rpc('inbox').then(ok), mySeen()]); return { list: list || [], seen }; }
+export async function inboxSeen(at) { await write('site', [{ id: 'inbox', data: { seen: at } }]); }
 export async function deleteNote(id) { ok(await sb.from('notes').delete().eq('id', id)); await refreshNotes(); changed('xw-notes'); }
 
 /* ---------- calendar ---------- */
@@ -240,7 +244,7 @@ async function refreshCalendar() {
   const [a, t, b] = await Promise.all([sb.from('availability').select('slot').eq('world', here.id), sb.rpc('taken_slots', { w: here.id }), sb.from('bookings').select('*').eq('world', here.id).order('slot')]);
   if (!a.error) cache.avail = new Set(a.data.map((r) => r.slot));
   if (!t.error) cache.taken = new Set(t.data);
-  if (!b.error) cache.bookings = b.data.map((r) => ({ id: r.id, slot: r.slot, name: r.name, contact: r.contact, topic: r.topic, status: r.status, createdAt: r.created_at, mine: r.person === mine.id }));
+  if (!b.error) cache.bookings = b.data.map((r) => ({ id: r.id, slot: r.slot, name: r.name, contact: r.contact, topic: r.topic, status: r.status, answer: r.answer || '', createdAt: r.created_at, mine: r.person === mine.id }));
 }
 export const availabilityCache = () => cache.avail;
 export const takenCache = () => cache.taken;
@@ -256,7 +260,7 @@ export async function submitBooking(b) {
   ok(await sb.from('bookings').insert({ id: b.id, world: here.id, slot: b.slot, name: b.name, contact: b.contact, topic: b.topic }));
   await refreshCalendar(); changed('xw-bookings');
 }
-export async function setBookingStatus(id, status) { ok(await sb.from('bookings').update({ status }).eq('id', id)); await refreshCalendar(); changed('xw-bookings'); }
+export async function setBookingStatus(id, status, answer = '') { ok(await sb.from('bookings').update({ status, answer: answer.trim().slice(0, 280) || null, answered_at: new Date().toISOString() }).eq('id', id)); await refreshCalendar(); changed('xw-bookings'); }
 
 /* ---------- shared counters (waves, garden water) ---------- */
 async function refreshPlay() {

@@ -168,7 +168,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     if (push) setHash(`#/p/${postId}`);
     setBody(H('div', { class: 'post-page' }, renderArticle(p, ctx()),
       isOwner() && isCloud() ? H('button', { type: 'button', class: 'pn-btn post-share', onclick: () => sharePost(p, labelOf(p)) }, '↗ 分享这条') : null,
-      comments(p)));
+      comments(p.id)));
   }
 
   /* ---- owner: write and edit right inside the panel ---- */

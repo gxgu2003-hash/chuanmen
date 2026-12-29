@@ -71,6 +71,23 @@ check('visit: writes nothing', !!(await as(null, `insert into notes (id, world, 
 await site('scenes', { hidden: ['home', 'garden', 'studio', 'office'], list: [] }); v = await visit(null, WA); check('visit: everything private', !v.posts.length && !v.ideas.length && !v.things.length && !v.comments.length && Object.keys(v.site).sort().join(' ') === 'room-open scenes site', v);
 await as(A, 'delete from site'); await db.query('delete from notes'); await db.query('delete from storage.objects');
 
+// messages: whoever leaves something is heard, and hears back
+const inbox = async (who) => (await as(who, 'select inbox() v')).rows?.[0]?.v || [], tell = (l) => l.map((m) => `${m.kind}:${m.id}${m.answered ? '+' : ''}`).sort().join(' ');
+const leave = async (who, id, scene, w = WA) => { await db.query('select pg_sleep(0.002)'); return as(who, `insert into notes (id, world, text, scene) values ('${id}', '${w}', 'hi', '${scene}')`); };
+await as(A, `insert into ideas (world, id, data) values ('${WA}', 'i1', '{"text":"一个想法"}')`);
+await leave(C, 'w1', 'home'); await leave(C, 'c1', 'post|p-home'); await leave(D, 'c2', 'post|p-home'); await leave(C, 'r1', 'idea|i1'); await leave(C, 'cx', 'post|gone');
+let box = await inbox(A); check('owner hears of everything', tell(box) === 'idea:r1 post:c1 post:c2 post:cx wall:w1', tell(box));
+check('with what it is about', box.find((m) => m.id === 'r1').about === '一个想法' && box.find((m) => m.id === 'c1').object === 'books' && box.find((m) => m.id === 'cx').gone && !box.find((m) => m.id === 'c1').gone && box[0].who === '友' && box[0].here, box);
+check('nothing for them yet', !(await inbox(C)).length && !(await inbox(D)).length);
+await leave(A, 'a1', 'note|w1'); await leave(A, 'a2', 'post|p-home|c1'); await leave(A, 'a3', 'idea|i1|r1'); await as(A, `update notes set published = true where id in ('r1', 'a3')`);
+r = tell(await inbox(A)); check('owner sees what is answered', r === 'idea:r1+ post:c1+ post:c2 post:cx wall:w1+', r);
+r = tell(await inbox(C)); check('the friend hears each answer', r === 'idea:a3 note:a1 post:a2', r); box = await inbox(C); check('from whom and where', box.every((m) => m.who === '香' && m.house === '香' && !m.here), box);
+await leave(D, 'c3', 'post|p-home|c1'); r = tell(await inbox(C)); check('also from other friends in the same thread', r === 'idea:a3 note:a1 post:a2 post:c3', r); r = tell(await inbox(D)); check('and the third one only what concerns them', r === 'post:a2', r);
+check('answer to a private note stays private', !(await as(D, `select id from notes where id = 'a1'`)).rows.length && (await as(C, `select id from notes where id = 'a1'`)).rows.length === 1); await leave(C, 'w2', 'note|w1'); r = tell(await inbox(A)); check('and the friend can go on', /note:w2/.test(r), r);
+check('visit: no notes, no answers to them', !JSON.stringify(await visit(null, WA)).includes('"a1"')); check('no account, no messages', !!(await as(null, 'select inbox()')).err && !(await inbox(X)).length);
+await site('inbox', { seen: 'x' }); check('when I looked is private', !/inbox/.test(await sees(C, 'site')));
+await as(A, 'delete from site'); await db.query('delete from notes'); await as(A, `delete from ideas where id = 'i1'`);
+
 check('cannot become admin', !!(await as(C, `update members set is_admin = true`)).err);
 check('rename self', (await as(C, `update members set name = '小友' where user_id = '${C}'`)).n === 1); check('not others', no(await as(C, `update members set name = 'x' where user_id = '${A}'`)));
 check('invite hidden', no(await as(C, 'select * from invites'))); check('friend cannot invite', !!(await as(C, 'select new_invite()')).err);
@@ -88,7 +105,7 @@ await as(A, `insert into availability values ('${WA}', '2027-01-02T10')`);
 const book = (id, slot = '2027-01-02T10') => `insert into bookings (id, world, slot, name, contact) values ('${id}', '${WA}', '${slot}', 'n', 'c')`;
 check('closed hour', !!(await as(C, book('b0', '2027-01-02T11'))).err); check('book', !(await as(C, book('b1'))).err); check('taken hour', !!(await as(D, book('b2'))).err);
 check('others do not see who', no(await as(D, 'select * from bookings'))); check('but see taken', (await as(D, `select taken_slots('${WA}')`)).rows.length === 1);
-check('guest cannot accept', no(await as(C, `update bookings set status = 'accepted'`))); check('owner declines', (await as(A, `update bookings set status = 'declined'`)).n === 1); check('free again', !(await as(D, book('b3'))).err);
+check('guest cannot accept', no(await as(C, `update bookings set status = 'accepted'`))); r = tell(await inbox(A)); check('booking arrives', r === 'booking:b1', r); check('no answer yet', !(await inbox(C)).length); check('owner declines', (await as(A, `update bookings set status = 'declined', answer = '改天', answered_at = now()`)).n === 1); box = await inbox(C); check('the answer arrives', box.length === 1 && box[0].text === '改天' && box[0].status === 'declined', box); check('free again', !(await as(D, book('b3'))).err);
 check('water', Number((await as(C, `select bump_counter('${WA}', 'water') v`)).rows?.[0].v) === 1); check('other key', !!(await as(C, `select bump_counter('${WA}', 'x')`)).err); check('counter not writable', !!(await as(C, `update counters set value = 99`)).err);
 
 const put = (who, folder, size = 1) => as(who, `insert into storage.objects (bucket_id, name, metadata) values ('media', '${folder}/f', '{"size":${size}}')`);

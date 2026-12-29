@@ -3,6 +3,7 @@
 //   ctx.noteId empty → write a note, then ctx.startPlacing(draft) lets the visitor stick it anywhere in the room.
 import { h, toast } from '../dom.js';
 import { askJoin } from '../guest.js';
+import { comments } from '../comments.js';
 import {
   getNote, loadNotes, submitNote, isOwner, isCloud, isGuest, noteCounts,
   markNoteRead, setNotePublished, NOTE_COLORS, NOTE_MAX,
@@ -63,6 +64,7 @@ async function renderRead(el, ctx) {
       ? L('这是你贴的便签。主人已经找到它了，现在只有你和主人看得到。', 'This is your note. It has been found; only you and the owner can see it.')
       : L('这是你贴的便签。主人找到它之后才会读到。', 'This is your note. It will be read once the owner finds it in the room.')));
   }
+  box.append(comments(note.id, 'note'));
   el.append(box);
 }
 

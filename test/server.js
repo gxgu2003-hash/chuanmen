@@ -116,7 +116,7 @@ async function functions(req) {
   if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
   if (step === 'thing') {
-    if (images.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
+    if (images?.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
     const p = (of, shape, size, at, color) => ({ of, shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });
     if (thingFails) return json({ thing: { found: false, name: '', animal: 'other', place: 'table', w: 0, h: 0, d: 0, parts: [] } });
     return json({ thing: what === 'pet'

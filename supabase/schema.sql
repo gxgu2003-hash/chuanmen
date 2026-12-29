@@ -72,7 +72,7 @@ end $$;
 -- ---------- what is in a house (JSON documents, so new fields need no migration) ----------
 -- site holds one row per topic: 'site' (name, links …), 'room' (how the house is arranged), 'house' (which house it is),
 -- 'room:<scene>' and 'house:<scene>' (the same for every added scene), 'scenes' (what visitors may know about the scenes:
--- { garden, hidden: [ids], list: [{ id, name }] }), 'scenes-private' (all of them) and 'room-open' (js/content.js: publicRoom).
+-- { garden, hidden: [ids], list: [{ id, name }] }), 'inbox' (up to when I have seen my messages), 'scenes-private' (all of them) and 'room-open' (js/content.js: publicRoom).
 create table if not exists public.posts (
   world uuid not null references public.worlds (id) on delete cascade, id text not null,
   data jsonb not null check (pg_column_size(data) < 1000000), updated_at timestamptz not null default now(), primary key (world, id));
@@ -114,7 +114,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 create or replace function public.site_open(w uuid, topic text) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select case when topic = 'scenes-private' then false
+  select case when topic in ('scenes-private', 'inbox') then false
     when topic = 'house' then public.scene_open(w, 'home')
     when topic = 'room' then public.scene_open(w, 'home') and public.scene_open(w, 'garden') and public.scene_open(w, 'studio') and public.scene_open(w, 'office')
     when topic like 'house:%' or topic like 'room:%' then public.scene_open(w, split_part(topic, ':', 2))
@@ -140,6 +140,13 @@ create table if not exists public.notes (
   found boolean not null default false, read boolean not null default false, published boolean not null default false
 );
 create index if not exists notes_world on public.notes (world, created_at);
+create index if not exists notes_author on public.notes (author);
+-- Answers to a sticky note are notes with scene 'note|<note id>'. They are read by whoever may read that note.
+create or replace function public.note_open(w uuid, p text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.notes where world = w and id = p and coalesce(scene, '') not like '%|%'
+    and (author = auth.uid() or (published and (scene is null or public.scene_open(w, scene)))))
+$$;
 
 -- ---------- calendar ----------
 create table if not exists public.availability (
@@ -155,6 +162,8 @@ create table if not exists public.bookings (
   status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
   created_at timestamptz not null default now()
 );
+alter table public.bookings add column if not exists answer text check (char_length(answer) <= 280); -- a few words with the yes or no
+alter table public.bookings add column if not exists answered_at timestamptz;
 create unique index if not exists bookings_slot on public.bookings (world, slot) where status <> 'declined'; -- one per hour
 
 -- Everyone sees which hours are taken, never by whom.
@@ -178,6 +187,38 @@ begin
   return v;
 end $$;
 
+-- ---------- messages: everything somebody left in my house, and every answer to what I left anywhere ----------
+-- Runs with the rights of whoever asks, so it never shows more than the rules below allow.
+create or replace function public.inbox() returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  with me as (select auth.uid() as id),
+  said as (
+    select n.id, case when n.scene like '%|%' then split_part(n.scene, '|', 1) else 'wall' end as kind, n.world, w.owner = me.id as here, o.name as house, a.name as who, n.text, n.created_at as at,
+      n.scene, case when n.scene like '%|%' then split_part(n.scene, '|', 2) else n.id end as ref, n.found, null::text as slot, null::text as status,
+      exists (select 1 from public.notes r where r.world = n.world and r.author = w.owner and r.created_at > n.created_at and (r.scene = 'note|' || n.id
+        or (n.scene like 'note|%' and r.scene = n.scene)
+        or (n.scene like '%|%' and split_part(r.scene, '|', 2) = split_part(n.scene, '|', 2) and split_part(r.scene, '|', 3) in (n.id, nullif(split_part(n.scene, '|', 3), ''))))) as answered
+    from me, public.notes n join public.worlds w on w.id = n.world join public.members a on a.user_id = n.author join public.members o on o.user_id = w.owner
+    where n.author <> me.id and (w.owner = me.id or exists (select 1 from public.notes m where m.author = me.id and m.world = n.world and m.created_at < n.created_at and (
+      n.scene = 'note|' || m.id or (n.scene like 'note|%' and m.scene = n.scene)
+      or (split_part(n.scene, '|', 1) in ('post', 'idea') and m.scene like split_part(n.scene, '|', 1) || '|%' and split_part(m.scene, '|', 2) = split_part(n.scene, '|', 2)
+        and (n.author = w.owner or split_part(n.scene, '|', 3) in (m.id, nullif(split_part(m.scene, '|', 3), '')))))))
+    union all
+    select b.id, 'booking', b.world, w.owner = me.id, o.name, case when w.owner = me.id then b.name else o.name end, case when w.owner = me.id then b.topic else b.answer end,
+      case when w.owner = me.id then b.created_at else b.answered_at end, null, b.id, true, b.slot, b.status, b.status <> 'pending'
+    from me, public.bookings b join public.worlds w on w.id = b.world join public.members o on o.user_id = w.owner
+    where (w.owner = me.id and b.person <> me.id) or (b.person = me.id and w.owner <> me.id and b.status <> 'pending' and b.answered_at is not null)
+    order by at desc limit 200)
+  select coalesce(jsonb_agg(to_jsonb(s) || jsonb_build_object(
+    'object', p.data ->> 'object', 'gone', s.kind = 'post' and p.id is null or s.kind = 'idea' and i.id is null,
+    'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', q.text), 80)) order by s.at desc), '[]')
+  from said s
+    left join public.posts p on s.kind = 'post' and p.world = s.world and p.id = s.ref
+    left join public.ideas i on s.kind = 'idea' and i.world = s.world and i.id = s.ref
+    left join public.notes q on s.kind = 'note' and q.world = s.world and q.id = s.ref
+  where public.is_member()
+$$;
+
 -- ---------- who may use what ----------
 do $$ declare t text; begin
   foreach t in array array['members','worlds','invites','posts','ideas','site','things','notes','availability','bookings','counters'] loop
@@ -192,10 +233,10 @@ grant insert (id, world, text, color, scene, pos, normal) on public.notes to aut
 grant update (color, pos, normal, found, read, published) on public.notes to authenticated;               -- never what somebody wrote
 grant delete on public.notes, public.bookings to authenticated;
 grant insert (id, world, slot, name, contact, topic) on public.bookings to authenticated;
-grant update (status) on public.bookings to authenticated;
+grant update (status, answer, answered_at) on public.bookings to authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -232,8 +273,9 @@ end $$;
 drop policy if exists "read" on public.notes;
 create policy "read" on public.notes for select to authenticated
   using (public.owns_world(world) or author = auth.uid()
-    or (published and public.is_member() and scene not like 'post|%' and (scene like 'idea|%' or public.scene_open(world, scene)))
+    or (published and public.is_member() and scene not like 'post|%' and scene not like 'note|%' and (scene like 'idea|%' or public.scene_open(world, scene)))
     or (published and public.is_member() and scene is null)
+    or (scene like 'note|%' and public.is_member() and public.note_open(world, split_part(scene, '|', 2)))
     or (scene like 'post|%' and public.is_member() and public.post_open(world, split_part(scene, '|', 2))));
 drop policy if exists "add" on public.notes;
 create policy "add" on public.notes for insert to authenticated with check (public.is_member() and author = auth.uid());

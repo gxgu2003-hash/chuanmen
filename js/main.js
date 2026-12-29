@@ -19,7 +19,9 @@ import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, AT_DESK } from './schedule.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
-import { mountGuest, welcomeGuest, shareHouse, askJoin } from './guest.js';
+import { mountInbox } from './inbox.js';
+import { lookFor } from './comments.js';
+import { mountGuest, welcomeGuest, shareHouse } from './guest.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
@@ -825,26 +827,9 @@ function paintOwnerBar() {
   if (!owner()) return;
   const n = content.noteCounts(), b = content.bookingCounts(), p = content.loadPlay();
   $('#ob-notes').textContent = n.unfound + n.unread;
-  paintReplies();
   $('#ob-book').textContent = b.pending;
   $('#ob-waves').textContent = p.waves;
 }
-// New replies to my ideas and comments under my posts: the button opens the conversations one after another, unread ones first.
-let replyTurn = 0;
-async function waitingReplies() {
-  const ideas = (await content.loadReplies()).filter((r) => !r.byOwner && data.ideas.some((i) => i.id === r.ideaId));
-  const posts = (await content.loadComments()).filter((c) => !c.byOwner && data.allPosts.some((p) => p.id === c.postId));
-  const all = [...ideas, ...posts].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-  return { unread: all.filter((r) => !r.read), all };
-}
-async function paintReplies() { const { unread } = await waitingReplies(); $('#ob-talk').textContent = unread.length; }
-$('#owner-talk').addEventListener('click', async () => {
-  const { unread, all } = await waitingReplies();
-  if (!all.length) { toast('还没有人评论或回复你'); return; }
-  const ids = [...new Set((unread.length ? unread : all.reverse()).map((r) => r.postId || r.ideaId))], id = ids[unread.length ? 0 : replyTurn++ % ids.length];
-  const idea = data.ideas.find((i) => i.id === id);
-  if (idea) openTalk(idea); else panel.openPost(id);
-});
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', async () => {
   const want = b.dataset.mode === 'owner';
   if (want === owner()) return;
@@ -998,6 +983,24 @@ window.__xw = {
 };
 
 /* ---------------- boot ---------------- */
+// Open what an address points at: ?p= a post, ?i= an idea, ?n= a sticky note, ?b= a booking; c= which comment. false: it points at nothing here.
+function arriveAt(href) {
+  const u = new URL(href, location.href), q = u.searchParams, id = { p: q.get('p'), i: q.get('i'), n: q.get('n'), b: q.get('b') };
+  if (!Object.values(id).some(Boolean)) return false;
+  lookFor(q.get('c'));
+  for (const k of ['p', 'i', 'n', 'b', 'c']) q.delete(k);
+  history.replaceState(null, '', u.pathname + u.search.replace(/=(?=&|$)/g, ''));
+  const idea = id.i && data.ideas.find((x) => x.id === id.i);
+  if (id.p) panel.openPost(id.p); else if (idea) { if (panel.isOpen()) panel.close(); openTalk(idea); } else if (id.n) openNote(id.n); else if (id.b) panel.openObject('calendar'); else return false;
+  return true;
+}
+if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) => {
+  const a = new URL(to, location.href).searchParams, b = new URLSearchParams(location.search);
+  if ((a.get('w') || '') !== (b.get('w') || '') || (a.get('s') || '') !== (b.get('s') || '')) return false;
+  if (a.get('p') && !data.posts.some((p) => p.id === a.get('p'))) return false;
+  return arriveAt(to);
+});
+
 (async function boot() {
   await content.ready;
   await reload();
@@ -1023,14 +1026,13 @@ window.__xw = {
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
     sessionStorage.removeItem('cm-new');
-    toast(extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能往里放照片和文字', 9000);
+    toast(extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
   if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
-  const post = new URLSearchParams(location.search).get('p'); // a link to one post (content.js: shareUrl)
   if (location.hash) panel.route();
-  else if (post) panel.openPost(post);
+  else if (arriveAt(location.href)) { /* a link to one post, or a message (content.js: shareUrl, messageUrl) */ }
   else if (content.isGuest()) setTimeout(welcomeGuest, 1500);
   if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(T`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

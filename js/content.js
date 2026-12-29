@@ -426,7 +426,8 @@ function myNoteIds() { return new Set(readKey(KEYS.myNotes, [])); }
 
 // Comments under posts are kept in the same table, with scene = "post|<post id>" or "post|<post id>|<comment it answers>".
 // Everybody who can read the post can read them, at once (supabase/schema.sql).
-const isComment = (n) => String(n.scene || '').startsWith('post|');
+// Answers to a sticky note work the same way, with scene = "note|<note id>"; they are read by whoever may read the note.
+const isComment = (n) => /^(post|note)\|/.test(n.scene || '');
 const onWall = (n) => !isReply(n) && !isComment(n);
 // Owner sees every note. A visitor sees published notes and the ones posted from this device.
 export async function loadNotes() { return (await everyNote()).filter((n) => onWall(n) && (!preview() || isOpen(n.scene || 'home'))); }
@@ -473,6 +474,16 @@ function patchNote(id, patch) {
   writeNotes(allNotes().map((n) => (n.id === id ? { ...n, ...patch } : n)));
 }
 // Only the owner can change a note's state.
+export async function inbox() { return C.inbox(); }
+export async function inboxSeen(at) { return C.inboxSeen(at); }
+// Where a message is about: that house, that scene, with the thing already open (main.js: arriveAt).
+export function messageUrl(m) {
+  const u = new URL(pageUrl('index.html', m.world), location.href), at = m.kind === 'post' ? placeOf(m.object) : m.kind === 'wall' ? m.scene || 'home' : 'home';
+  if (m.kind === 'post' || m.kind === 'wall') { if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at); }
+  u.searchParams.set({ post: 'p', idea: 'i', wall: 'n', note: 'n', booking: 'b' }[m.kind], m.ref);
+  if (m.kind !== 'wall' && m.kind !== 'booking') u.searchParams.set('c', m.id);
+  return u.pathname + u.search;
+}
 export async function markNoteFound(id) { if (isOwner()) return patchNote(id, { found: true }); }
 export async function markNoteRead(id) { if (isOwner()) return patchNote(id, { found: true, read: true }); }
 export async function setNotePublished(id, on) { if (isOwner()) return patchNote(id, { found: true, published: !!on }); }
@@ -551,21 +562,22 @@ export async function innerDoor() {
 }
 
 /* ------------------------------------------------------------------ comments under posts */
-export async function loadComments(postId = null) { // oldest first
-  return (await everyNote()).filter(isComment).map((n) => { const [, id, parent] = n.scene.split('|'); return { ...n, postId: id, parent: parent || null, byOwner: C ? n.byOwner : n.color === 'me' }; })
-    .filter((c) => !postId || c.postId === postId).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+// on: 'post' or 'note' (a sticky note), id: which one
+export async function loadComments(id = null, on = 'post') { // oldest first
+  return (await everyNote()).filter((n) => String(n.scene || '').startsWith(on + '|')).map((n) => { const [, at, parent] = n.scene.split('|'); return { ...n, postId: at, on, parent: parent || null, byOwner: C ? n.byOwner : n.color === 'me' }; })
+    .filter((c) => !id || c.postId === id).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 }
-export async function submitComment({ postId, parent = null, text, author }) {
+export async function submitComment({ id, on = 'post', parent = null, text, author }) {
   const t = String(text || '').trim().slice(0, NOTE_MAX), me = isOwner();
   if (!t) throw new Error('empty comment');
   const note = { id: uid('c'), text: t, color: me ? 'me' : 'visitor', author: me ? '' : String(author || '').trim().slice(0, 40), pos: null, normal: null,
-    scene: ['post', postId, parent].filter(Boolean).join('|'), createdAt: new Date().toISOString(), found: false, read: false, published: false };
+    scene: [on, id, parent].filter(Boolean).join('|'), createdAt: new Date().toISOString(), found: false, read: false, published: false };
   if (C) await C.submitNote(note);
   else { writeNotes([...allNotes(), note]); writeKey(KEYS.myNotes, [...myNoteIds(), note.id]); }
 }
 export async function deleteComment(c) { // mine, or anybody's in my own house, with the answers under it that may go too
   if (!isOwner() && !c.mine) return;
-  const ids = [c.id, ...(isOwner() ? (await loadComments(c.postId)).filter((x) => x.parent === c.id).map((x) => x.id) : [])];
+  const ids = [c.id, ...(isOwner() ? (await loadComments(c.postId, c.on)).filter((x) => x.parent === c.id).map((x) => x.id) : [])];
   if (!C) return writeNotes(allNotes().filter((n) => !ids.includes(n.id)));
   for (const id of ids.reverse()) await C.deleteNote(id);
 }
@@ -612,9 +624,9 @@ export async function submitBooking({ slot, name, contact, topic }) {
   writeKey(KEYS.myBookings, [...myBookingIds(), b.id]);
   return { ...b, mine: true };
 }
-export async function setBookingStatus(id, status) {
+export async function setBookingStatus(id, status, answer = '') {
   if (!isOwner()) return;
-  if (C) return C.setBookingStatus(id, status);
+  if (C) return C.setBookingStatus(id, status, answer);
   writeKey(KEYS.bookings, allBookings().map((b) => (b.id === id ? { ...b, status } : b)));
 }
 export function bookingCounts() {

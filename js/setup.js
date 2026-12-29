@@ -208,7 +208,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
         h('h3', {}, '地板'), h('div', { class: 'su-swatches' }, FLOORS.map((f, i) => swatch(f, state.look.floor, T`地板 ${i + 1}`, () => look({ floor: f }))), own(state.look.floor.color || state.look.floor, (c) => look({ floor: state.look.floor.kind ? { ...state.look.floor, color: c } : c })))],
       家具: () => [
         state.room ? [h('h3', {}, '房间里的'), h('p', { class: 'su-hint' }, '不对的点一下收起来。'), h('div', { class: 'su-chips' }, state.room.items.map((it) => chip(it.name, !state.away.has(it.id), () => { const on = state.away.has(it.id); if (on) state.away.delete(it.id); else state.away.add(it.id); change(); })))] : null,
-        h('h3', {}, '能往里放东西的'), h('p', { class: 'su-hint' }, '以后点开它，就能放照片和文字。'), pieces(PIECES.filter((p) => p.does && !state.room?.covers[p.id])),
+        h('h3', {}, '能点开的'), h('p', { class: 'su-hint' }, '以后点开它，就能在里面发帖子。'), pieces(PIECES.filter((p) => p.does && !state.room?.covers[p.id])),
         state.room ? null : [h('h3', {}, '其他家具'), pieces(PIECES.filter((p) => !p.does))],
         h('p', { class: 'su-hint' }, '摆在哪、换款式、加窗户，住进去以后点「编辑房间」。')],
     };

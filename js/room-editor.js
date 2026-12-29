@@ -25,7 +25,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening', id }
   let tab = 'floor', adding = false, leaving = false, busy = false;
-  let petId = '', making = null; // the pet that is open; what is being made from photos
+  let petId = '', making = null; // the pet that is open; what is being made from photos or words
+  let wording = '', wish = ''; // describing something to make: 'item' or 'pet', and what was typed
   let drag = null, rows = [], stuck = [];
 
   /* ---------------- the draft ---------------- */
@@ -320,7 +321,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
 
   /* ---------------- selecting ---------------- */
   function select(next, look = false) {
-    sel = next; adding = false; petId = '';
+    sel = next; adding = false; petId = wording = '';
     if (sel?.type === 'item') tab = itemOf(sel.id).cat;
     if (sel?.type === 'opening') tab = openingOf(sel.id).kind;
     outline(); paint();
@@ -347,22 +348,34 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   // The grey + of every list. what: 'item' or 'pet'.
   function photoCard(what, label) {
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { if (file.files.length) fromPhotos(file.files, what); } });
-    return [h('button', { type: 'button', class: 're-add', onclick: () => file.click() }, h('b', {}, '＋'), label), file];
+    return [h('button', { type: 'button', class: 're-add', onclick: () => file.click() }, h('b', {}, '📷'), label), file];
   }
-  async function fromPhotos(files, what) {
+  const wordsCard = (what) => h('button', { type: 'button', class: 're-add', onclick: () => { wording = what; paint(); body.querySelector('textarea')?.focus(); } }, h('b', {}, '✎'), '用文字描述');
+  function wordsView() {
+    const pet = wording === 'pet';
+    const text = h('textarea', { rows: '4', maxlength: '600', 'aria-label': pet ? '描述你的宠物' : '描述这件东西', placeholder: pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米', oninput: () => { wish = text.value; } });
+    text.value = wish;
+    return [h('div', { class: 're-title' }, btn('‹ 返回', () => { wording = ''; paint(); }), h('b', {}, pet ? '描述你的宠物' : '描述这件东西')),
+      h('div', { class: 're-words' }, text), h('p', { class: 're-hint' }, '说说它是什么、什么颜色、什么材料、多大。没说到的 AI 来定。'),
+      h('div', { class: 're-row' }, btn('照着做', () => { if (!wish.trim()) return text.focus(); fromPhotos(wish.trim(), wording); }, 'main'))];
+  }
+  // source: photos, or a description
+  async function fromPhotos(source, what) {
+    const words = typeof source === 'string';
     if (making) return;
-    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own').length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件拍照做的东西`, 4000);
-    const job = making = { what, url: URL.createObjectURL(files[0]) };
+    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own').length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件 AI 做的东西`, 4000);
+    const job = making = { what, url: words ? '' : URL.createObjectURL(source[0]) };
     paint();
     let made = null;
     try {
       if (!(await photo.ready())) throw new Error(T('AI 生成还没开通，或者网络不通'));
-      if (making === job) made = await photo.make(files, what);
+      if (making === job) made = await photo.make(source, what);
     } catch (e) { console.warn(e); if (making === job) toast(e.message, 6000); }
-    URL.revokeObjectURL(job.url);
+    if (job.url) URL.revokeObjectURL(job.url);
     if (making !== job) return; // cancelled, or the editor was closed
     making = null;
     if (!made) return paint();
+    wording = wish = '';
     if (what === 'pet') return addPet({ kind: 'own', animal: made.animal, name: made.name, model: made.model });
     addOwn(made);
   }
@@ -412,13 +425,13 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   const picPet = (p) => thumbs.img(`p:${p.kind}:${p.style || p.id}`, () => buildPet({ ...p, scale: 1 }));
   function petList() {
     const cards = pets().map((p) => card(picPet(p), petName(p), { onpick: () => { petId = p.id; paint(); } }));
-    if (pets().length < MAX_PETS) cards.push(h('button', { type: 'button', class: 're-add', 'aria-label': '加一只宠物', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一只'));
+    if (pets().length < MAX_PETS) cards.unshift(h('button', { type: 'button', class: 're-add', 'aria-label': '加一只宠物', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一只'));
     return [h('p', { class: 're-hint' }, pets().length ? '点一只来改名字和样子。' : '还没有宠物。点 ＋ 选一只，或者拍照照着做。'), h('div', { class: 're-grid' }, cards)];
   }
   function petAddView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一只宠物')),
       photo ? h('p', { class: 're-hint' }, '拍照：全身都在画面里，侧面最好认。最多 3 张，不同角度更像。') : null,
-      h('div', { class: 're-grid' }, photo ? photoCard('pet', '拍照，做成我家的') : null, Object.entries(PETS).flatMap(([kind, k]) => k.styles.map(([style, name]) => card(picPet({ kind, style }), name, { onpick: () => addPet({ kind, style, name: '' }) }))))].filter(Boolean);
+      h('div', { class: 're-grid' }, photo ? [...photoCard('pet', '拍照，做成我家的'), wordsCard('pet')] : null, Object.entries(PETS).flatMap(([kind, k]) => k.styles.map(([style, name]) => card(picPet({ kind, style }), name, { onpick: () => addPet({ kind, style, name: '' }) }))))].filter(Boolean);
   }
   function petView(p) {
     const P = () => petOf(p.id) || p, name = h('input', { type: 'text', maxlength: '24', value: p.name || '', placeholder: petName({ ...p, name: '' }), 'aria-label': '名字' });
@@ -432,7 +445,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-row' }, btn('删掉', () => { change(() => { draft.pets = clone(pets()).filter((q) => q.id !== p.id); }); petId = ''; paint(); }, 'warn'))].filter(Boolean);
   }
   function makingView() {
-    return [h('div', { class: 're-making', role: 'status' }, h('img', { src: making.url, alt: '' }), h('b', {}, making.what === 'pet' ? '正在照着照片捏它…' : '正在照着照片做…'), h('i', {}),
+    return [h('div', { class: 're-making', role: 'status' }, making.url ? h('img', { src: making.url, alt: '' }) : null, h('b', {}, !making.url ? '正在照着你说的做…' : making.what === 'pet' ? '正在照着照片捏它…' : '正在照着照片做…'), h('i', {}),
       h('p', { class: 're-hint' }, '大概要半分钟到一分钟，先别关掉。'), btn('取消', () => { making = null; paint(); }))];
   }
 
@@ -528,7 +541,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       : [h('b', {}, area.title), h('span', { class: 're-gap' }), undoBtn, btn('退出', () => close()), saveBtn]));
     if (open) showPets(tab === 'pet');
     const pet = tab === 'pet' && petOf(petId);
-    body.replaceChildren(...(making ? makingView() : adding ? (tab === 'pet' ? petAddView() : addView()) : sel ? detailView() : pet ? petView(pet) : listView()));
+    body.replaceChildren(...(making ? makingView() : adding ? (wording ? wordsView() : tab === 'pet' ? petAddView() : addView()) : sel ? detailView() : pet ? petView(pet) : listView()));
     body.scrollTop = 0;
   }
 
@@ -554,7 +567,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
         off: o.off, onpick: () => { if (o.off && !patchOpening(o.id, { off: false })) return; select({ type: 'opening', id: o.id }, true); },
         ontoggle: () => keep(() => patchOpening(o.id, { off: !o.off })),
       }));
-      cards.push(h('button', { type: 'button', class: 're-add', onclick: () => addOpening(tab) }, h('b', {}, '＋'), tab === 'door' ? '加一扇门' : '加一扇窗'));
+      cards.unshift(h('button', { type: 'button', class: 're-add', onclick: () => addOpening(tab) }, h('b', {}, '＋'), tab === 'door' ? '加一扇门' : '加一扇窗'));
     } else {
       cards = [...room.items.values()].filter((it) => it.cat === tab).map((it) => {
         const off = room.pose(it, here()).off;
@@ -563,8 +576,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
           ontoggle: () => keep(() => patchItem(it, { off: !off })),
         });
       });
-      if (tab === 'floor') cards.push(h('button', { type: 'button', class: 're-add', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一件'));
-      else if (photo) cards.push(...photoCard('item', '拍照加一件'));
+      if (tab === 'floor' || photo) cards.unshift(h('button', { type: 'button', class: 're-add', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一件'));
     }
     return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。开关决定放不放，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards),
       h('div', { class: 're-row' }, btn(T`${area.name}全部恢复原样`, () => { change(() => { draft = asBuilt(); }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
@@ -583,8 +595,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   function addView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一件')),
-      photo ? h('p', { class: 're-hint' }, '拍照：让它占满画面。最多 3 张，不同角度更像。') : '',
-      h('div', { class: 're-grid' }, photo ? photoCard('item', '拍照，照着做') : null, Object.entries(KINDS).filter(([, k]) => k.add).map(([id, k]) => card(picKind(id, k.styles[0][0]), k.name, { onpick: () => addPiece(id) })))];
+      photo ? h('p', { class: 're-hint' }, '拍照：让它占满画面，最多 3 张。没有照片，就用文字描述。') : '',
+      h('div', { class: 're-grid' }, photo ? [...photoCard('item', '拍照，照着做'), wordsCard('item')] : null, Object.entries(KINDS).filter(([, k]) => k.add && tab === 'floor').map(([id, k]) => card(picKind(id, k.styles[0][0]), k.name, { onpick: () => addPiece(id) })))];
   }
 
   // One number with − and ＋ (hold to repeat); type an exact value in the middle.
@@ -641,7 +653,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return h('div', { class: 're-content' }, h('b', {}, '点它的时候'),
       h('div', { class: 're-pair' }, opt(true, '能点开'), opt(false, '只是摆设')),
       h('p', { class: 're-hint' }, on
-        ? (it.hs ? T`会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能往里面发内容、放物品。')
+        ? (it.hs ? T`会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能在里面发帖子。')
         : (it.hs ? '点了没反应。里面的内容都留着，时间卷轴上还看得到，随时可以改回来。' : '点了没反应。')),
       on && !it.hs ? [it.own ? null : field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 40, '可以不写')] : null);
   }
