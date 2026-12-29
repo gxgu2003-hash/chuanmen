@@ -1,7 +1,7 @@
 // admin.html entry: a tab per file in js/admin/. To add a tab: write js/admin/<name>.js with
 // `export async function render(root)`, then add it to TABS and to the nav in admin.html.
 import { T } from './i18n.js';
-import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, canBeOwner, signOut, loadRoom, loadHouse, loadScenes, placesOf } from './content.js';
+import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, isAdmin, canBeOwner, signOut, loadRoom, loadHouse, loadScenes, placesOf } from './content.js';
 import { registerRoom, registerHouse, registerScenes } from './objects.js';
 import { h } from './dom.js';
 
@@ -12,6 +12,8 @@ const TABS = {
   notes: () => import('./admin/notes.js'),
   site: () => import('./admin/site.js'),
   publish: () => import('./admin/publish.js'),
+  numbers: () => import('./admin/numbers.js'),   // these two for the admin only (the database enforces it too)
+  feedback: () => import('./admin/feedback.js'),
 };
 
 const root = document.getElementById('admin');
@@ -44,7 +46,9 @@ async function route() {
   registerScenes('', await Promise.all(scenes.list.map(async (s) => ({ ...s, room: await loadRoom(s.id).catch(() => null) }))), places);
   registerHouse({ ...(await loadHouse().catch(() => null)), scenes: places });
   registerRoom(await loadRoom().catch(() => null)); // furniture I made clickable is a place for posts too
-  const tab = (location.hash.slice(1) || 'posts').split('/')[0];
+  for (const a of document.querySelectorAll('#tabs [data-admin]')) a.hidden = !isAdmin();
+  let tab = (location.hash.slice(1) || 'posts').split('/')[0];
+  if (['numbers', 'feedback'].includes(tab) && !isAdmin()) tab = 'posts';
   const load = TABS[tab] || TABS.posts;
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (TABS[tab] ? tab : 'posts')));
   root.innerHTML = '<p class="muted">……</p>';

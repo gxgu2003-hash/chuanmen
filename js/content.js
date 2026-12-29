@@ -61,13 +61,21 @@ export async function join(code, name) {
   localStorage.setItem(NO_HOUSE(), '1');
   if (!(await C.loadSite())) await C.saveSite({ name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, links: [], cats: [], playlist: [] });
 }
-// The house a new member visits first (the admin's: only the admin invites), and whether this member's own house is still to be built.
-export const hostHouse = () => C?.worlds().find((w) => w.admin && w.id !== C.me()?.world)?.id || '';
+// The house a new member visits first (of whoever invited them), and whether this member's own house is still to be built.
+export const hostHouse = () => { const l = (C?.worlds() || []).filter((w) => w.id !== C.me()?.world); return (l.find((w) => w.owner === C.me()?.host) || l.find((w) => w.admin))?.id || ''; };
 const NO_HOUSE = () => `cm-no-house:${C?.me()?.id}`;
 export const needsHouse = () => !!C?.me() && !C.me().admin && localStorage.getItem(NO_HOUSE()) === '1';
 export async function rename(name) { return cloud().rename(name); }
 export async function invite() { return C ? C.invite() : null; }
 export async function newInvite() { return cloud().newInvite(); }
+export const isAdmin = () => !!C?.me()?.admin;
+export async function sendFeedback(f) { return cloud().sendFeedback(f); }
+export async function loadFeedback(own = false) { return cloud().loadFeedback(own); }
+export async function answerFeedback(id, status, answer = '') { return cloud().answerFeedback(id, status, answer); }
+export async function deleteFeedback(id) { return cloud().deleteFeedback(id); }
+export async function want(what) { return cloud().want(what); }
+export async function loadNumbers() { return cloud().numbers(); }
+export async function setMemberInvites(n) { return cloud().setMemberInvites(n); }
 function cloud() { if (!C) throw new Error('no cloud'); return C; }
 //
 // Data shapes
@@ -215,8 +223,10 @@ let scenesAhead = null, allScenes = null; // gate.js already looked · my own, f
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
 const cleanScenes = (s) => ({ garden: !!s?.garden, away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}) })) });
-const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)) });
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}) })),
+  links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
+const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
+const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);
@@ -228,6 +238,28 @@ export const placesOf = (scenes) => (C && !C.world().admin ? ['home', ...(scenes
 // A built-in place (garden, studio, office) leaves the row of scenes, or returns to it. Nothing in it is changed.
 export const putAway = (s, place) => ({ ...s, garden: place === 'garden' ? false : s.garden, away: [...new Set([...(s.away || []), place])] });
 export const bringBack = (s, place) => ({ ...s, garden: place === 'garden' || s.garden, away: (s.away || []).filter((p) => p !== place) });
+// Scenes that stand next to each other (joined.js): links = [{ a, as, b, bs, shift }], side `as` of a at side `bs` of b ('' = whichever
+// suits), shifted along a's side; { a, b, apart: true }: not joined. A place made instead of the garden is behind the house until told otherwise.
+const pair = (l, x, y) => (l.a === x && l.b === y) || (l.a === y && l.b === x);
+const hasGarden = (s) => (!C || C.world().admin ? !s.away?.includes('garden') : s.garden);
+export function linksOf(s) {
+  const there = (id) => (id === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((x) => x.id === id && !x.off)), links = s.links || [], used = new Set();
+  return [...links, ...s.list.filter((x) => x.from === 'garden' && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', as: 'south', b: x.id, bs: '', shift: 0 }))]
+    .filter((l) => !l.apart && there(l.a) && there(l.b)).filter((l) => {
+      const ends = [[l.a, l.as], [l.b, l.bs]].filter(([, w]) => w).map((e) => e.join());
+      if ((hasGarden(s) && ends.includes('home,south')) || ends.some((e) => used.has(e))) return false; // the garden is there · one place per side
+      ends.forEach((e) => used.add(e)); return true;
+    });
+}
+// The same, seen from one place: [{ id, here, there, shift, from }]. from: it was measured on the other one's side.
+export const neighboursOf = (s, id) => linksOf(s).filter((l) => l.a === id || l.b === id).map((l) => (l.a === id ? { id: l.b, here: l.as, there: l.bs, shift: l.shift } : { id: l.a, here: l.bs, there: l.as, shift: l.shift, from: true }));
+// next: { here, there, shift }, or null to take them apart
+export const joinPlaces = (s, id, other, next) => ({ ...s, links: [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }] });
+export async function loadPlace(id) { // the house and room of another scene; null: nothing is built there
+  const at = id === 'home' ? '' : id, [house, room] = await Promise.all([C ? C.loadHouse(at) : readKey(inScene(KEYS.house, at), null), loadRoom(at)]);
+  const cottage = !house || house.cottage;
+  return cottage && (at || (C && !C.world().admin)) ? null : { house: cottage ? null : house, room };
+}
 // Which scene a piece of furniture is in (supabase/schema.sql: scene_of does the same).
 const STUDIO = ['sewing', 'gallery', 'model', 'seal', 'jewelry', 'collection'];
 function placeOf(object) {

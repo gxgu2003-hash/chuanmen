@@ -266,7 +266,7 @@ function tree(p, x, z, s = 1, seed = 1) {
 }
 
 /* ---------------- build ---------------- */
-export function buildWorld(scene, { posts = [], house = null, yard: hasYard = true, closed = false } = {}) { // closed: the house itself is private, only the outside is drawn
+export function buildWorld(scene, { posts = [], house = null, yard: hasYard = true, closed = false, near = false } = {}) { // closed: the house itself is private, only the outside is drawn · near: seen from the scene next to it (joined.js)
   const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? Object.assign(planOf(house.size), { sides: house.sides || {}, around: house.around }) : housePlan;
   const root = group(scene), green = group(root), wild = group(green), wildSide = [];
   wild.userData.noBake = true;
@@ -792,7 +792,17 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
 
   const catWhere = catPlaces.map((c) => (c.on ? room.anchor(c.on, ...c.p) : null));
   shadows(wild); bakeStatic(wild);
-  const setAround = surroundings(root, ground, [wild, ...wildSide], own ? (hasYard ? 5 : 0) : 8);
+  const usualWild = [wild, ...wildSide], wilds = [...usualWild], space = own ? (hasYard ? 5 : 0) : 8, setAround = near ? () => {} : surroundings(root, ground, wilds, space);
+  if (near) for (const g of [green, side, petsHome, doormat, frontPlant, note]) g.visible = false;
+  // Other trees on the grass, and more space, when another scene stands next to this one.
+  function setWild(other) {
+    const shown = wilds[0].visible;
+    for (const g of usualWild) g.visible = !other && shown;
+    wilds.splice(0, wilds.length, ...(other ? [other] : usualWild));
+    if (other) other.visible = shown;
+    ground.scale.setScalar(other ? 1.5 : 1);
+    setAround.room(other ? Math.max(space, 7) : space);
+  }
   function setLayout(layout) {
     setAround(layout?.around || own?.around);
     room.apply(layout);
@@ -815,5 +825,5 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
 
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 
-  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor };
+  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, tree };
 }

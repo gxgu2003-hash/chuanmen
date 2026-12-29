@@ -95,3 +95,13 @@ body.at-setup .loading { display: none; }
 .at-setup .pn-toast { top: 74px; bottom: auto; } /* the buttons are at the bottom here */
 .su-side { display: grid; grid-template-columns: 48px 1fr; align-items: center; margin-top: 10px; font-size: 14px; }
 .su h2 + .su-chips { margin: 10px 0 4px; }
+
+/* 用自己的 AI (own-ai.js), also in a dialog over the editor */
+.oa { display: grid; gap: 18px; margin-top: 14px; }
+.oa-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+.oa-step > b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 14px; }
+.oa-step h3 { margin: 2px 0 8px; font: 600 16px var(--font-body); }
+.oa-step .su-hint { margin: 0 0 10px; }
+.oa-step .su-text { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.oa-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.lg-card:has(.oa) { width: min(460px, 94vw); max-height: calc(100dvh - 32px); box-sizing: border-box; overflow-y: auto; }

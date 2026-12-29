@@ -4,6 +4,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, say } from './i18n.js';
 import { modal } from './login.js';
+import { STATES } from './feedback.js';
 
 let state = { list: [], seen: '' };
 const isNew = (m) => m.at > state.seen;
@@ -12,6 +13,8 @@ const slot = (s) => T`${+s.slice(5, 7)} 月 ${+s.slice(8, 10)} 日 ${+s.slice(11
 function headline(m) {
   const { who, house } = m, about = String(say(m.about || '')).slice(0, 24) || '…';
   if (m.kind === 'booking') return m.here ? T`${who}想约你 ${slot(m.slot)}` : m.status === 'accepted' ? T`${house}接受了你的预约：${slot(m.slot)}` : T`${house}这次约不了：${slot(m.slot)}`;
+  if (m.kind === 'wave') return T`${who}跟你打了招呼 👋`;
+  if (m.kind === 'feedback') return m.here ? T`${who}提了意见` : T`你提的意见「${about}」：${STATES[m.status]}`;
   if (m.kind === 'wall') return T`${who}贴了一张便签`;
   if (m.here) return m.kind === 'post' ? T`${who}评论了「${about}」` : m.kind === 'idea' ? T`${who}回复了你的想法「${about}」` : T`${who}接着聊便签「${about}」`;
   return m.kind === 'note' ? T`${who}回复了你的便签「${about}」` : T`${who}在「${about}」下面回复了你`;
@@ -29,16 +32,17 @@ export function mountInbox(btn, arrive) {
   btn.hidden = false;
   btn.addEventListener('click', async () => {
     btn.disabled = true; await refresh(); btn.disabled = false;
-    const go = (m) => { box.remove(); const to = content.messageUrl(m); if (!arrive(to)) location.href = to; };
-    const row = (m) => h(m.gone ? 'div' : 'button', { type: m.gone ? null : 'button', class: 'ib-row' + (isNew(m) ? ' new' : ''), onclick: m.gone ? null : () => go(m) },
+    const flat = (m) => m.gone || m.kind === 'wave' || (m.kind === 'feedback' && !m.here); // nothing to open
+    const go = (m) => { box.remove(); if (m.kind === 'feedback') return void (location.href = 'admin.html#feedback'); const to = content.messageUrl(m); if (!arrive(to)) location.href = to; };
+    const row = (m) => h(flat(m) ? 'div' : 'button', { type: flat(m) ? null : 'button', class: 'ib-row' + (isNew(m) ? ' new' : ''), onclick: flat(m) ? null : () => go(m) },
       h('b', {}, headline(m)), h('span', { class: 'ib-text' }, words(m)),
-      h('small', {}, when(m.at), isNew(m) ? h('em', {}, '新') : null, m.here && !m.answered && m.kind !== 'wall' ? h('em', { class: 'wait' }, '还没回') : null, m.here ? null : h('span', {}, T`在${m.house}的家`)));
+      h('small', {}, when(m.at), isNew(m) ? h('em', {}, '新') : null, m.here && !m.answered && m.kind !== 'wall' ? h('em', { class: 'wait' }, '还没回') : null, m.here || !m.house ? null : h('span', {}, T`在${m.house}的家`)));
     let only = '';
     const lists = h('div', { class: 'ib-list' }), tabs = h('div', { class: 'gate-tabs' });
     const paint = () => {
       tabs.replaceChildren(...[['', '全部'], ['here', '留给我的'], ['away', '回复我的']].map(([id, name]) => h('button', { type: 'button', class: id === only ? 'on' : '', 'aria-pressed': String(id === only), onclick: () => { only = id; paint(); } }, name)));
       const l = state.list.filter((m) => !only || (only === 'here') === m.here);
-      lists.replaceChildren(...(l.length ? l.map(row) : [h('p', { class: 'lg-msg' }, '还没有消息。有人在你家留了话，或者回复了你，都会出现在这里。')]));
+      lists.replaceChildren(...(l.length ? l.map(row) : [h('p', { class: 'lg-msg' }, '还没有消息。有人在你家留了话、打了招呼，或者回复了你，都会出现在这里。')]));
     };
     const box = modal(h('h3', {}, '消息'), tabs, lists);
     box.classList.add('ib'); paint();

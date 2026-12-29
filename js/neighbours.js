@@ -17,7 +17,7 @@ export function showNeighbours() {
   })).catch((e) => console.warn(e));
   const box = modal(h('h3', {}, '串门'), rows,
     list.length < 2 ? h('p', { class: 'lg-msg' }, '还没有邻居。把邀请链接发给朋友，他们注册后会出现在这里。') : null, inviteBox);
-  if (me.admin) paintInvite(inviteBox);
+  content.invite().then((i) => { if (i || me.admin) paintInvite(inviteBox, async () => i); }).catch((e) => console.warn(e));
 }
 // One link is all a friend needs: it opens the sign-up with the code already in it, and they land in this house.
 const inviteText = (code) => T`来我的小屋串门，点开就能逛，喜欢的话可以开个账号：${new URL('.', location.href).href}?code=${encodeURIComponent(code)}`;
@@ -32,8 +32,8 @@ async function copy(text) { try { await navigator.clipboard.writeText(text); toa
 async function paintInvite(box, load = content.invite) {
   try {
     const i = await load();
-    box.replaceChildren(...[i ? h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => copy(inviteText(i.code)) }, '复制邀请链接') : null,
-      h('small', {}, i ? T`只发这一个链接就够了。还能邀请 ${i.uses_left} 位` : '还没有邀请链接'),
-      h('button', { type: 'button', class: 'pn-link', onclick: () => { if (confirm(T('换一个新的邀请链接？旧的会马上失效，已经注册的朋友不受影响。'))) paintInvite(box, content.newInvite); } }, '换一个')].filter(Boolean));
+    box.replaceChildren(...[i?.uses_left ? h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => copy(inviteText(i.code)) }, '复制邀请链接') : null,
+      h('small', {}, !i ? '还没有邀请链接' : i.uses_left ? T`只发这一个链接就够了。还能邀请 ${i.uses_left} 位` : '邀请名额用完了'),
+      !content.isAdmin() ? null : h('button', { type: 'button', class: 'pn-link', onclick: () => { if (confirm(T('换一个新的邀请链接？旧的会马上失效，已经注册的朋友不受影响。'))) paintInvite(box, content.newInvite); } }, '换一个')].filter(Boolean));
   } catch (e) { console.warn(e); box.replaceChildren(h('small', {}, '邀请链接没读出来，关掉再打开试试')); }
 }

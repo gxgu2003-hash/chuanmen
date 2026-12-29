@@ -76,10 +76,11 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
     toast(`${name}：${swipe ? say('mia.swipe') : say('mia.hiss')}`);
     return swipe ? 'swipe' : 'hiss';
   }
+  let waved = false; // one wave a visit is told to the owner, with my name (schema.sql: bump_counter)
   function wave() {
     avatar.wave();
     v.waves += 1; content.saveVisitor(v);
-    if (v.waves === 1 || v.waves % 5 === 0) content.bumpPlay('waves');
+    if (!waved) { waved = true; Promise.resolve(content.bumpPlay('waves')).catch((e) => console.warn(e)); }
     burst(starTex, avatar.headPos(), 3, { up: 0.5, size: 0.1 });
   }
   let lastWater = 0;

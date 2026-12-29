@@ -11,6 +11,8 @@ import { WINDOW_STYLES, DOOR_STYLES, addWall } from './walls.js';
 import { r3, partOf, keepOwn } from './room.js';
 import { PETS, MAX_PETS, buildPet } from './pets.js';
 import { mat } from './kit.js';
+import { modal } from './login.js';
+import { ownAi } from './own-ai.js';
 import { OBJECTS } from './objects.js';
 import { createPlanView } from './room-plan.js';
 
@@ -22,7 +24,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // scenes: { <id>: { id, title, room, root (everything a finger can land on), noteAnchor } }
-export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, remake = null, showPets = () => {}, usualPets = () => [] }) {
+export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, remake = null, joins = null, showPets = () => {}, usualPets = () => [] }) {
   let area = scenes.home, room = area.room, plan = room.plan; // the scene being edited; set in start()
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening', id }
@@ -381,7 +383,17 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { if (check) d.plan = null; else dropOrder(); paint(); }), h('b', {}, check ? '我打算这样做' : pet ? '描述你的宠物' : '描述这件东西')),
       check && !d.photos.length ? null : pics, h('div', { class: 're-words' }, text),
       h('p', { class: 're-hint' }, check ? '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。' : '照片和文字可以一起用。AI 会先写一段描述给你看，你点头了才开始做。'),
-      h('div', { class: 're-row' }, check ? btn('就这样，开始做', () => { if (d.plan.description.trim()) work('make'); else text.focus(); }, 'main') : btn('下一步', () => { if (d.photos.length || d.note.trim()) work('look'); else text.focus(); }, 'main'))].filter(Boolean);
+      h('div', { class: 're-row' }, check ? btn('就这样，开始做', () => { if (d.plan.description.trim()) work('make'); else text.focus(); }, 'main') : btn('下一步', () => { if (d.photos.length || d.note.trim()) work('look'); else text.focus(); }, 'main')),
+      h('button', { type: 'button', class: 'pn-link', onclick: () => ownWay(d) }, '用自己的 AI 做，不花这里的额度 ›')].filter(Boolean);
+  }
+  function ownWay(d) { // a text for the owner's own AI, and its answer back (own-ai.js)
+    const box = modal(h('h3', {}, '用自己的 AI'), ownAi(d.what, () => ({ text: d.plan?.description || d.note, photos: d.photos.length > 0 }), (got) => { box.remove(); if (order === d) finish(d, got); }));
+  }
+  function finish(d, got) {
+    const name = got.name || d.plan?.name || '';
+    dropOrder();
+    if (d.what === 'pet') return addPet({ kind: 'own', animal: got.animal, name, model: got.model });
+    addOwn({ ...got, name });
   }
   async function work(step) { // 'look': write the description; 'make': build it
     if (making || !order) return;
@@ -396,10 +408,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     making = null;
     if (!got) return paint();
     if (step === 'look') { d.plan = got; return paint(); }
-    const name = got.name || d.plan.name;
-    dropOrder();
-    if (d.what === 'pet') return addPet({ kind: 'own', animal: got.animal, name, model: got.model });
-    addOwn({ ...got, name });
+    finish(d, got);
   }
   function wallSpot(it) { // a free place on a wall one can see, clear of windows, doors and what hangs there
     const d = room.boxOf(it).getSize(new THREE.Vector3()), y = Math.min(1.35, bounds().h - 0.5), want = Math.max(d.x, d.z) / 2 + 0.12;
@@ -594,7 +603,29 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return [
       plan.sides ? [h('h4', { class: 're-h' }, '室内还是户外'), chips([['in', '室内'], ['out', '户外']], isOut() ? 'out' : 'in', (v) => setSides(all((id) => (v === 'in' || id === 'north' ? 'wall' : 'rail')))),
         isOut() ? sideIds().map((id) => h('div', { class: 're-side' }, h('span', {}, plan.wallNames[id]), chips(SIDE_STYLES, sideOf(id), (s) => setSides({ ...all(sideOf), [id]: s })))) : null] : null,
-      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); })].flat(3).filter(Boolean);
+      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); }), joinView()].flat(4).filter(Boolean);
+  }
+  /* ---- the scene next door (joined.js); saved at once, it belongs to both scenes ---- */
+  const SIDE = { north: '北边', west: '西边', east: '东边', south: '南边' };
+  function joinView() {
+    const others = joins && area.id === 'home' ? joins.all() : [];
+    if (!others.length) return null;
+    const now = joins.now(), set = async (id, next) => {
+      if (busy) return;
+      busy = true; paintHead();
+      try { await joins.set(id, next); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); }
+      busy = false; if (open) paint();
+    };
+    const free = (l) => joins.free().filter((s) => !now.some((x) => x !== l && x.here === s));
+    const start = (id) => { const s = free(null); if (!s.length) return toast('四边都接满了，先断开一个', 4000); const here = s.includes('south') ? 'south' : s[0]; set(id, { here, there: '', shift: 0 }); };
+    return [h('h4', { class: 're-h' }, '和别的场景连起来'), h('p', { class: 're-hint' }, '连起来以后，两边都能看到对方，中间开一道门，点一下就走过去。改了马上生效。'),
+      others.map(({ id, name }) => {
+        const l = now.find((x) => x.id === id), move = (d) => set(id, { ...l, shift: r3(clamp((l.along || 0) + d, -6, 6)) });
+        return h('div', { class: 're-join' }, h('div', { class: 're-title' }, h('b', {}, name), btn(l ? '断开' : '连起来', () => (l ? set(id, null) : start(id)))),
+          l ? [h('div', { class: 're-side' }, h('span', {}, '接在'), chips(free(l).map((s) => [s, SIDE[s]]), l.here, (here) => set(id, { ...l, here, shift: 0 }))),
+            h('div', { class: 're-side' }, h('span', {}, '对方的'), chips(Object.entries(SIDE), l.there, (there) => set(id, { ...l, there, shift: 0 }))),
+            h('div', { class: 're-side' }, h('span', {}, '挪一挪'), h('div', { class: 're-chips' }, (['north', 'south'].includes(l.here) ? [[-0.3, '往西'], [0.3, '往东']] : [[-0.3, '往北'], [0.3, '往南']]).map(([d, n]) => h('button', { type: 'button', onclick: () => move(d) }, n))))] : null);
+      })];
   }
   const remakeBar = () => remake?.(area.id) || null;
   function listView() {

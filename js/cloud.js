@@ -42,15 +42,16 @@ export async function init() {
 async function enter() {
   mine = here = guest = null; houses = [];
   if (!session) return visit();
-  const [m, w] = await Promise.all([sb.from('members').select('user_id, name, is_admin').then(ok), sb.from('worlds').select('id, owner').order('created_at').then(ok)]);
+  const [m, w] = await Promise.all([sb.from('members').select('user_id, name, is_admin, invited_by').then(ok), sb.from('worlds').select('id, owner').order('created_at').then(ok)]);
   names = new Map(m.map((x) => [x.user_id, x.name]));
   const admins = new Set(m.filter((x) => x.is_admin).map((x) => x.user_id));
   const me = m.find((x) => x.user_id === session.user.id), home = w.find((x) => x.owner === session.user.id);
   if (!me || !home) return; // logged in, but no invite code used yet: the database shows nothing
   houses = w.map((x) => ({ ...x, name: names.get(x.owner) || '', admin: admins.has(x.owner) }));
-  mine = { id: me.user_id, name: me.name, admin: me.is_admin, world: home.id };
+  mine = { id: me.user_id, name: me.name, admin: me.is_admin, world: home.id, host: me.invited_by };
   const want = new URLSearchParams(location.search).get('w');
   here = houses.find((x) => x.id === want) || houses.find((x) => x.id === home.id);
+  sb.rpc('came', { w: here.id }).then(({ error }) => { if (error) console.warn('came', error.message); }); // that I was here today, not what I do
   await Promise.all([refreshNotes(), refreshCalendar(), refreshPlay()]);
 }
 // Looking around before signing up: ?w=<house>, or an invitation (?code=), which leads to the house of whoever sent it.
@@ -86,8 +87,20 @@ export async function forgot(email) { ok(await sb.auth.resetPasswordForEmail(ema
 export async function setPassword(password) { ok(await sb.auth.updateUser({ password })); }
 export async function signOut() { localStorage.removeItem(MEDIA); await sb.auth.signOut({ scope: 'local' }); }
 export async function rename(name) { ok(await sb.from('members').update({ name }).eq('user_id', mine.id)); mine.name = name; }
-export async function invite() { return mine?.admin ? ok(await sb.from('invites').select('code, uses_left').limit(1).maybeSingle()) : null; }
+export async function invite() { return mine ? ok(await sb.rpc('my_invite')) : null; } // null: members may not bring friends at the moment
 export async function newInvite() { ok(await sb.rpc('new_invite')); return invite(); }
+
+/* ---------- feedback, and numbers for the admin ---------- */
+export async function sendFeedback(f) { ok(await sb.from('feedback').insert(f)); }
+export async function loadFeedback(own) {
+  const q = sb.from('feedback').select('id, author, kind, text, page, created_at, status, answer').order('created_at', { ascending: false });
+  return ok(await (own ? q.eq('author', mine.id) : q)).map((f) => ({ ...f, who: names.get(f.author) || '', createdAt: f.created_at }));
+}
+export async function answerFeedback(id, status, answer) { ok(await sb.from('feedback').update({ status, answer: answer.trim().slice(0, 500) || null, answered_at: new Date().toISOString() }).eq('id', id)); }
+export async function deleteFeedback(id) { ok(await sb.from('feedback').delete().eq('id', id)); }
+export async function want(what) { ok(await sb.from('wants').upsert({ what }, { onConflict: 'person,what', ignoreDuplicates: true })); }
+export async function numbers() { return ok(await sb.rpc('numbers')); }
+export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
 /* ---------- owner of the house on show ---------- */
 export const loggedInAsOwner = () => !!mine && here?.id === mine.world;

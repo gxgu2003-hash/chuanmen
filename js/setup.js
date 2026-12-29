@@ -18,11 +18,13 @@ import { AROUND } from './surroundings.js';
 import { outdoor, BALCONY, defaultsOutside } from './starter.js';
 import { SIZES, WALLS, FLOORS, PIECES, pieceById, defaults, standardOpenings, makeHouse } from './starter.js';
 import { readRoom, readLook, readWish, roomFromWords, canRead, MAX_PHOTOS, MAX_WISH, MAX_NOTE } from './from-photos.js';
+import { ownAi, findJson, readAnswer } from './own-ai.js';
 import { isOwnRoom } from './own-room.js';
 
 const ICON = {
   photo: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 15h8l3-5h12l3 5h8v24H7z"/><circle cx="24" cy="26" r="7.5"/></svg>',
   words: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 9h34v24H22l-9 8v-8H7z"/><path d="M15 18h18M15 25h11"/></svg>',
+  ai: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="15" y="15" width="26" height="26" rx="4"/><path d="M33 15v-4a4 4 0 0 0-4-4H11a4 4 0 0 0-4 4v18a4 4 0 0 0 4 4h4"/><path d="m28 21 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>',
   build: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 22 24 8l18 14"/><path d="M11 19v21h26V19"/><path d="M20 40V28h8v12"/></svg>',
 };
 const SIDE_NAMES = { north: '北边', west: '西边', east: '东边', south: '南边' };
@@ -63,10 +65,21 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       h('div', { class: 'su-ways' },
         way(ICON.photo, '上传照片', '拍几张真实的样子，照着搭出来', photos),
         way(ICON.words, '用文字描述', '说说想要什么样的，AI 帮你想好再搭', words),
-        way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); })),
+        way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); }),
+        way(ICON.ai, '用自己的 AI', '复制一段提示词给你的 AI，再把它的回答带回来', () => own(start))),
       scene?.isNew && !scene.from ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,
       h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, T`我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
   }
+  // 用自己的 AI: the text for it holds what was written so far; photos go along by hand. from: the screen before.
+  function own(from) {
+    const box = h('textarea', { class: 'pn-input su-text', rows: 3, maxlength: 1500, 'aria-label': '你想要的样子', placeholder: '想要什么样的？随便写。要照着照片搭，就把照片一起发给你的 AI', oninput: () => { ownText = box.value; } });
+    box.value = ownText;
+    screen('su--photos', back(from), h('h2', {}, '用自己的 AI'), whereRow(), box, picked.length ? h('div', { class: 'su-photos su-photos--small' }, picked.map((p) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }))) : null,
+      ownAi('room', () => ({ text: ownText, photos: picked.length > 0, place: place() }), (room) => { use(room); make(() => own(from)); }));
+  }
+  let ownText = '';
+  const ownLink = (from, text) => h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { ownText = text(); own(from); } }, '用自己的 AI 搭，不花这里的额度 ›'));
+  const use = (room) => { Object.assign(state, { room, size: { ...room.size }, look: { ...room.look }, sides: { ...room.sides }, around: room.around, wanted: new Set(), away: new Set() }); draw(true); };
   function notReady(note, go) { // says so when the AI is not switched on
     asked.then(() => {
       if (ready || !note.isConnected) return;
@@ -102,7 +115,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     }
     screen('su--photos', back(start), h('h2', {}, '上传照片'), whereRow(() => { what2.textContent = T(seen()); }),
       h('ul', { class: 'su-tips' }, h('li', {}, '全景照最好，或者站在四个角落各拍一张'), what2, h('li', {}, '收起有名字、地址的东西，人也别入镜')),
-      grid, input, words, warn, go, h('p', { class: 'gate-small' }, 'AI 会先写一段描述给你看，你改好、点头了才开始搭。'), h('p', { class: 'gate-small' }, '照片会发给 AI（Anthropic 的 Claude）看，用来搭场景。串门不保存这些照片。'));
+      grid, input, words, warn, go, h('p', { class: 'gate-small' }, 'AI 会先写一段描述给你看，你改好、点头了才开始搭。'), h('p', { class: 'gate-small' }, '照片会发给 AI（Anthropic 的 Claude）看，用来搭场景。串门不保存这些照片。'), ownLink(photos, () => note));
     paint();
     notReady(warn, go);
   }
@@ -130,7 +143,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     box.addEventListener('input', typed);
     screen('su--photos', back(start), h('h2', {}, scene ? '说说你想要的场景' : '说说你想要的房间'), whereRow(), box,
       h('div', { class: 'su-chips su-examples' }, EXAMPLES.map((x) => h('button', { type: 'button', class: 'su-chip', onclick: () => { box.value = x; typed(); box.focus(); } }, x))),
-      note, go, h('p', { class: 'gate-small' }, 'AI 会先理解你的意思，写一段更完整的描述给你看，你点头了才开始搭。'));
+      note, go, h('p', { class: 'gate-small' }, 'AI 会先理解你的意思，写一段更完整的描述给你看，你点头了才开始搭。'), ownLink(words, () => wish));
     typed(); notReady(note, go);
   }
   let thinking = 0;
@@ -169,7 +182,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     box.addEventListener('input', () => { brief.description = box.value; go.disabled = !box.value.trim(); });
     screen('su--photos', back(from), h('h2', {}, '我打算这样搭'), brief.understood ? h('p', { class: 'lg-msg' }, brief.understood) : null,
       pics.length ? h('div', { class: 'su-photos su-photos--small' }, pics.map((p) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }))) : null,
-      box, h('p', { class: 'su-hint' }, '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。'), go);
+      box, h('p', { class: 'su-hint' }, '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。'), go, ownLink(() => agree(from, job, doing, pics), () => brief.description));
   }
 
   /* ---------- the AI at work, for photos and words ---------- */
@@ -182,7 +195,6 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     addEventListener('beforeunload', stay);
     screen('su--work', h('h2', {}, scene ? '正在搭你的场景' : '正在搭你的房间'), h('div', { class: 'su-bar' }, bar), text, h('p', { class: 'gate-small' }, '一般要一两分钟，先别关这个页面。'), h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { stop = true; done(); again(); } }, '取消')));
     const done = () => { clearInterval(creep); removeEventListener('beforeunload', stay); };
-    const use = (room) => { Object.assign(state, { room, size: { ...room.size }, look: { ...room.look }, sides: { ...room.sides }, around: room.around, wanted: new Set(), away: new Set() }); draw(true); };
     try {
       const room = await job((step, k, found) => {
         if (stop) return;
@@ -202,7 +214,8 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   async function fromFile(file) {
     if (!file) return;
     try {
-      const house = JSON.parse(await file.text());
+      const text = await file.text(), house = findJson(text);
+      if (house.items && house.w && !house.walls) { use(readAnswer(text, 'room')); return make(); } // what an own AI made
       if (!isOwnRoom(house) || JSON.stringify(house).length > 900000) throw new Error('not a house');
       view.show({ house, room: {} }, true);
       const go = mainBtn('就用这间，住进去', () => save(go, { house, room: {} }));
@@ -212,7 +225,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
 
   /* ---------- 3. colours and furniture ---------- */
   let tab = '家具';
-  function make() {
+  function make(before = start) {
     const body = h('div', { class: 'su-body' }), names = state.room ? ['家具', '颜色', '环境'] : ['大小', '环境', '颜色', '家具'];
     if (!state.room) tab = '大小'; else tab = '家具';
     const bar = h('div', { class: 'gate-tabs su-tabs', role: 'tablist' }), go = mainBtn('搭好了，住进去', () => save(go, shown));
@@ -258,7 +271,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       body.scrollTop = top;
     }
     paint();
-    screen('su--make', h('div', { class: 'su-head' }, back(() => { if (!state.room || confirm(T('回去的话，这次生成的房间就没有了。确定吗？'))) start(); }), h('h2', {}, state.room ? '看看像不像' : scene ? '搭这个场景' : '搭你的小屋')), bar, body, h('div', { class: 'su-foot' }, nameField(), go));
+    screen('su--make', h('div', { class: 'su-head' }, back(() => { if (!state.room || confirm(T('回去的话，这次生成的房间就没有了。确定吗？'))) before(); }), h('h2', {}, state.room ? '看看像不像' : scene ? '搭这个场景' : '搭你的小屋')), bar, body, h('div', { class: 'su-foot' }, nameField(), go));
   }
 
   /* ---------- 4. move in ---------- */

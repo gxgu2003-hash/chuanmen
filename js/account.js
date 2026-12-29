@@ -2,6 +2,7 @@
 import { T, aiTranslate } from './i18n.js';
 import * as content from './content.js';
 import { h } from './dom.js';
+import { showFeedback, showSubscribe } from './feedback.js';
 import { showSetPassword, modal, form, field } from './login.js';
 
 export function mountAccount(host) {
@@ -23,6 +24,8 @@ export function mountAccount(host) {
       me && (mine || !me.admin) && !document.body.classList.contains('at-gate') ? row(mine && content.sceneId() ? '重新搭这个场景' : '重新搭我的小屋', again) : null,
       aiTranslate.offered() ? h('button', { type: 'button', role: 'menuitemcheckbox', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
         h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
+      me ? row('提意见', showFeedback) : null,
+      me ? row('订阅（即将开放）', showSubscribe) : null,
       row('退出登录', async () => { await content.signOut(); location.href = 'index.html'; }, 'ac-out'));
     if (me) { // filled in when it is known
       const left = h('div', { class: 'ac-left' });

@@ -17,6 +17,7 @@ import { bakeStatic } from './kit.js';
 import { esc } from './dom.js';
 import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, AT_DESK } from './schedule.js';
+import { createJoined } from './joined.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { mountInbox } from './inbox.js';
@@ -86,7 +87,7 @@ $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
-if (content.account().me?.admin && content.canBeOwner()) { $('#owner-invite').hidden = false; $('#owner-invite').addEventListener('click', copyInvite); }
+if (content.account().me && content.canBeOwner()) { $('#owner-invite').addEventListener('click', copyInvite); if (content.isAdmin()) $('#owner-invite').hidden = false; else content.invite().then((i) => { $('#owner-invite').hidden = !i?.uses_left; }).catch(() => {}); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', shareHouse); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
 if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
@@ -126,6 +127,7 @@ function viewPose(name) {
       t.x += (w - w0) / 2; t.z += (l - l0) / 2;
       narrow *= Math.max(world.own ? 0.6 : 1, w / w0, l / l0);
     }
+    if (name === 'home' && near.links().length) { t.addScaledVector(near.lean(), 1.7); narrow *= 1.3; } // the place next door is in the picture too
     if (name === 'garden') t.z += l - l0;
   }
   if (name === 'studio' && studio) {
@@ -182,6 +184,7 @@ const world = buildWorld(scene, { posts: [], house, yard: hasScene('garden'), cl
 studio = buildStudio(scene);
 const office = buildOffice(scene);
 studio.root.visible = hasScene('studio'); office.root.visible = hasScene('office');
+const placeId = extra || 'home', near = createJoined(scene, world, content.loadPlace, [studio.root, office.root]);
 const areas = [world, studio, office];
 const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
@@ -324,9 +327,21 @@ function hoverTarget(hit) {
   return null;
 }
 
+// The place next door, when it is what one sees there.
+function nextDoor(x, y) {
+  if (!near.links().length) return null;
+  const id = near.at(pick(x, y, [world.root, studio.root, office.root, ...near.roots()])?.object);
+  return id && { kind: 'next', id };
+}
+const placeName = (id) => scenes.list.find((s) => s.id === id)?.name || tr('scene.' + id);
+function goNext(id) {
+  const leave = () => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); };
+  const to = near.middle(id);
+  flyTo(to, camera.position.clone().add(to).sub(controls.target), 600, leave);
+}
 function updateHover() {
   if (!pointer || fly || panel.isOpen() || placing || editor.isOpen()) { setHover(null); return; }
-  setHover(pickTarget(pointer.x, pointer.y));
+  setHover(pickTarget(pointer.x, pointer.y) || nextDoor(pointer.x, pointer.y));
 }
 function setHover(t) {
   const key = t ? t.kind + (t.id ?? t.i ?? '') : null;
@@ -340,6 +355,7 @@ function setHover(t) {
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
+  if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T('点一下走过去'); }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
@@ -354,8 +370,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   downAt = null;
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
-  const t = pickTarget(e.clientX, e.clientY);
+  const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (!t) return;
+  if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
   if (t.kind === 'cat') reactCat(t.i);
@@ -365,7 +382,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
-const updateWalls = () => cutWalls(allWalls, camera);
+const updateWalls = () => { cutWalls(allWalls, camera); near.cut(camera); };
 
 /* ---------------- time of day ---------------- */
 let preview = null; // { minutes, weekday } while scrubbing the clock
@@ -404,7 +421,7 @@ function applyTime(h) {
   if (night > 0.6) sun.position.set(t.x + 5, 10, t.z - 6);
   sun.target.position.copy(t);
   for (const l of lampLights) l.intensity = l.userData.lamp.off ? 0 : l.userData.power * 4.5 * night;
-  for (const w of windows) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
+  for (const w of [...windows, ...near.windows()]) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
   for (const b of world.bulbs) b.material.emissiveIntensity = 1.4 * night;
   document.body.classList.toggle('night', night > 0.5);
 }
@@ -707,6 +724,7 @@ function showRoom(layout) {
   setHover(null);
   registerRoom(layout);
   for (const a of areas) a.setLayout(layout);
+  near.place();
   syncCats();
   if (houseSize !== world.room.size) {
     const start = !houseSize && !play; // still opening the page: start from the right place
@@ -742,6 +760,12 @@ const editor = createRoomEditor({
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, ready: canRead, max: MAX_THING_PHOTOS } : null,
+  joins: {
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId).map((id) => ({ id, name: placeName(id) })),
+    now: () => near.links(),
+    free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
+    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
+  },
   remake: content.isCloud() ? createRemake({ here: extra, scenes, ready: () => !editor.dirty() }) : null,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
@@ -847,6 +871,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   toast(want ? '主人模式：点任何东西都能直接写 ✎' : '现在是访客看到的样子');
 }));
 const visiting = !owner(); // how this page was opened
+$('#owner-waves').addEventListener('click', () => $('#nav-inbox').click()); // who it was stands in the messages
 $('#owner-new').addEventListener('click', () => panel.newPost({}));
 $('#owner-notes').addEventListener('click', () => { // fly to the next note
   const todo = (n) => !n.found || !n.read, away = notesHere().some(todo) ? null : data.notes.find((n) => todo(n) && !notesHere().includes(n));
@@ -970,7 +995,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene, camera, editor, panel, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
+  scene, camera, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
@@ -1005,7 +1030,9 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready;
+  const joined = near.set(content.neighboursOf(scenes, placeId)); // the room, with its size, may come before or after
   await reload();
+  await joined;
   play = createPlay({ scene, world, avatar, toast, isOwner: owner });
   if (!owner()) storyEvent('visit');
   applyDom();

@@ -353,7 +353,7 @@ Deno.serve(async (req) => {
     const text = msg.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
     let answer;
     try { answer = JSON.parse(text); } catch { return reply(502, { error: "schema_enforcement_failed" }); }
-    return reply(200, q.step === "brief" ? { brief: answer } : q.step === "room" ? { plan: answer } : q.step === "thing" ? { thing: answer } : { pieces: answer.pieces });
+    return reply(200, q.step === "look" ? { look: answer } : q.step === "brief" ? { brief: answer } : q.step === "room" ? { plan: answer } : q.step === "thing" ? { thing: answer } : { pieces: answer.pieces });
   } catch (e) {
     console.error("read-room:", e instanceof Error ? e.message : e);
     if (e instanceof Anthropic.APIError && e.status) await settle(0); // turned down: nothing was spent. Cut off halfway: the estimate stays

@@ -78,3 +78,11 @@ button.ib-row:hover { border-color: var(--ink); }
 .ib-row em { font-style: normal; font-weight: 600; color: var(--danger); }
 .ib-row em.wait { color: var(--accent); }
 .ib .gate-tabs { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
+
+/* 提意见 (feedback.js) */
+.lg-card:has(.fb-past) { max-height: calc(100dvh - 32px); box-sizing: border-box; overflow-y: auto; }
+.fb-past h4 { margin: 18px 0 8px; font: 600 14px var(--font-body); color: var(--muted); }
+.fb-row { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; }
+.fb-row p { margin: 0; overflow-wrap: anywhere; }
+.fb-row small { color: var(--muted); }
+.fb-row .fb-answer { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--accent); }

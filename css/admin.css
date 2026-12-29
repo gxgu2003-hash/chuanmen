@@ -120,3 +120,19 @@
 }
 
 .pg-nav[hidden] { display: none; }
+
+/* 数据 */
+.fb-text { margin: 8px 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nm-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin: 14px 0; }
+.nm-goal { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.nm-goal span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.nm-goal small { grid-column: 1 / -1; color: var(--muted); line-height: 1.5; }
+.nm-bar { grid-column: 1 / -1; height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; }
+.nm-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+.nm-goal.ok .nm-bar i { background: #4f9a5b; }
+.nm-may { width: auto; }
+.nm-table { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.nm-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.nm-table th, .nm-table td { padding: 8px 10px; text-align: right; white-space: nowrap; border-top: 1px solid var(--line); }
+.nm-table th { border-top: 0; color: var(--muted); font-weight: 600; }
+.nm-table th:first-child, .nm-table td:first-child { text-align: left; }

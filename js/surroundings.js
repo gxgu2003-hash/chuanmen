@@ -85,8 +85,9 @@ const DRAW = {
 // wild: the few trees that stand on the grass. Returns set(kind); drawn when it is first asked for.
 export function surroundings(root, ground, wild, out = 0) {
   let now = 'grass', drawn = null;
-  const wide = new THREE.CircleGeometry(88, 64), usual = ground.geometry, grass = ground.material;
-  return (kind) => {
+  const wide = new THREE.CircleGeometry(88, 64), usual = ground.geometry, // the round lawn
+    grass = ground.material;
+  function set(kind) {
     kind = isAround(kind) ? kind : 'grass';
     if (kind === now) return;
     now = kind;
@@ -97,5 +98,7 @@ export function surroundings(root, ground, wild, out = 0) {
     drawn = group(root); drawn.userData.noBake = drawn.userData.around = true;
     more = out; DRAW[kind](drawn, rng(5)); bakeStatic(drawn);
     drawn.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); // far from the light of the room
-  };
+  }
+  set.room = (more) => { if (more === out) return; out = more; const was = now; if (was !== 'grass') { now = 'grass'; set(was); } }; // more or less space in the middle
+  return set;
 }

@@ -8,7 +8,8 @@
 --                                        with what is filed there);
 --                                        may leave notes and replies, ask for a time, water the garden, wave
 --   owner of a house                     changes everything in that house, and only there
---   admin (the first person to join)     also makes invite codes
+--   admin (the first person to join)     also makes invite codes, answers feedback, and sees how it all goes in numbers (never what
+--                                        is private: counts only)
 
 -- ---------- people, houses, invitations ----------
 create table if not exists public.members (
@@ -28,6 +29,13 @@ create table if not exists public.invites (
   created_at timestamptz not null default now()
 );
 
+-- An invitation belongs to whoever made it (null: made before that was kept, by the admin); a new member remembers who brought them.
+alter table public.invites add column if not exists by uuid references public.members (user_id) on delete cascade;
+alter table public.members add column if not exists invited_by uuid references public.members (user_id) on delete set null;
+-- How many friends every member may bring; 0: only the admin invites. Changed by the admin only (set_member_invites).
+create table if not exists public.settings (key text primary key, value int not null);
+insert into public.settings values ('member_invites', 0) on conflict do nothing;
+
 create or replace function public.is_member() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.members where user_id = auth.uid())
@@ -44,29 +52,54 @@ $$;
 -- Joining with an invite code makes the member and their house. Joining twice gives the same house.
 create or replace function public.join_village(p_code text, p_name text) returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare w uuid; first boolean;
+declare w uuid; first boolean; host uuid;
 begin
   if auth.uid() is null then raise exception 'not logged in'; end if;
   select id into w from public.worlds where owner = auth.uid();
   if w is not null then return w; end if;
-  update public.invites set uses_left = uses_left - 1 where code = upper(btrim(p_code)) and uses_left > 0;
+  update public.invites set uses_left = uses_left - 1 where code = upper(btrim(p_code)) and uses_left > 0 returning by into host;
   if not found then raise exception 'bad code'; end if;
   lock table public.members in share row exclusive mode;
   first := not exists (select 1 from public.members);
-  insert into public.members (user_id, name, is_admin) values (auth.uid(), btrim(p_name), first);
+  insert into public.members (user_id, name, is_admin, invited_by) values (auth.uid(), btrim(p_name), first, coalesce(host, (select user_id from public.members where is_admin limit 1)));
   insert into public.worlds (owner) values (auth.uid()) returning id into w;
   return w;
 end $$;
 
--- The admin makes a fresh code; older codes stop working.
+-- The admin makes a fresh code; the admin's older codes stop working.
 create or replace function public.new_invite(p_uses int default 10) returns text
 language plpgsql security definer set search_path = '' as $$
 declare c text := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
 begin
   if not public.is_admin() then raise exception 'admin only'; end if;
-  delete from public.invites where true;
-  insert into public.invites (code, uses_left) values (c, least(greatest(p_uses, 1), 50));
+  delete from public.invites where by is null or by = auth.uid();
+  insert into public.invites (code, uses_left, by) values (c, least(greatest(p_uses, 1), 50), auth.uid());
   return c;
+end $$;
+-- My own code: the admin's, or a member's as long as members may bring friends (null when they may not).
+create or replace function public.my_invite() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare may int; r public.invites;
+begin
+  if not public.is_member() then return null; end if;
+  if public.is_admin() then select * into r from public.invites where by is null or by = auth.uid() order by created_at desc limit 1;
+  else
+    select value into may from public.settings where key = 'member_invites';
+    if coalesce(may, 0) = 0 then return null; end if;
+    may := greatest(may - (select count(*) from public.members where invited_by = auth.uid()), 0);
+    lock table public.invites in share row exclusive mode;
+    update public.invites set uses_left = may where by = auth.uid() returning * into r;
+    if not found then insert into public.invites (code, uses_left, by) values (upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)), may, auth.uid()) returning * into r; end if;
+  end if;
+  return case when r.code is null then null else jsonb_build_object('code', r.code, 'uses_left', r.uses_left) end;
+end $$;
+create or replace function public.set_member_invites(n int) returns int
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  update public.settings set value = least(greatest(n, 0), 20) where key = 'member_invites';
+  delete from public.invites where by in (select user_id from public.members where not is_admin); -- made again by my_invite, with the new number
+  return least(greatest(n, 0), 20);
 end $$;
 
 -- ---------- what is in a house (JSON documents, so new fields need no migration) ----------
@@ -176,15 +209,85 @@ $$;
 create table if not exists public.counters (
   world uuid not null references public.worlds (id) on delete cascade, key text not null,
   value bigint not null default 0, primary key (world, key));
+-- Who waved, once a day at most: the owner of the house reads it in the messages.
+create table if not exists public.waves (
+  world uuid not null references public.worlds (id) on delete cascade,
+  person uuid not null references public.members (user_id) on delete cascade,
+  day date not null, at timestamptz not null default now(), primary key (world, person, day));
 create or replace function public.bump_counter(w uuid, k text) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare v bigint;
 begin
   if not public.is_member() then raise exception 'members only'; end if;
   if k not in ('water', 'waves') then raise exception 'unknown counter'; end if;
+  if k = 'waves' then
+    if public.owns_world(w) then return coalesce((select value from public.counters where world = w and key = k), 0); end if; -- waving at myself
+    insert into public.waves (world, person, day) values (w, auth.uid(), (now() at time zone 'utc')::date) on conflict (world, person, day) do update set at = now();
+  end if;
   insert into public.counters as c (world, key, value) values (w, k, 1)
     on conflict (world, key) do update set value = c.value + 1 returning value into v;
   return v;
+end $$;
+
+-- ---------- feedback about 串门 itself: members write, the admin answers ----------
+create table if not exists public.feedback (
+  id uuid primary key default gen_random_uuid(),
+  author uuid not null default auth.uid() references public.members (user_id) on delete cascade,
+  kind text not null check (kind in ('idea', 'bug', 'praise', 'other')),
+  text text not null check (char_length(btrim(text)) between 1 and 1000),
+  page text check (char_length(page) <= 200),            -- where they were, and on what kind of device
+  created_at timestamptz not null default now(),
+  status text not null default 'new' check (status in ('new', 'planned', 'done', 'no')),
+  answer text check (char_length(answer) <= 500), answered_at timestamptz
+);
+
+-- ---------- how it all goes: only days and counts, never what somebody wrote or looked at inside a house ----------
+-- One row for every person, house and day. times: how often, with at least half an hour between two visits.
+create table if not exists public.visits (
+  world uuid not null references public.worlds (id) on delete cascade,
+  person uuid not null references public.members (user_id) on delete cascade,
+  day date not null, times int not null default 1, last_at timestamptz not null default now(), primary key (world, person, day));
+create index if not exists visits_person on public.visits (person, day);
+create or replace function public.came(w uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() or not exists (select 1 from public.worlds where id = w) then return; end if;
+  insert into public.visits as v (world, person, day) values (w, auth.uid(), (now() at time zone 'utc')::date)
+    on conflict (world, person, day) do update set times = v.times + 1, last_at = now() where v.last_at < now() - interval '30 minutes';
+end $$;
+-- Buttons for things that do not exist yet: who would like them.
+create table if not exists public.wants (
+  person uuid not null default auth.uid() references public.members (user_id) on delete cascade,
+  what text not null check (what in ('subscribe', 'hire')), at timestamptz not null default now(), primary key (person, what));
+
+-- For the admin: one line per member, the last weeks day by day, and what the AI cost (js/admin/numbers.js makes the page of it).
+-- back1, back4: came back in the days 7 to 13, and 22 to 28, after joining. AI in millionths of a dollar.
+create or replace function public.numbers() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  return jsonb_build_object('today', (now() at time zone 'utc')::date, 'cap', public.ai_cap(), 'member_invites', (select value from public.settings where key = 'member_invites'),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('name', m.name, 'admin', m.is_admin, 'joined', j.d,
+        'house', m.is_admin or exists (select 1 from public.site s where s.world = w.id and s.id = 'house'),
+        'stories', (select count(*) from public.posts p where p.world = w.id and p.data -> 'draft' is distinct from 'true'::jsonb) + (select count(*) from public.things t where t.world = w.id and coalesce(t.data ->> 'text', '') <> ''),
+        'houses', (select count(distinct v.world) from public.visits v where v.person = m.user_id and v.world <> w.id),
+        'visits', (select coalesce(sum(v.times), 0) from public.visits v where v.person = m.user_id and v.world <> w.id),
+        'guests', (select coalesce(sum(v.times), 0) from public.visits v where v.world = w.id and v.person <> m.user_id),
+        'days', (select count(distinct v.day) from public.visits v where v.person = m.user_id),
+        'last', (select max(v.day) from public.visits v where v.person = m.user_id),
+        'back1', exists (select 1 from public.visits v where v.person = m.user_id and v.day - j.d between 7 and 13),
+        'back4', exists (select 1 from public.visits v where v.person = m.user_id and v.day - j.d between 22 and 28),
+        'left', (select count(*) from public.notes n where n.author = m.user_id and n.world <> w.id),
+        'brought', (select count(*) from public.members b where b.invited_by = m.user_id and b.user_id <> m.user_id),
+        'subscribe', exists (select 1 from public.wants x where x.person = m.user_id and x.what = 'subscribe'),
+        'ai', (select coalesce(sum(a.used), 0) from public.ai_usage a where a.member = m.user_id)) order by m.created_at), '[]')
+      from public.members m join public.worlds w on w.owner = m.user_id cross join lateral (select (m.created_at at time zone 'utc')::date as d) j),
+    'days', (select jsonb_agg(jsonb_build_object('day', g.d::date,
+        'people', (select count(distinct v.person) from public.visits v where v.day = g.d::date),
+        'visits', (select coalesce(sum(v.times), 0) from public.visits v join public.worlds w on w.id = v.world where v.day = g.d::date and w.owner <> v.person),
+        'joined', (select count(*) from public.members m where (m.created_at at time zone 'utc')::date = g.d::date)) order by g.d desc)
+      from generate_series((now() at time zone 'utc')::date - 27, (now() at time zone 'utc')::date, interval '1 day') g (d)),
+    'ai', (select coalesce(jsonb_object_agg(to_char(x.month, 'YYYY-MM'), x.used), '{}') from (select month, sum(used) as used from public.ai_usage group by month) x));
 end $$;
 
 -- ---------- messages: everything somebody left in my house, and every answer to what I left anywhere ----------
@@ -208,20 +311,29 @@ language sql stable security invoker set search_path = '' as $$
       case when w.owner = me.id then b.created_at else b.answered_at end, null, b.id, true, b.slot, b.status, b.status <> 'pending'
     from me, public.bookings b join public.worlds w on w.id = b.world join public.members o on o.user_id = w.owner
     where (w.owner = me.id and b.person <> me.id) or (b.person = me.id and w.owner <> me.id and b.status <> 'pending' and b.answered_at is not null)
+    union all
+    select 'wave-' || v.person || '-' || v.day, 'wave', v.world, true, null, a.name, null, v.at, null, null, true, null, null, true
+    from me, public.waves v join public.worlds w on w.id = v.world join public.members a on a.user_id = v.person where w.owner = me.id
+    union all
+    select f.id::text, 'feedback', null, f.author <> me.id, null, a.name, case when f.author = me.id then f.answer else f.text end,
+      case when f.author = me.id then f.answered_at else f.created_at end, null, f.id::text, true, null, f.status, f.answered_at is not null
+    from me, public.feedback f join public.members a on a.user_id = f.author
+    where (f.author <> me.id and public.is_admin()) or (f.author = me.id and f.answered_at is not null)
     order by at desc limit 200)
   select coalesce(jsonb_agg(to_jsonb(s) || jsonb_build_object(
     'object', p.data ->> 'object', 'gone', s.kind = 'post' and p.id is null or s.kind = 'idea' and i.id is null,
-    'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', q.text), 80)) order by s.at desc), '[]')
+    'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', q.text, b.text), 80)) order by s.at desc), '[]')
   from said s
     left join public.posts p on s.kind = 'post' and p.world = s.world and p.id = s.ref
     left join public.ideas i on s.kind = 'idea' and i.world = s.world and i.id = s.ref
     left join public.notes q on s.kind = 'note' and q.world = s.world and q.id = s.ref
+    left join public.feedback b on s.kind = 'feedback' and b.id::text = s.ref
   where public.is_member()
 $$;
 
 -- ---------- who may use what ----------
 do $$ declare t text; begin
-  foreach t in array array['members','worlds','invites','posts','ideas','site','things','notes','availability','bookings','counters'] loop
+  foreach t in array array['members','worlds','invites','posts','ideas','site','things','notes','availability','bookings','counters','waves','feedback','wants'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select on public.%I to authenticated', t);
@@ -234,9 +346,15 @@ grant update (color, pos, normal, found, read, published) on public.notes to aut
 grant delete on public.notes, public.bookings to authenticated;
 grant insert (id, world, slot, name, contact, topic) on public.bookings to authenticated;
 grant update (status, answer, answered_at) on public.bookings to authenticated;
+grant insert (kind, text, page) on public.feedback to authenticated;
+grant update (status, answer, answered_at) on public.feedback to authenticated;
+grant delete on public.feedback to authenticated;
+grant insert (what) on public.wants to authenticated;
+alter table public.visits enable row level security; alter table public.settings enable row level security; -- no table for anybody, only through functions
+revoke all on public.visits, public.settings from anon, authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','my_invite()','set_member_invites(int)','came(uuid)','numbers()','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -284,6 +402,21 @@ create policy "manage" on public.notes for update to authenticated using (public
 drop policy if exists "delete" on public.notes;
 create policy "delete" on public.notes for delete to authenticated using (public.owns_world(world) or author = auth.uid());
 
+drop policy if exists "read" on public.waves;
+create policy "read" on public.waves for select to authenticated using (public.owns_world(world) or person = auth.uid());
+drop policy if exists "read" on public.wants;
+create policy "read" on public.wants for select to authenticated using (person = auth.uid());
+drop policy if exists "add" on public.wants;
+create policy "add" on public.wants for insert to authenticated with check (public.is_member() and person = auth.uid());
+drop policy if exists "read" on public.feedback;
+create policy "read" on public.feedback for select to authenticated using (public.is_member() and (author = auth.uid() or public.is_admin()));
+drop policy if exists "add" on public.feedback;
+create policy "add" on public.feedback for insert to authenticated with check (public.is_member() and author = auth.uid());
+drop policy if exists "answer" on public.feedback;
+create policy "answer" on public.feedback for update to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "delete" on public.feedback;
+create policy "delete" on public.feedback for delete to authenticated using (author = auth.uid() or public.is_admin());
+
 drop policy if exists "read" on public.bookings;
 create policy "read" on public.bookings for select to authenticated using (public.owns_world(world) or person = auth.uid());
 drop policy if exists "add" on public.bookings;
@@ -316,13 +449,13 @@ create policy "media delete" on storage.objects for delete to authenticated
 
 -- ---------- visitors without an account ----------
 -- They get no table at all, only what this function hands out: the open part of one house, and only to somebody who has its link
--- (house ids cannot be guessed or listed) or a valid invite code, which leads to the admin's house. Private scenes, drafts, sticky
+-- (house ids cannot be guessed or listed) or a valid invite code, which leads to the house of whoever sent it. Private scenes, drafts, sticky
 -- notes, replies to ideas, bookings and the list of members are never in it. It writes nothing.
 create or replace function public.visit(p_world uuid, p_code text default null) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with here as (
     select w.id, w.owner, m.name, m.is_admin from public.worlds w join public.members m on m.user_id = w.owner
-    where w.id = p_world or (p_world is null and m.is_admin and exists (select 1 from public.invites where code = upper(btrim(p_code)) and uses_left > 0))
+    where w.id = p_world or (p_world is null and exists (select 1 from public.invites i where i.code = upper(btrim(p_code)) and i.uses_left > 0 and (i.by = w.owner or (i.by is null and m.is_admin))))
     order by w.created_at limit 1)
   select jsonb_build_object('id', h.id, 'owner', h.owner, 'name', h.name, 'admin', h.is_admin,
     'posts', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'data', p.data) order by p.id), '[]') from public.posts p where p.world = h.id and public.post_open(h.id, p.id)),
@@ -392,4 +525,4 @@ grant execute on function public.ai_take(uuid, bigint), public.ai_settle(uuid, d
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
   where not exists (select 1 from public.invites) and not exists (select 1 from public.members);
-select code as "邀请码", uses_left as "还能用几次" from public.invites;
+select code as "邀请码", uses_left as "还能用几次" from public.invites where by is null or by in (select user_id from public.members where is_admin);

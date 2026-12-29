@@ -45,9 +45,13 @@ export async function readThing({ files = [], text = '' }, what = 'item') {
   let t, images;
   try { images = await toImages(files.slice(0, MAX_THING_PHOTOS), 1280, 0.82); } catch { throw new Error(SAY_THING.bad_image); }
   try { t = (await askRoom({ step: 'thing', what, ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
+  return thingOf(t, what, !files.length);
+}
+// The shapes of one thing, checked. words: it was described, not photographed.
+export function thingOf(t, what, words) {
   const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
   const parts = t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => (pet ? { ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' } : x))) : [];
-  if (!parts.length) throw unclear(what, !files.length);
+  if (!parts.length) throw unclear(what, words);
   return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
 }
 
@@ -82,6 +86,13 @@ export async function readRoom(files, text, onStep = () => {}, place = '') {
   let images;
   try { images = await toImages(files.slice(0, MAX_PHOTOS), 1568, 0.8); } catch { throw problem({ message: 'bad_image' }); }
   return makeRoom({ images, text: text.trim().slice(0, 1900) || undefined, place }, onStep);
+}
+// A whole room in one piece, as somebody's own AI writes it (own-ai.js): the plan, with the shapes inside every item.
+export function roomOf(plan) {
+  if (!plan?.is_room || !Array.isArray(plan.items) || !plan.items.length) throw problem({ message: 'not_a_room' }, true);
+  const room = layOut({ ...plan, items: plan.items.filter((i) => i && typeof i === 'object') }), given = plan.items.filter((i) => i && typeof i === 'object');
+  room.items.forEach((it, i) => { const parts = cleanParts(given[i].parts, it.dim, room.mats); if (parts.length) it.parts = parts; });
+  return { ...room, simple: 0 };
 }
 export const roomFromWords = (text, onStep = () => {}, place = '') => makeRoom({ text: text.slice(0, 1900), place }, onStep);
 

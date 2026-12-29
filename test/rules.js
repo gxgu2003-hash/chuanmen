@@ -106,12 +106,29 @@ const book = (id, slot = '2027-01-02T10') => `insert into bookings (id, world, s
 check('closed hour', !!(await as(C, book('b0', '2027-01-02T11'))).err); check('book', !(await as(C, book('b1'))).err); check('taken hour', !!(await as(D, book('b2'))).err);
 check('others do not see who', no(await as(D, 'select * from bookings'))); check('but see taken', (await as(D, `select taken_slots('${WA}')`)).rows.length === 1);
 check('guest cannot accept', no(await as(C, `update bookings set status = 'accepted'`))); r = tell(await inbox(A)); check('booking arrives', r === 'booking:b1', r); check('no answer yet', !(await inbox(C)).length); check('owner declines', (await as(A, `update bookings set status = 'declined', answer = '改天', answered_at = now()`)).n === 1); box = await inbox(C); check('the answer arrives', box.length === 1 && box[0].text === '改天' && box[0].status === 'declined', box); check('free again', !(await as(D, book('b3'))).err);
+// waves carry a name, feedback goes to the admin, visits are only counted
+await as(C, `select bump_counter('${WA}', 'waves')`); await as(C, `select bump_counter('${WA}', 'waves')`); await as(A, `select bump_counter('${WA}', 'waves')`);
+r = (await inbox(A)).filter((m) => m.kind === 'wave'); check('a wave with a name, once a day, not my own', r.length === 1 && r[0].who === '小友' && r[0].here && r[0].world === WA, r); check('waves: only for that house', no(await as(D, 'select * from waves')) && !(await inbox(D)).some((m) => m.kind === 'wave'));
+check('no fake wave', !!(await as(C, `insert into waves (world, person, day) values ('${WA}', '${D}', '2026-01-01')`)).err);
+const fb = (who, text, more = '') => as(who, `insert into feedback (kind, text${more ? ', author' : ''}) values ('idea', '${text}'${more})`);
+check('feedback', !(await fb(C, '加一个天窗')).err); check('feedback: no fake author', !!(await fb(C, 'x', `, '${D}'`)).err); check('feedback: not a member', !!(await fb(X, 'x')).err && !!(await fb(null, 'x')).err); check('feedback: not empty', !!(await fb(C, '  ')).err);
+check('feedback: others do not see it', no(await as(D, 'select * from feedback'))); check('feedback: the writer does', (await as(C, 'select * from feedback')).rows.length === 1); check('feedback: only the admin answers', no(await as(C, `update feedback set answer = 'x'`)) && no(await as(D, `update feedback set status = 'done'`))); check('feedback: nobody changes the words', !!(await as(A, `update feedback set text = 'x'`)).err);
+r = (await inbox(A)).find((m) => m.kind === 'feedback'); check('feedback reaches the admin', r?.here && r.text === '加一个天窗' && !r.answered, r); check('feedback: not other owners', !(await inbox(D)).some((m) => m.kind === 'feedback') && !(await inbox(C)).some((m) => m.kind === 'feedback'));
+check('feedback: answered', (await as(A, `update feedback set status = 'planned', answer = '好主意', answered_at = now()`)).n === 1); r = (await inbox(C)).find((m) => m.kind === 'feedback'); check('feedback: the answer comes back', r && !r.here && r.text === '好主意' && r.about === '加一个天窗' && r.status === 'planned', r);
+for (const w of [WA, WA, WC]) await as(C, `select came('${w}')`); check('came: nowhere', !(await as(C, `select came('${D}')`)).err); await as(X, `select came('${WA}')`); check('came: no account', !!(await as(null, `select came('${WA}')`)).err);
+for (const u of [A, C, X, null]) check('visits are nobody\'s table', !!(await as(u, 'select * from visits')).err && !!(await as(u, 'select * from settings')).err);
+await as(C, `insert into wants (what) values ('subscribe')`); check('wants: only mine', no(await as(A, 'select * from wants')) && !!(await as(C, `insert into wants (what, person) values ('hire', '${D}')`)).err);
+for (const u of [C, D, X, null]) check('numbers: admin only', !!(await as(u, 'select numbers()')).err);
+await db.query(`insert into visits (world, person, day) select $1, $2, (now() at time zone 'utc')::date + d from unnest(array[7, 25]) d`, [WA, D]);
+r = (await as(A, 'select numbers() v')).rows?.[0].v; const line = (n) => r?.people.find((p) => p.name === n);
+check('numbers: visits', line('小友')?.houses === 1 && line('小友').visits === 1 && line('小友').days === 1 && line('小友').subscribe && !line('小友').back1, line('小友')); check('numbers: came back', line('丁')?.back1 && line('丁').back4 && !line('丁').subscribe, line('丁'));
+check('numbers: the rest', r.people.length === 3 && r.people[0].admin && r.people[0].brought === 2 && r.people[0].guests === 3 && r.days.length === 28 && r.days[0].joined === 3 && r.days[0].visits === 1, r); check('numbers: no words, no ids', !JSON.stringify(r).includes('天窗') && !JSON.stringify(r).includes(C) && !JSON.stringify(r).includes('@'));
 check('water', Number((await as(C, `select bump_counter('${WA}', 'water') v`)).rows?.[0].v) === 1); check('other key', !!(await as(C, `select bump_counter('${WA}', 'x')`)).err); check('counter not writable', !!(await as(C, `update counters set value = 99`)).err);
 
 const put = (who, folder, size = 1) => as(who, `insert into storage.objects (bucket_id, name, metadata) values ('media', '${folder}/f', '{"size":${size}}')`);
 check('own photo', !(await put(C, C, 200e6)).err); check('full', !!(await put(C, C)).err); check('not into my folder', !!(await put(C, A)).err); check('friend sees photo', (await as(A, 'select * from storage.objects')).rows.length === 1); check('friend cannot delete it', no(await as(A, 'delete from storage.objects')));
 
-for (const t of ['members', 'worlds', 'invites', 'posts', 'ideas', 'site', 'things', 'notes', 'availability', 'bookings', 'counters', 'storage.objects']) {
+for (const t of ['members', 'worlds', 'invites', 'posts', 'ideas', 'site', 'things', 'notes', 'availability', 'bookings', 'counters', 'waves', 'feedback', 'wants', 'storage.objects']) {
   check('no code, no ' + t, no(await as(X, `select * from ${t}`))); check('stranger, no ' + t, no(await as(null, `select * from ${t}`)));
 }
 check('no code: taken', no(await as(X, `select taken_slots('${WA}')`))); check('no code: water', !!(await as(X, `select bump_counter('${WA}', 'water')`)).err);
@@ -128,4 +145,11 @@ check('no negative take', !!(await as(S, 'select ai_take($1, -5)', [C])).err);
 for (const u of [A, C, X, null]) check('members cannot touch the books', !!(await as(u, `select ai_take('${C}', 1)`)).err && !!(await as(u, `select ai_settle('${C}', '${new Date().toISOString().slice(0, 10)}', -1)`)).err && !!(await as(u, 'select * from ai_usage')).err && !!(await as(u, `update ai_usage set used = 0`)).err);
 check('no code: no allowance', !(await left(X)));
 const next = (await as(A, 'select new_invite() c')).rows?.[0].c; check('new code', next && next !== code); check('old code dead', !!(await as(X, `select join_village('${code}', 'x')`)).err);
+// members bring friends only when the admin allows it
+const mine = async (u) => (await as(u, 'select my_invite() v')).rows?.[0].v, E = '00000000-0000-4000-8000-000000000005'; await db.query(`insert into auth.users (id, email) values ($1, '5@x.test')`, [E]);
+check('at first only the admin', !(await mine(C)) && (await mine(A))?.code === next && !(await mine(X))); check('only the admin allows it', !!(await as(C, 'select set_member_invites(3)')).err && !!(await as(null, 'select set_member_invites(3)')).err);
+await as(A, 'select set_member_invites(1)'); r = await mine(C); check('a code of their own', r?.uses_left === 1 && r.code !== next && (await mine(C)).code === r.code, r); check('others do not see it', no(await as(D, 'select * from invites')));
+check('it leads to their house', (await visit(null, null, r.code))?.id === WC); check('a friend joins', !(await as(X, `select join_village('${r.code}', '新')`)).err && (await db.query('select invited_by from members where user_id = $1', [X])).rows[0].invited_by === C);
+check('used up', (await mine(C)).uses_left === 0 && !!(await as(E, `select join_village('${r.code}', 'x')`)).err); const last = (await as(A, 'select new_invite() c')).rows[0].c; check('the admin\'s new code leaves theirs', (await mine(C)).code === r.code && (await mine(A)).code === last);
+await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more', r.uses_left === 1, r); await as(A, 'select set_member_invites(0)'); check('switched off: dead', !(await mine(C)) && !!(await as(E, `select join_village('${r.code}', 'x')`)).err);
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);
