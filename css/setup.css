@@ -26,6 +26,8 @@ body.at-setup .loading { display: none; }
 .su-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
 .su-photo, .su-add { position: relative; aspect-ratio: 1; border-radius: 12px; background: center / cover no-repeat var(--paper); }
 .su-photo button { position: absolute; right: 4px; top: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--scrim); color: var(--scrim-ink); font-size: 18px; line-height: 1; cursor: pointer; }
+.su-photos--small { grid-template-columns: repeat(auto-fill, 56px); gap: 6px; margin: 12px 0 0; }
+.su-photos--small .su-photo { border-radius: 8px; }
 .su-add { display: grid; place-content: center; justify-items: center; gap: 2px; border: 1.5px dashed var(--line); color: var(--muted); font: 13px var(--font-body); cursor: pointer; }
 .su-add:first-child { grid-column: 1 / -1; aspect-ratio: 5 / 2; }
 .su-add b { color: var(--accent); font-size: 26px; font-weight: 500; line-height: 1; }

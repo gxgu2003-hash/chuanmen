@@ -94,6 +94,7 @@ async function storage(req, path, q) {
 }
 // The photo AI (supabase/functions/read-room) with a made-up answer; switched on with /test/ai.
 let translate = false, translated = 0, aiPrice = 1000, ai = false, thingFails = false;
+const asked = []; // what the made-up AI was asked, for tests: /test/asked
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
@@ -112,6 +113,12 @@ async function functions(req) {
     return json({ brief: { is_room: true, understood: '你想要一个能安静待着的地方。', name: '小书房', questions: ask ? [{ ask: '主要用来做什么？', options: ['看书', '工作', '发呆'] }, { ask: '喜欢什么光线？', options: ['明亮', '昏黄'] }, { ask: '一定要有什么？', options: [] }, { ask: '第四个', options: ['不该出现'] }] : [],
       description: ask ? '' : `安静的小房间，米色的墙，木地板。${(answers || []).map((x) => x.answer).join('，')}` } });
   }
+  if (step === 'look') {
+    if (!['room', 'item', 'pet'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
+    asked.push({ step, what, photos: images?.length || 0, text }); await wait(400);
+    return json({ look: thingFails ? { found: false, name: '', description: '' } : { found: true, name: what === 'room' ? '卧室' : what === 'pet' ? '' : '水杯', description: `${what === 'room' ? '一间明亮的卧室，白墙，木地板，床靠着北墙。' : what === 'pet' ? '一只金色的短毛狗，腿和尾巴尖是白的。' : '一个蓝色的陶瓷水杯，右边有把手，高约 10 厘米。'}${text ? `主人说：${text}` : ''}` } });
+  }
+  asked.push({ step, what, photos: images?.length || 0, text });
   if (text !== undefined && !text.trim()) return json({ error: 'bad_text' }, 400);
   if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
@@ -137,6 +144,7 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
     if (pathname === '/test/invite') return json(await one('select code from invites'));
     if (pathname === '/test/mail') return json((mailer = q.get('on') === '1'));
     if (pathname === '/test/confirm') return json(waiting.delete(q.get('email')));
+    if (pathname === '/test/asked') return json(asked);
     if (pathname === '/test/thing') return json((thingFails = q.get('fails') === '1'));
     if (pathname === '/test/translate') return json(q.has('on') ? (translate = q.get('on') === '1') : translated); // without on: how often it was asked
     if (pathname === '/test/price') return json((aiPrice = +q.get('micro')));

@@ -17,7 +17,7 @@ import { SIDE_STYLES } from './walls.js';
 import { AROUND } from './surroundings.js';
 import { outdoor, BALCONY, defaultsOutside } from './starter.js';
 import { SIZES, WALLS, FLOORS, PIECES, pieceById, defaults, standardOpenings, makeHouse } from './starter.js';
-import { readRoom, readWish, roomFromWords, canRead, MAX_PHOTOS, MAX_WISH } from './from-photos.js';
+import { readRoom, readLook, readWish, roomFromWords, canRead, MAX_PHOTOS, MAX_WISH, MAX_NOTE } from './from-photos.js';
 import { isOwnRoom } from './own-room.js';
 
 const ICON = {
@@ -83,7 +83,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   const place = () => (!said ? '' : out ? 'outdoor' : 'indoor'); // not said: the AI finds out
 
   /* ---------- 2a. photos ---------- */
-  let picked = []; // { file, src }
+  let picked = [], note = '', seenFor = ''; // { file, src }; what the owner adds in words; which photos and words the description is about
   function photos() {
     const seen = () => (out ? '拍到地面、栏杆或围栏、大件东西，还有外面的风景' : '拍到墙、地板、窗户、门和大件家具'), what2 = h('li', {}, seen());
     const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => {
@@ -92,7 +92,9 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       picked.push(...more.slice(0, MAX_PHOTOS - picked.length).map((f) => ({ file: f, src: URL.createObjectURL(f) })));
       input.value = ''; paint();
     } });
-    const grid = h('div', { class: 'su-photos' }), go = mainBtn('开始生成', () => run((step) => readRoom(picked.map((p) => p.file), step, place()), photos, '正在看照片，认出里面的每样东西……')), note = h('p', { class: 'su-note', hidden: true });
+    const grid = h('div', { class: 'su-photos' }), go = mainBtn('下一步', look), warn = h('p', { class: 'su-note', hidden: true });
+    const words = h('textarea', { class: 'pn-input su-text', rows: 3, maxlength: MAX_NOTE, 'aria-label': '补充说明', placeholder: '想补充什么？可以不写。比如：床单其实是蓝色的，纸箱不要放进去，窗边多放一盆植物', oninput: () => { note = words.value; } });
+    words.value = note;
     function paint() {
       grid.replaceChildren(...picked.map((p, i) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }, h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.src); picked.splice(i, 1); paint(); } }, '×'))),
         ...(picked.length < MAX_PHOTOS ? [h('button', { type: 'button', class: 'su-add', onclick: () => input.click() }, h('b', {}, '＋'), picked.length ? '再加几张' : '选照片')] : []));
@@ -100,9 +102,21 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     }
     screen('su--photos', back(start), h('h2', {}, '上传照片'), whereRow(() => { what2.textContent = T(seen()); }),
       h('ul', { class: 'su-tips' }, h('li', {}, '全景照最好，或者站在四个角落各拍一张'), what2, h('li', {}, '收起有名字、地址的东西，人也别入镜')),
-      grid, input, note, go, h('p', { class: 'gate-small' }, '照片会发给 AI（Anthropic 的 Claude）看，用来搭场景。串门不保存这些照片。'));
+      grid, input, words, warn, go, h('p', { class: 'gate-small' }, 'AI 会先写一段描述给你看，你改好、点头了才开始搭。'), h('p', { class: 'gate-small' }, '照片会发给 AI（Anthropic 的 Claude）看，用来搭场景。串门不保存这些照片。'));
     paint();
-    notReady(note, go);
+    notReady(warn, go);
+  }
+  async function look() { // what the AI sees, in words
+    const about = JSON.stringify([picked.map((p) => p.src), note.trim(), place()]), files = picked.map((p) => p.file);
+    const check = () => agree(photos, (step) => readRoom(files, brief.description, step, place()), '正在照着照片和描述，认出里面的每样东西……', picked);
+    if (brief && seenFor === about) return check(); // nothing changed: keep what was corrected
+    const turn = ++thinking;
+    waiting('正在看照片，写一段描述给你核对', photos);
+    try {
+      const b = await readLook({ files, text: note }, 'room', place());
+      if (turn !== thinking) return;
+      brief = b; seenFor = about; check();
+    } catch (e) { if (turn !== thinking) return; console.warn(e); photos(); toast(e.message, 6000); }
   }
 
   /* ---------- 2b. a few words: first what they mean, then the room ---------- */
@@ -120,15 +134,16 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     typed(); notReady(note, go);
   }
   let thinking = 0;
+  const waiting = (title, cancel) => screen('su--work', h('h2', {}, title), h('div', { class: 'su-bar su-bar--idle' }, h('i')), h('p', { class: 'lg-msg', role: 'status' }, '一般十几秒。'),
+    h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { thinking++; cancel(); } }, '取消')));
   async function think(answers) {
     const turn = ++thinking;
-    screen('su--work', h('h2', {}, answers ? '正在写成完整的描述' : '正在想你要的是什么样'), h('div', { class: 'su-bar su-bar--idle' }, h('i')), h('p', { class: 'lg-msg', role: 'status' }, '一般十几秒。'),
-      h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { thinking++; words(); } }, '取消')));
+    waiting(answers ? '正在写成完整的描述' : '正在想你要的是什么样', words);
     try {
       const b = await readWish(wish, answers, place());
       if (turn !== thinking) return;
-      brief = b;
-      if (b.questions.length) questions(b); else agree();
+      brief = b; seenFor = '';
+      if (b.questions.length) questions(b); else agree(words, (step) => roomFromWords(brief.description, step, place()), '正在画平面图，想好每件家具放哪……');
     } catch (e) { if (turn !== thinking) return; console.warn(e); words(); toast(e.message, 6000); }
   }
   function questions({ understood, questions: list }) {
@@ -144,14 +159,17 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     screen('su--photos', back(words), h('h2', {}, list.length > 1 ? T`先问你 ${list.length} 个小问题` : '先问你一个小问题'), understood ? h('p', { class: 'lg-msg' }, understood) : null,
       list.map(block), mainBtn('下一步', () => think(answers())), h('p', { class: 'gate-small' }, '没选的，AI 会帮你定。'));
   }
-  function agree() {
+  // The description, to be corrected before anything is built. from: the screen before; job: the building.
+  function agree(from, job, doing, pics = []) {
     const box = h('textarea', { class: 'pn-input su-text su-text--long', rows: 9, maxlength: 1500, 'aria-label': '房间的描述' }), go = mainBtn('就这样，开始搭', () => {
       state.name = scene?.name || brief.name;
-      run((step) => roomFromWords(brief.description, step, place()), agree, '正在画平面图，想好每件家具放哪……');
+      run(job, () => agree(from, job, doing, pics), doing);
     });
     box.value = brief.description;
     box.addEventListener('input', () => { brief.description = box.value; go.disabled = !box.value.trim(); });
-    screen('su--photos', back(words), h('h2', {}, '我打算这样搭'), brief.understood ? h('p', { class: 'lg-msg' }, brief.understood) : null, box, h('p', { class: 'su-hint' }, '哪里不对，直接在上面改。'), go);
+    screen('su--photos', back(from), h('h2', {}, '我打算这样搭'), brief.understood ? h('p', { class: 'lg-msg' }, brief.understood) : null,
+      pics.length ? h('div', { class: 'su-photos su-photos--small' }, pics.map((p) => h('div', { class: 'su-photo', style: { backgroundImage: `url("${p.src}")` } }))) : null,
+      box, h('p', { class: 'su-hint' }, '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。'), go);
   }
 
   /* ---------- the AI at work, for photos and words ---------- */

@@ -29,7 +29,7 @@ import { createNoteFinder } from './find-note.js';
 import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
 import { PETS, COTTAGE } from './pets.js';
-import { readThing, canRead } from './from-photos.js';
+import { readThing, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
@@ -741,7 +741,7 @@ const editor = createRoomEditor({
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
-  photo: content.isCloud() ? { make: readThing, ready: canRead } : null,
+  photo: content.isCloud() ? { look: readLook, make: readThing, ready: canRead, max: MAX_THING_PHOTOS } : null,
   remake: content.isCloud() ? createRemake({ here: extra, scenes, ready: () => !editor.dirty() }) : null,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },

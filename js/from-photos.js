@@ -1,5 +1,6 @@
 // Photos of a room, or a description of one → the pieces of a house (starter.js: makeHouse). They go to our own server function
 // (supabase/functions/read-room), which shows them to Claude; 串门 does not keep them.
+// Before that the owner reads a description (readLook, readWish) and corrects it; it goes along with the photos.
 // Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
 // Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
 import { T } from './i18n.js';
@@ -19,19 +20,34 @@ const SAY_WORDS = { refusal: '这段描述处理不了，换个说法试试', no
 const problem = (e, words = false) => new Error((words && SAY_WORDS[e?.message]) || SAY[e?.message] || T('这次没生成好，再试一次'));
 export const canRead = () => askRoom({ step: 'hello' }).then((r) => !!r?.ready, () => false);
 
-// One thing, or one animal, from one to three photos or a description → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
+const toImages = async (files, max, quality) => { const out = []; for (const f of files) out.push((await shrinkImage(f, max, quality)).split(',')[1]); return out; };
+// What will be built, in words, for the owner to correct → { name, description }. what: 'room', 'item' or 'pet'. note: what the owner added.
+// Asks a small model: almost free, so a wrong guess is found before the real work is paid for.
+export const MAX_NOTE = 600;
+export async function readLook({ files = [], text = '' }, what, place = '') {
+  const note = text.trim().slice(0, MAX_NOTE), room = what === 'room', say = files.length ? SAY_THING : SAY_SAID;
+  let images, l;
+  try { images = await toImages(files.slice(0, room ? MAX_PHOTOS : MAX_THING_PHOTOS), room ? 1568 : 1280, 0.8); } catch { throw room ? problem({ message: 'bad_image' }) : new Error(T(SAY_THING.bad_image)); }
+  try { l = (await askRoom({ step: 'look', what, place, ...(images.length ? { images } : {}), ...(note ? { text: note } : {}) })).look; } catch (e) { throw !room && say[e?.message] ? new Error(say[e.message]) : problem(e); }
+  const description = typeof l?.description === 'string' ? l.description.trim().slice(0, room ? 1500 : 600) : '';
+  if (!l?.found || !description) throw room ? problem({ message: 'not_a_room' }) : unclear(what, !files.length);
+  return { name: String(l.name || '').trim().slice(0, 24), description };
+}
+const unclear = (what, words) => new Error(what === 'pet' ? (words ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里'))
+  : words ? T('没看懂要做什么，说说它是什么东西、长什么样') : T('没看清要做哪件东西。让它占满画面，再拍一张'));
+
+// One thing, or one animal, from one to three photos, a description, or both → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
 export const MAX_THING_PHOTOS = 3;
 const SAY_THING = { refusal: '这张照片处理不了，换一张试试', bad_image: '照片打不开或者太大，换一张试试' };
 const SAY_SAID = { refusal: '这段描述处理不了，换个说法试试', bad_text: '描述太长或者是空的，改一改再试' };
-export async function readThing(files, what = 'item') { // files: photos, or a description
-  const images = [], text = typeof files === 'string' ? files.slice(0, 600) : undefined, say = text ? SAY_SAID : SAY_THING;
-  if (!text) try { for (const f of [...files].slice(0, MAX_THING_PHOTOS)) images.push((await shrinkImage(f, 1280, 0.82)).split(',')[1]); } catch { throw new Error(SAY_THING.bad_image); }
-  let t;
-  try { t = (await askRoom({ step: 'thing', what, ...(text ? { text } : { images }) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
+export async function readThing({ files = [], text = '' }, what = 'item') {
+  const said = text.trim().slice(0, 600), say = files.length ? SAY_THING : SAY_SAID;
+  let t, images;
+  try { images = await toImages(files.slice(0, MAX_THING_PHOTOS), 1280, 0.82); } catch { throw new Error(SAY_THING.bad_image); }
+  try { t = (await askRoom({ step: 'thing', what, ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
   const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
   const parts = t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => (pet ? { ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' } : x))) : [];
-  if (!parts.length && text) throw new Error(pet ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看懂要做什么，说说它是什么东西、长什么样'));
-  if (!parts.length) throw new Error(pet ? T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里') : T('没看清要做哪件东西。让它占满画面，再拍一张'));
+  if (!parts.length) throw unclear(what, !files.length);
   return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
 }
 
@@ -61,18 +77,19 @@ export async function readWish(text, answers = null, place = '') {
   return out;
 }
 
-export async function readRoom(files, onStep = () => {}, place = '') {
-  const images = [];
-  try { for (const f of files.slice(0, MAX_PHOTOS)) images.push((await shrinkImage(f, 1568, 0.8)).split(',')[1]); } catch { throw problem({ message: 'bad_image' }); }
-  return makeRoom({ images, place }, onStep);
+// text: the description the owner agreed to
+export async function readRoom(files, text, onStep = () => {}, place = '') {
+  let images;
+  try { images = await toImages(files.slice(0, MAX_PHOTOS), 1568, 0.8); } catch { throw problem({ message: 'bad_image' }); }
+  return makeRoom({ images, text: text.trim().slice(0, 1900) || undefined, place }, onStep);
 }
 export const roomFromWords = (text, onStep = () => {}, place = '') => makeRoom({ text: text.slice(0, 1900), place }, onStep);
 
 async function makeRoom({ images, text, place }, onStep) {
   onStep('look', 0);
   let plan;
-  try { plan = (await askRoom({ step: 'room', place, images, text })).plan; } catch (e) { throw problem(e, !!text); }
-  if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' }, !!text);
+  try { plan = (await askRoom({ step: 'room', place, images, text })).plan; } catch (e) { throw problem(e, !images); }
+  if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' }, !images);
   const room = layOut(place ? { ...plan, place } : plan); // what the owner said counts
   onStep('build', 0, room);
   // the shapes: a few pieces per question, with only the photos they are in
