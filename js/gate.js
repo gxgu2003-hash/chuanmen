@@ -1,7 +1,7 @@
 // The way in. index.html loads this first. Strangers log in or sign up (login.js); a member whose house is not built yet
 // builds it (setup.js); everybody else goes straight into the house (main.js).
 // Logging in is needed once per device; after that the browser remembers it.
-import { T, langButton } from './i18n.js';
+import { T, t, langButton } from './i18n.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { showLogin, showSignUp, finishJoin, showSetPassword, invitedWith } from './login.js';
@@ -22,6 +22,12 @@ function atGate(...card) {
 
 const toLogin = () => h('a', { class: 'pn-btn pn-btn--main', href: invitedWith ? `index.html?join&code=${encodeURIComponent(invitedWith)}` : 'index.html?login' }, invitedWith ? '开个账号' : '登录');
 
+// What a scene is now, so the setup begins with the same: indoors or not, and what lies around.
+async function asItIs(house, id) {
+  const room = await content.loadRoom(id).catch(() => null);
+  return { outside: Object.values({ ...house?.sides, ...room?.sides }).some((s) => s !== 'wall'), around: room?.around || house?.around };
+}
+
 await content.ready;
 const a = content.account();
 if (content.isMember() || content.isGuest()) {
@@ -38,12 +44,13 @@ if (content.isMember() || content.isGuest()) {
     if (!scenes || (adding && scenes.list.length >= content.MAX_SCENES)) location.replace(content.sceneUrl());
     else {
       atGate();
-      const scene = adding ? { id: 's' + Date.now().toString(36), isNew: true } : { id, name: scenes.list.find((s) => s.id === id)?.name || '场景' };
-      (await import('./setup.js')).showSetup({ first: false, scene, scenes });
+      const from = adding && content.placesOf(scenes).find((p) => p !== 'home' && p === new URLSearchParams(location.search).get('from')); // takes the place of the garden …
+      const scene = adding ? { id: 's' + Date.now().toString(36), isNew: true, ...(from ? { from, name: t('scene.' + from) } : {}) } : { id, name: scenes.list.find((s) => s.id === id)?.name || '场景' };
+      (await import('./setup.js')).showSetup({ first: false, scene, scenes, now: from ? { outside: from === 'garden' } : adding ? {} : await asItIs(house, id) });
     }
-  } else if (mayBuild && !a.me.admin && (empty || asked)) {
+  } else if (mayBuild && (empty || asked)) {
     atGate();
-    (await import('./setup.js')).showSetup({ first: empty });
+    (await import('./setup.js')).showSetup({ first: empty, now: empty ? {} : await asItIs(house, '') });
   } else if (nothing) {
     atGate(h('h1', {}, content.canBeOwner() ? '访客现在什么也看不到' : T`${content.ownerName()}的家今天不开门`), h('p', { class: 'lg-msg' }, content.canBeOwner() ? '你把所有场景都设成了私密。' : '主人把场景都设成了私密，过几天再来吧。'),
       h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));

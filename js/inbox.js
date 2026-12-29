@@ -36,7 +36,7 @@ export function mountInbox(btn, arrive) {
     let only = '';
     const lists = h('div', { class: 'ib-list' }), tabs = h('div', { class: 'gate-tabs' });
     const paint = () => {
-      tabs.replaceChildren(...[['', '全部'], ['here', '别人留给我的'], ['away', '别人回复我的']].map(([id, name]) => h('button', { type: 'button', class: id === only ? 'on' : '', 'aria-pressed': String(id === only), onclick: () => { only = id; paint(); } }, name)));
+      tabs.replaceChildren(...[['', '全部'], ['here', '留给我的'], ['away', '回复我的']].map(([id, name]) => h('button', { type: 'button', class: id === only ? 'on' : '', 'aria-pressed': String(id === only), onclick: () => { only = id; paint(); } }, name)));
       const l = state.list.filter((m) => !only || (only === 'here') === m.here);
       lists.replaceChildren(...(l.length ? l.map(row) : [h('p', { class: 'lg-msg' }, '还没有消息。有人在你家留了话，或者回复了你，都会出现在这里。')]));
     };

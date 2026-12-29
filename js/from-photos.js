@@ -6,7 +6,9 @@ import { T } from './i18n.js';
 import { askRoom } from './content.js';
 import { shrinkImage } from './admin/editor.js';
 import { r3 } from './room.js';
-import { standardOpenings } from './starter.js';
+import { standardOpenings, outdoor } from './starter.js';
+import { isSide } from './walls.js';
+import { isAround } from './surroundings.js';
 
 export const MAX_PHOTOS = 8;
 const SAY = {
@@ -47,9 +49,9 @@ const MEANS = {
 // A wish in a few words → { understood, name, questions: [{ ask, options }], description }. Either up to three questions, or the
 // description. answers: null the first time; then a list of { ask, answer }, and no more questions come.
 export const MAX_WISH = 600;
-export async function readWish(text, answers = null) {
+export async function readWish(text, answers = null, place = '') {
   let b;
-  try { b = (await askRoom({ step: 'brief', text: text.slice(0, MAX_WISH), ...(answers ? { answers } : {}) })).brief; } catch (e) { throw problem(e, true); }
+  try { b = (await askRoom({ step: 'brief', place, text: text.slice(0, MAX_WISH), ...(answers ? { answers } : {}) })).brief; } catch (e) { throw problem(e, true); }
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   if (!b?.is_room) throw problem({ message: 'not_a_room' }, true);
   const questions = answers ? [] : (Array.isArray(b.questions) ? b.questions : []).slice(0, 3)
@@ -59,19 +61,19 @@ export async function readWish(text, answers = null) {
   return out;
 }
 
-export async function readRoom(files, onStep = () => {}) {
+export async function readRoom(files, onStep = () => {}, place = '') {
   const images = [];
   try { for (const f of files.slice(0, MAX_PHOTOS)) images.push((await shrinkImage(f, 1568, 0.8)).split(',')[1]); } catch { throw problem({ message: 'bad_image' }); }
-  return makeRoom({ images }, onStep);
+  return makeRoom({ images, place }, onStep);
 }
-export const roomFromWords = (text, onStep = () => {}) => makeRoom({ text: text.slice(0, 1900) }, onStep);
+export const roomFromWords = (text, onStep = () => {}, place = '') => makeRoom({ text: text.slice(0, 1900), place }, onStep);
 
-async function makeRoom({ images, text }, onStep) {
+async function makeRoom({ images, text, place }, onStep) {
   onStep('look', 0);
   let plan;
-  try { plan = (await askRoom({ step: 'room', images, text })).plan; } catch (e) { throw problem(e, !!text); }
+  try { plan = (await askRoom({ step: 'room', place, images, text })).plan; } catch (e) { throw problem(e, !!text); }
   if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' }, !!text);
-  const room = layOut(plan);
+  const room = layOut(place ? { ...plan, place } : plan); // what the owner said counts
   onStep('build', 0, room);
   // the shapes: a few pieces per question, with only the photos they are in
   const todo = room.items.map((it, i) => ({ i, it })), groups = [];
@@ -97,13 +99,14 @@ export function layOut(plan) {
   const mats = [], wallLen = (w) => (w === 'north' || w === 'south' ? size.w : size.l);
   const f = plan.floor || {}, color = hex(f.color, '#b98457');
   const look = { wall: hex(plan.wall_color, '#f1e8d6'), floor: ['boards', 'tiles'].includes(f.kind) ? { kind: f.kind, color } : color };
+  const sides = plan.place === 'outdoor' ? Object.fromEntries(Object.keys(IN).map((w) => [w, isSide(plan.sides?.[w]) ? plan.sides[w] : 'rail'])) : {}, around = isAround(plan.around) ? plan.around : 'grass';
   let doors = 0, wins = 0;
   const openings = (Array.isArray(plan.openings) ? plan.openings : []).slice(0, 10).filter((o) => IN[o?.wall] !== undefined).map((o) => {
     const door = o.kind === 'door', len = wallLen(o.wall), w = num(o.width, door ? 0.85 : 1.1, 0.3, len - 0.3), h = num(o.height, door ? 2 : 1.2, 0.3, size.h - 0.1);
     return { id: door ? (doors++ ? `door-${doors}` : 'door-front') : `win-${++wins}`, wall: o.wall, kind: door ? 'door' : 'window', u: r3(num(o.center, len / 2, w / 2 + 0.1, len - w / 2 - 0.1)), w: r3(w),
       sill: door ? 0 : r3(num(o.sill, 0.9, 0.05, size.h - h - 0.05)), h: r3(h), style: door ? 'wood' : ['two', 'grid', 'arch', 'round', 'tall'].includes(o.style) ? o.style : 'two', ...(o.curtain && !door ? { curtain: true } : {}) };
   });
-  if (!doors) openings.push(standardOpenings(size).find((o) => o.kind === 'door')); // a house needs a front door
+  if (!doors && !outdoor(sides)) openings.push(standardOpenings(size).find((o) => o.kind === 'door')); // a house needs a front door
   const items = [], covers = {}, taken = [], opened = new Set();
   const raw = (Array.isArray(plan.items) ? plan.items : []).slice(0, 30);
   raw.forEach((p, i) => {
@@ -143,7 +146,7 @@ export function layOut(plan) {
   });
   const desk = items.find((i) => i.type === 'desk'); // no computer in sight: the desk itself opens
   if (desk && !opened.has('computer')) desk.hs = 'computer';
-  return { size, look, openings, items, mats, covers, taken };
+  return { size, look, sides, around, openings, items, mats, covers, taken };
 }
 
 /* ---------------- shapes ---------------- */
@@ -181,6 +184,8 @@ export function simpleParts(type, w, h, d, m, mats) {
   if (type === 'sofa') return [box(w, h * 0.5, d, 0, h * 0.25, 0), box(w, h, d * 0.25, 0, h / 2, -d * 0.375), box(0.16, h * 0.7, d, -w / 2 + 0.08, h * 0.35, 0), box(0.16, h * 0.7, d, w / 2 - 0.08, h * 0.35, 0)];
   if (type === 'bookshelf') { const n = Math.max(1, Math.round(h / 0.36)); return [box(0.03, h, d, -w / 2 + 0.015, h / 2, 0), box(0.03, h, d, w / 2 - 0.015, h / 2, 0), box(w, h, 0.015, 0, h / 2, -d / 2 + 0.008), ...Array.from({ length: n + 1 }, (_, i) => box(w - 0.06, 0.025, d, 0, 0.0125 + ((h - 0.025) * i) / n, 0))]; }
   if (type === 'lamp') return [{ g: ['c', 0.5, 0.5, 1, 20], s: [r3(w * 0.7), 0.03, r3(d * 0.7)], at: [0, 0.015, 0], m }, { g: ['c', 0.5, 0.5, 1, 8], s: [0.025, r3(h * 0.8), 0.025], at: [0, r3(h * 0.4), 0], m }, { g: ['c', 0.35, 0.5, 1, 20], s: [w, r3(h * 0.22), d], at: [0, r3(h * 0.89), 0], m: matOf(mats, '#f6e7c4', 'glow') }];
+  if (type === 'planter') return [box(w, h * 0.45, d, 0, h * 0.225, 0), box(w * 0.92, 0.02, d * 0.86, 0, h * 0.46, 0, matOf(mats, '#5b4334')), ...Array.from({ length: Math.max(2, Math.round(w / 0.28)) }, (_, i, n = Math.max(2, Math.round(w / 0.28))) => ({ g: ['s', 0.5], s: [r3(Math.min(0.34, w / n)), r3(h * 0.5), r3(Math.min(0.34, d * 0.8))], at: [r3(((i + 0.5) / n - 0.5) * w * 0.9), r3(h * 0.7), 0], m: matOf(mats, i % 2 ? '#5f9c4a' : '#7dab63') }))];
+  if (type === 'tree') return [{ g: ['c', 0.4, 0.5, 1, 8], s: [r3(w * 0.16), r3(h * 0.5), r3(d * 0.16)], at: [0, r3(h * 0.25), 0], m: matOf(mats, '#7a5640') }, { g: ['s', 0.5], s: [w, r3(h * 0.62), d], at: [0, r3(h * 0.68), 0], m: matOf(mats, '#6a9e5a') }];
   if (type === 'plant') return [{ g: ['c', 0.5, 0.38, 1, 16], s: [r3(w * 0.5), r3(h * 0.3), r3(d * 0.5)], at: [0, r3(h * 0.15), 0], m: matOf(mats, '#b9704f') }, { g: ['s', 0.5], s: [w, r3(h * 0.7), d], at: [0, r3(h * 0.65), 0], m: matOf(mats, '#5f9c4a') }];
   if (['computer', 'tv'].includes(type)) return [box(w, h * 0.8, Math.min(d, 0.04), 0, h * 0.6, 0, dark()), box(w * 0.3, 0.02, d, 0, 0.01, 0, dark()), box(0.04, h * 0.25, 0.03, 0, h * 0.12, 0, dark())];
   return [box(w, h, d, 0, h / 2, 0)];

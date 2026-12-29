@@ -77,3 +77,4 @@ button.ib-row:hover { border-color: var(--ink); }
 .ib-row small { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12px; }
 .ib-row em { font-style: normal; font-weight: 600; color: var(--danger); }
 .ib-row em.wait { color: var(--accent); }
+.ib .gate-tabs { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }

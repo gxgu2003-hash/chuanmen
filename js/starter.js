@@ -45,6 +45,10 @@ export const PIECES = [
   { id: 'map', name: '旅行地图', does: '旅行', on: true, size: [0.76, 0.36, 0.03], walls: ['north', 'west', 'east'], hang: 1.75, keep: [['map', null, 0, 0, 0]] },
 ];
 export const pieceById = (id) => PIECES.find((p) => p.id === id);
+// Outdoors: at least one side is no wall.
+export const outdoor = (sides) => Object.values(sides || {}).some((s) => s !== 'wall');
+export const BALCONY = { north: 'wall', east: 'rail', south: 'rail', west: 'rail' }; // to begin with
+export const defaultsOutside = () => new Set(['table', 'plant', 'sofa']);
 export const defaults = (scene = false) => new Set(scene ? ['sofa', 'table', 'bookcase', 'lamp', 'plant', 'rug'] : PIECES.filter((p) => p.on).map((p) => p.id)); // scene: one more room, which needs no bed
 
 /* ---------------- windows and doors ---------------- */
@@ -68,7 +72,7 @@ function onWall(wall, u, depth, s) {
 // Finds a place for every wanted piece, one after another: against a wall, clear of the door, of windows and of each other.
 // taken: footprints that are already there, [x0, x1, z0, z1, height, bottom]. Returns { places: { id: { x, y, z, r, wall } }, full: [ids that do not fit] }.
 // covers: { piece id: item id } what the photos already show
-export function arrange(size, wanted, openings, taken = [], covers = {}) {
+export function arrange(size, wanted, openings, taken = [], covers = {}, sides = {}) {
   const s = size, used = taken.map((t) => [...t]), hung = [], places = {}, full = [];
   for (const o of openings) if (o.kind === 'door' && !o.off) { // room to walk in
     const [x, z] = onWall(o.wall, o.u, 0.8, s);
@@ -91,7 +95,7 @@ export function arrange(size, wanted, openings, taken = [], covers = {}) {
       if (best && !p.flat) used.push([...boxAt(best.x, best.z, 0, w, d), h, 0]);
     } else {
       const y = p.hang || 0;
-      const walls = p.by && places[p.by] ? [places[p.by].wall] : p.walls;
+      const walls = (p.by && places[p.by] ? [places[p.by].wall] : p.walls).filter((w) => !p.hang || !sides[w] || sides[w] === 'wall'); // nothing hangs on a fence
       search: for (const wall of walls) {
         const len = lengthOf(wall, s), steps = [];
         for (let u = w / 2 + 0.03; u <= len - w / 2 - 0.03; u += 0.05) steps.push(u);
@@ -128,8 +132,9 @@ export const itemsOf = (p) => [...(p.own ? [p.id] : []), ...(p.id === 'desk' ? [
 /* ---------------- the house ---------------- */
 // items: pieces read from photos (from-photos.js), with their mats, the footprints they take and what they cover; away: which of them are put away.
 // wanted: the pieces above that are out. Returns { house, room (what is put away), full (what did not fit) }.
-export function makeHouse({ size, look, openings, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [] }) {
-  const { places, full } = arrange(size, wanted, openings, taken.filter((t) => !away.has(t[6])), covers), mid = { x: r3(size.w / 2), y: 0, z: r3(size.l / 2), r: 0 };
+export function makeHouse({ size, look, openings: planned, sides = {}, around, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [] }) {
+  const real = (w) => !sides[w] || sides[w] === 'wall', openings = planned.filter((o) => real(o.wall) || (o.kind === 'door' && sides[o.wall] !== 'none')); // no windows in a fence
+  const { places, full } = arrange(size, wanted, openings, taken.filter((t) => !away.has(t[6])), covers, sides), mid = { x: r3(size.w / 2), y: 0, z: r3(size.l / 2), r: 0 };
   const own = [...items], keep = {}, off = Object.fromEntries([...away].map((id) => [id, { off: true }])), shown = (i) => i && !off[i.id];
   for (const p of PIECES) {
     if (covers[p.id] || (items.length && !p.does)) continue; // the photos already show one; and a room of one's own needs no more plain furniture
@@ -160,7 +165,7 @@ export function makeHouse({ size, look, openings, items = [], mats = [], covers 
   const door = openings.find((o) => o.id === 'door-front' && !o.off), out = door && outside(door, size);
   return {
     house: {
-      v: 2, size, look, walls, items: own.map(({ role, top: _, ...i }) => i), keep,
+      v: 2, size, look, ...(outdoor(sides) ? { sides } : {}), ...(around && around !== 'grass' ? { around } : {}), walls, items: own.map(({ role, top: _, ...i }) => i), keep,
       mats, tex: {}, me,
       cats: [{ p: mid3, sit: true }, ...(bed ? [{ p: [bed.at[0], r3(top + 0.04), bed.at[2]], sit: true, on: bed.id }] : []), { p: [r3(size.w * 0.38), 0, r3(size.l * 0.75)] }, { p: [r3(size.w * 0.6), 0, r3(size.l * 0.45)], sit: true }],
       hides: [{ p: [0.35, 0, r3(size.l - 0.35)], sit: true }, { p: [r3(size.w - 0.35), 0, r3(size.l * 0.5)], sit: true }, { p: [r3(size.w * 0.5), 0, r3(size.l - 0.4)], sit: true }],

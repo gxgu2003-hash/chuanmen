@@ -1,6 +1,7 @@
 // The cottage. Units are metres. Floor is y = 0.
 // Plan axes: x runs east (west wall at x = 0), z runs south (entry wall at z = 0).
 // House size follows the structural model; furniture follows the Berkeley room plan.
+import { surroundings } from './surroundings.js';
 import * as THREE from 'three';
 import { L } from './i18n.js';
 import { B, C, S, group, mat, glass, canvasTex, boardTex, tileTex, rng, shadows, bakeStatic } from './kit.js';
@@ -266,8 +267,9 @@ function tree(p, x, z, s = 1, seed = 1) {
 
 /* ---------------- build ---------------- */
 export function buildWorld(scene, { posts = [], house = null, yard: hasYard = true, closed = false } = {}) { // closed: the house itself is private, only the outside is drawn
-  const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? planOf(house.size) : housePlan;
-  const root = group(scene), green = group(root);
+  const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? Object.assign(planOf(house.size), { sides: house.sides || {}, around: house.around }) : housePlan;
+  const root = group(scene), green = group(root), wild = group(green), wildSide = [];
+  wild.userData.noBake = true;
   let front = []; // what stands before the front door of a house of its owner's own
   const walls = [];
   const hotspots = [];
@@ -281,7 +283,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
 
   /* ground, foundation, floors */
   const ground = new THREE.Mesh(new THREE.CircleGeometry(15, 48), mat('#a9bf98'));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; green.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; ground.userData.noBake = true; green.add(ground);
   // Foundation, floors, posts and ridge beam: drawn again for every size.
   const shell = group(root), beam = group(root);
   shell.userData.noBake = beam.userData.noBake = true; // the beam is hidden while editing the room: it hangs in front of the windows
@@ -315,7 +317,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const op = (id, u0, u1, sill, head, kind = 'window', extra = {}) => ({ id, u0, u1, sill, head, kind, ...extra });
   if (own) {
     for (const id of Object.keys(at0)) {
-      addWall(root, walls, { id, ...at0[id], material: own.paint.wall, openings: (own.walls?.[id] || []).map((o) => ({ ...o, ...(o.id === 'door-front' ? { hot: hot('door', group()) } : {}) })) });
+      addWall(root, walls, { id, ...at0[id], style: own.sides?.[id], material: own.paint.wall, openings: (own.walls?.[id] || []).map((o) => ({ ...o, ...(o.id === 'door-front' ? { hot: hot('door', group()) } : {}) })) });
     }
   } else {
   addWall(root, walls, { id: 'north', ...at0.north, material: wallMat,
@@ -560,7 +562,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.9 }));
   sign.position.set(0, 0.8, 0.035); sign.rotation.y = Math.PI; note.add(sign);
   B(note, 0.38, 0.15, 0.02, COL.wood, 0, 0.725, 0.02, 0.004);
-  for (const [x, z, s, k] of [[-0.6, -3.4, 1.3, 11], [1.2, -4.2, 1.6, 12], [3.2, -3.6, 1.4, 13], [4.8, -2.6, 1.2, 14], [-2.2, -2.2, 1.1, 15], [2.2, -5.6, 1.8, 16]]) tree(green, x, z, s, k);
+  for (const [x, z, s, k] of [[-0.6, -3.4, 1.3, 11], [1.2, -4.2, 1.6, 12], [3.2, -3.6, 1.4, 13], [4.8, -2.6, 1.2, 14], [-2.2, -2.2, 1.1, 15], [2.2, -5.6, 1.8, 16]]) tree(wild, x, z, s, k);
 
   /* back: the redwood deck (photo) and a bigger vegetable garden right after it */
   const DECK = '#b4553a', DECK2 = '#a24a31';
@@ -638,9 +640,9 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const spout = C(can, 0.015, 0.022, 0.24, '#4fa3a5', 0.14, 0.1, 0, 6); spout.rotation.z = -0.9;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 5, 10, Math.PI), mat('#3f8f91')); handle.position.y = 0.22; can.add(handle);
   for (let i = 0; i < 4; i++) { const st = C(yard, 0.16, 0.17, 0.04, '#c8bfb2', 2.15 + (i % 2) * 0.12, -0.3, dz1 + 0.55 + i * 0.0, 8); st.scale.z = 0.8; }
-  tree(green, -1.6, 1.2, 1.3, 1); tree(side, 5.3, 1.8, 1.1, 2); 
+  tree(wild, -1.6, 1.2, 1.3, 1); wildSide.push(group(side)); tree(wildSide[0], 5.3, 1.8, 1.1, 2); 
   [[-1.9, 7.4, 1.0, 3], [-1.8, 11.5, 1.3, 4], [3.0, 13.6, 1.5, 5]].forEach(([x, z, s, k], i) => out('garden-tree-' + (i + 1), `树 ${i + 1}`, tree(yard, x, z, s, k)));
-  for (const [p, x, z, s] of [[green, -0.9, 3.4, 0.35], [side, 4.6, 3.6, 0.3], [side, 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
+  for (const [p, x, z, s] of [[wild, -0.9, 3.4, 0.35], [wildSide[0], 4.6, 3.6, 0.3], [wildSide[0], 4.9, -0.6, 0.3], [yard, -1.2, 9.6, 0.3]]) S(p, s, '#7fae6a', x, -0.3 + s * 0.6, z, 0).scale.y = 0.7;
 
   // garden growth: 0 → 1 makes the plants fuller (driven by visitors watering)
   function setGrowth(k) {
@@ -668,8 +670,9 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
   if (own) furnish();
-  if (!hasYard) { yard.visible = false; for (const [x, z, s, k] of [[-2.4, 8.2, 1.2, 3], [6.2, 8.6, 1.4, 5], [1.6, 10.6, 1.5, 4]]) tree(green, x, z, s, k); } // no garden (yet): grass and a few trees
+  if (!hasYard) { yard.visible = false; for (const [x, z, s, k] of [[-2.4, 8.2, 1.2, 3], [6.2, 8.6, 1.4, 5], [1.6, 10.6, 1.5, 4]]) tree(wild, x, z, s, k); } // no garden (yet): grass and a few trees
   room.finish(); garden.finish();
+  for (const g of [wild, ...wildSide]) { bakeStatic(g); g.userData.noBake = true; } // they can be hidden (surroundings.js)
   bakeStatic(yard); bakeStatic(side);
   if (!own) for (const k in slots) slots[k].group = room.items.get('bookcase').body; // stretched and moved with the bookcase
 
@@ -788,7 +791,10 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   }
 
   const catWhere = catPlaces.map((c) => (c.on ? room.anchor(c.on, ...c.p) : null));
+  shadows(wild); bakeStatic(wild);
+  const setAround = surroundings(root, ground, [wild, ...wildSide], own ? (hasYard ? 5 : 0) : 8);
   function setLayout(layout) {
+    setAround(layout?.around || own?.around);
     room.apply(layout);
     garden.apply(partOf(layout, 'garden'));
     for (const f of follow) f();
@@ -803,7 +809,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   setLayout(null);
   if (closed) {
     const away = group(root); away.visible = false; away.userData.noBake = true;
-    for (const c of [...root.children]) if (![away, green, yard, side].includes(c)) away.add(c);
+    for (const c of [...root.children]) if (![away, green, yard, side].includes(c) && !c.userData.around) away.add(c);
     lamps.length = 0;
   }
 

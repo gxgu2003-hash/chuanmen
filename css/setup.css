@@ -91,3 +91,5 @@ body.at-setup .loading { display: none; }
 .su-who { flex-wrap: wrap; gap: 8px; }
 .su-who .su-chip { min-height: 36px; padding: 6px 12px; font-size: 13px; }
 .at-setup .pn-toast { top: 74px; bottom: auto; } /* the buttons are at the bottom here */
+.su-side { display: grid; grid-template-columns: 48px 1fr; align-items: center; margin-top: 10px; font-size: 14px; }
+.su h2 + .su-chips { margin: 10px 0 4px; }

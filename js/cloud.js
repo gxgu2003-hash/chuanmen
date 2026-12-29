@@ -158,6 +158,9 @@ export const rawSite = () => topic('site');
 export async function saveSite(site) { await write('site', [{ id: 'site', data: site }]); changed('xw-site'); }
 export async function saveRoom(room, scene, open) { await write('site', [{ id: of('room', scene), data: room }, ...(open ? [{ id: 'room-open', data: open }] : [])]); changed('xw-room'); }
 export async function saveHouse(house, scene) { await write('site', [{ id: of('house', scene), data: house }]); }
+export async function replaceHouse(scene, { house, room, open, at, old }) {
+  await write('site', [{ id: of('house', scene), data: house }, { id: of('room', scene), data: room }, { id: of('house', at), data: old.house }, { id: of('room', at), data: old.room }, ...(open ? [{ id: 'room-open', data: open }] : [])]);
+}
 async function remove(table, id) { ok(await sb.from(table).delete().eq('world', mine.world).eq('id', id)); changed('xw-' + table); }
 export async function savePost(p) { await write('posts', [doc(p)]); changed('xw-posts'); }
 export async function saveIdea(i) { await write('ideas', [doc(i)]); changed('xw-ideas'); }

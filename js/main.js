@@ -32,6 +32,7 @@ import { PETS, COTTAGE } from './pets.js';
 import { readThing, canRead } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
+import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { copyInvite } from './neighbours.js';
 
@@ -741,6 +742,7 @@ const editor = createRoomEditor({
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { make: readThing, ready: canRead } : null,
+  remake: content.isCloud() ? createRemake({ here: extra, scenes, ready: () => !editor.dirty() }) : null,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
 });
@@ -1026,7 +1028,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
     sessionStorage.removeItem('cm-new');
-    toast(extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
+    toast(moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }

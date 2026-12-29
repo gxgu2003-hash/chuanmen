@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { group, shadows, bakeStatic } from './kit.js';
 import { KINDS, buildKind } from './furniture.js';
-import { T } from './walls.js';
+import { isSide, T } from './walls.js';
 import { itemObjectId } from './objects.js';
 import { housePlan } from './house.js';
 import { painter } from './own-room.js';
@@ -190,7 +190,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   let applied = null;
   function apply(layout) {
     layout = layout || {};
-    const now = JSON.stringify([layout.size, layout.items, layout.added, layout.openings, layout.content]);
+    const now = JSON.stringify([layout.size, layout.items, layout.added, layout.openings, layout.content, layout.sides]);
     if (now === applied) return; // while one scene is edited the others stay as they are
     applied = now;
     const s = plan.clean(layout.size);
@@ -226,6 +226,10 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       it.group.rotation.y = p.r;
       it.group.visible = !p.off;
       it.body.scale.set(p.sx, p.sy, p.sz);
+    }
+    if (plan.sides) for (const w of walls) { // a wall, a fence, a railing … (own rooms only)
+      const side = layout.sides?.[w.id] || plan.sides[w.id] || 'wall';
+      if (w.id && !w.interior && isSide(side) && w.style !== side) { w.style = side; w.stale = true; }
     }
     setOpenings(cleanOpenings(layout.openings));
     root.updateMatrixWorld(true);

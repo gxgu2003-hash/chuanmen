@@ -214,9 +214,9 @@ export async function loadScenes() {
 let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
-const cleanScenes = (s) => ({ garden: !!s?.garden, hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}) })) });
-const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)) });
+const cleanScenes = (s) => ({ garden: !!s?.garden, away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}) })) });
+const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);
@@ -224,18 +224,21 @@ export async function saveScenes(s) {
   allScenes = s;
 }
 // The places of the house itself that whoever looks may see. The cottage has all four.
-export const placesOf = (scenes) => (C && !C.world().admin ? ['home', ...(scenes.garden ? ['garden'] : [])] : FIXED).filter((p) => isOwner() || !scenes.hidden.includes(p));
+export const placesOf = (scenes) => (C && !C.world().admin ? ['home', ...(scenes.garden ? ['garden'] : [])] : FIXED).filter((p) => !scenes.away?.includes(p)).filter((p) => isOwner() || !scenes.hidden.includes(p));
+// A built-in place (garden, studio, office) leaves the row of scenes, or returns to it. Nothing in it is changed.
+export const putAway = (s, place) => ({ ...s, garden: place === 'garden' ? false : s.garden, away: [...new Set([...(s.away || []), place])] });
+export const bringBack = (s, place) => ({ ...s, garden: place === 'garden' || s.garden, away: (s.away || []).filter((p) => p !== place) });
 // Which scene a piece of furniture is in (supabase/schema.sql: scene_of does the same).
 const STUDIO = ['sewing', 'gallery', 'model', 'seal', 'jewelry', 'collection'];
 function placeOf(object) {
   const o = String(object || ''), root = o.split('/')[0];
   return o.match(/^([a-z0-9]{4,16}):/)?.[1] || (STUDIO.includes(root) || o.startsWith('item-studio-') ? 'studio' : ['office', 'garden'].find((p) => root === p || o.startsWith(`item-${p}-`)) || 'home');
 }
-const isOpen = (place) => !allScenes || (FIXED.includes(place) ? !allScenes.hidden.includes(place) : openScenes(allScenes).list.some((s) => s.id === place));
+const isOpen = (place) => !allScenes || (FIXED.includes(place) ? !allScenes.hidden.includes(place) && !allScenes.away.includes(place) : openScenes(allScenes).list.some((s) => s.id === place));
 const preview = () => !!C && canBeOwner() && !isOwner(); // me, looking at my own house as a visitor
 // How the house is arranged, without its private places.
 function publicRoom(room, hidden) {
-  const { garden, studio, office, content, ...home } = room || {}, parts = { garden, studio, office }, out = hidden.includes('home') ? {} : { ...home };
+  const { garden, studio, office, content, ...home } = room || {}, parts = { garden, studio, office }, out = hidden.includes('home') ? (home.around ? { around: home.around } : {}) : { ...home };
   for (const p in parts) if (parts[p] && !hidden.includes(p)) out[p] = parts[p];
   if (content) out.content = Object.fromEntries(Object.entries(content).filter(([id]) => !hidden.includes(placeOf('item-' + id))));
   return out;
@@ -249,7 +252,7 @@ export async function loadRoom(id = scene) { return C ? C.loadRoom(id) : readKey
 export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, allScenes.hidden)); writeKey(inScene(KEYS.room, scene), room); }
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more
-export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } return C ? C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); }
+export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } const h = C ? await C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); return h?.cottage ? null : h; }
 export async function peekHouse() { ahead = undefined; return (ahead = await loadHouse()); }
 // The admin's house is the cottage this site began with. Everybody else makes a house first (setup.js).
 export async function builtWorlds() { return cloud().builtWorlds(); }
@@ -257,6 +260,27 @@ export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
 export async function askRoom(body) { return cloud().askRoom(body); }
 export async function aiLeft() { return cloud().aiLeft(); }
 export async function saveHouse(house) { if (!isOwner()) throw new Error('not the owner'); if (C) { await C.saveHouse(house, scene); return localStorage.removeItem(NO_HOUSE()); } writeKey(inScene(KEYS.house, scene), house); }
+// A scene made again. How it was is kept, once, in topics nobody else can read ('house:old-…', schema.sql: site_open), and all of
+// it is saved in one go. The cottage has no house of its own to keep: { cottage: true } stands for it.
+const COTTAGE = { cottage: true }, OLD = () => `old-${scene || 'home'}`, PLACES = ['garden', 'studio', 'office', 'content'];
+const isCottage = (house) => !house || house.cottage === true;
+const swapHouse = (house, room, before) => {
+  if (!isOwner()) throw new Error('not the owner');
+  const old = { house: { house: before.house || COTTAGE }, room: { room: before.room || {} } };
+  if (C) return C.replaceHouse(scene, { house, room, open: scene || !allScenes ? null : publicRoom(room, allScenes.hidden), at: OLD(), old });
+  writeKey(inScene(KEYS.house, scene), isCottage(house) ? null : house); writeKey(inScene(KEYS.room, scene), room); writeKey(inScene(KEYS.house, OLD()), old.house); writeKey(inScene(KEYS.room, OLD()), old.room);
+};
+const loadOld = async () => { const [a, b] = C ? await Promise.all([C.loadHouse(OLD()), C.loadRoom(OLD())]) : [readKey(inScene(KEYS.house, OLD()), null), readKey(inScene(KEYS.room, OLD()), null)]; return a?.house ? { house: a.house, room: b?.room || {} } : null; };
+const asItIs = async () => { ahead = undefined; const [house, room] = await Promise.all([loadHouse(), loadRoom()]); return { house, room }; };
+export async function replaceHouse(house, room) { await swapHouse(house, room, await asItIs()); if (C) localStorage.removeItem(NO_HOUSE()); }
+export const hasOld = async () => !!(await loadOld());
+export async function swapOld() {
+  const [old, now] = await Promise.all([loadOld(), asItIs()]);
+  if (!old) throw new Error('nothing to go back to');
+  const room = { ...old.room }; // the garden and what I made clickable belong to the house, however its room looks
+  for (const k of PLACES) { delete room[k]; if (now.room?.[k]) room[k] = now.room[k]; }
+  await swapHouse(old.house, room, now);
+}
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
   const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);

@@ -97,7 +97,7 @@ let translate = false, translated = 0, aiPrice = 1000, ai = false, thingFails = 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
-  const { step, images, items, text, answers, what, texts, to, url } = await req.json();
+  const { step, images, items, text, answers, what, texts, to, url, place } = await req.json();
   if (step === 'hello') return json({ ready: ai });
   if (step === 'link') return /163cn/.test(url) ? json({ url: 'https://y.music.163.com/m/playlist?id=10129009940' }) : json({ error: 'bad_request' }, 400);
   if (!ai) return json({ error: 'no_key' }, 501);
@@ -124,7 +124,7 @@ async function functions(req) {
         p('head', 'ball', [0.18, 0.17, 0.18], [0, 0.4, 0.2], '#d9a05b'), p('head', 'ball', [0.02, 0.02, 0.02], [0.04, 0.42, 0.285], '#222222'), p('head', 'ball', [0.02, 0.02, 0.02], [-0.04, 0.42, 0.285], '#222222'), p('tail', 'cylinder', [0.04, 0.18, 0.04], [0, 0.36, -0.24], '#f3e7d2')] }
       : { found: true, name: '蓝色水杯', animal: 'other', place: 'table', w: 0.12, h: 0.1, d: 0.09, parts: [p('body', 'cylinder', [0.08, 0.1, 0.08], [-0.02, 0.05, 0], '#3f7fc4'), p('body', 'box', [0.015, 0.06, 0.012], [0.05, 0.05, 0], '#3f7fc4'), p('body', 'box', [9, 9, 9], [40, 0, 0], 'red')] } });
   }
-  if (step === 'room') return json({ plan: (await Bun.file(import.meta.dir + '/photo-plan.json').json()) });
+  if (step === 'room') return json({ plan: { ...(await Bun.file(import.meta.dir + '/photo-plan.json').json()), ...(place === 'outdoor' ? { place, sides: { north: 'wall', east: 'rail', south: 'rail', west: 'fence' }, around: 'city' } : {}) } });
   if (items.some((i) => i.type === 'plant')) return json({ error: 'api' }, 502); // one group fails: simple shapes stay
   return json({ pieces: items.map((it, index) => ({ index, parts: [
     { shape: 'box', size: [it.w, it.h * 0.6, it.d], at: [0, it.h * 0.3, 0], turn: [0, 0, 0], color: it.color, finish: 'matte' },

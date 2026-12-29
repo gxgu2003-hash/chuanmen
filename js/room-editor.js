@@ -1,6 +1,8 @@
 // 编辑房间 (owner only), for the scene that is on show (home, garden, studio, office): see every piece of furniture, window and door; move, turn, resize, restyle, put away, add.
 // It edits a draft layout (format: room.js) and shows it live; nothing is stored until 保存.
 //   tap a piece = select it · drag the selected piece = move it · drag anywhere else = look around
+import { SIDE_STYLES } from './walls.js';
+import { AROUND } from './surroundings.js';
 import { T } from './i18n.js';
 import * as THREE from 'three';
 import { h } from './dom.js';
@@ -12,7 +14,7 @@ import { mat } from './kit.js';
 import { OBJECTS } from './objects.js';
 import { createPlanView } from './room-plan.js';
 
-const TABS = [['house', '房间'], ['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门'], ['pet', '宠物']];
+const TABS = [['house', '房间'], ['place', '环境'], ['floor', '家具'], ['top', '桌上的'], ['wall', '墙上的'], ['window', '窗户'], ['door', '门'], ['pet', '宠物']];
 const MAX_OWN = 40; // things made from photos, in one scene
 const DEG = Math.PI / 180;
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -20,7 +22,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // scenes: { <id>: { id, title, room, root (everything a finger can land on), noteAnchor } }
-export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, showPets = () => {}, usualPets = () => [] }) {
+export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, remake = null, showPets = () => {}, usualPets = () => [] }) {
   let area = scenes.home, room = area.room, plan = room.plan; // the scene being edited; set in start()
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening', id }
@@ -36,7 +38,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function asBuilt() { // the draft with this scene as it was built; what can be opened stays
     const d = clone(draft), added = here().added || [], left = new Set(added.filter((a) => a.kind !== 'own').map((a) => a.id));
     const mine = keepOwn(added, plan.put, (on) => !left.has(on)); // what was made from photos is not thrown away
-    if (area.id === 'home') for (const k of ['size', 'items', 'added', 'openings']) delete d[k]; else delete d[area.id];
+    if (area.id === 'home') for (const k of ['size', 'items', 'added', 'openings', 'sides', 'around']) delete d[k]; else delete d[area.id];
     if (mine.length) { if (area.id === 'home') d.added = mine; else d[area.id] = { added: mine }; }
     return d;
   }
@@ -384,6 +386,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const things = [...room.items.values()].filter((i) => i !== it && room.shown(i) && i.cat !== 'top').map((i) => new THREE.Box3().setFromObject(i.body));
     let best = null;
     for (const w of room.outer()) {
+      if ((w.style || 'wall') !== 'wall') continue;
       const holes = room.openings.filter((o) => o.wall === w.id && !o.off);
       for (let u = 0.3; u < w.len - 0.3; u += 0.15) {
         const p = room.wallPose(w, u, d.z / 2 + 0.004), at = room.root.localToWorld(new THREE.Vector3(p.x, y, p.z));
@@ -450,7 +453,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
 
   function addOpening(kind) {
-    const walls = room.outer().sort((a, b) => (b.full.visible - a.full.visible) || b.len - a.len);
+    const walls = room.outer().filter((w) => (w.style || 'wall') === 'wall' || (kind === 'door' && w.style !== 'none')).sort((a, b) => (b.full.visible - a.full.visible) || b.len - a.len);
     const base = kind === 'door' ? { w: 0.82, sill: 0, h: 1.95, style: 'wood' } : { w: 0.7, sill: 0.95, h: 0.9, style: 'two', curtain: false };
     const id = newId(kind === 'door' ? 'door' : 'win'), list = clone(openings());
     for (const w of walls) {
@@ -555,15 +558,35 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);
     return plan.wallNames[o.wall] + (same.length > 1 ? ` ${same.findIndex((q) => q.id === o.id) + 1}` : '');
   }
+  /* ---- indoors or outdoors, what stands on each side, what lies around ---- */
+  const sideOf = (id) => draft.sides?.[id] || plan.sides?.[id] || 'wall', sideIds = () => Object.keys(plan.wallNames), isOut = () => !!plan.sides && sideIds().some((id) => sideOf(id) !== 'wall');
+  const walled = () => !plan.sides || sideIds().some((id) => sideOf(id) === 'wall');
+  function setSides(next) { // what hung on a wall that goes is put away, not thrown away
+    const gone = sideIds().filter((id) => next[id] !== 'wall' && sideOf(id) === 'wall'), hung = [...room.items.values()].filter((it) => it.cat === 'wall' && room.shown(it) && gone.includes(room.wallOf(it)?.id));
+    change(() => { draft.sides = next; for (const it of hung) entry(it).off = true; });
+    paint();
+    if (hung.length) toast(T`那面墙上挂的 ${hung.length} 件先收起来了，想要的时候再放出来`, 4500);
+  }
+  const chips = (list, now, pick) => h('div', { class: 're-chips' }, list.map(([id, name]) => h('button', { type: 'button', class: id === now ? 'on' : '', 'aria-pressed': String(id === now), onclick: () => { if (id !== now) pick(id); } }, name)));
+  function outsideView() {
+    const all = (s) => Object.fromEntries(sideIds().map((id) => [id, s(id)]));
+    const around = draft.around || plan.around || 'grass';
+    return [
+      plan.sides ? [h('h4', { class: 're-h' }, '室内还是户外'), chips([['in', '室内'], ['out', '户外']], isOut() ? 'out' : 'in', (v) => setSides(all((id) => (v === 'in' || id === 'north' ? 'wall' : 'rail')))),
+        isOut() ? sideIds().map((id) => h('div', { class: 're-side' }, h('span', {}, plan.wallNames[id]), chips(SIDE_STYLES, sideOf(id), (s) => setSides({ ...all(sideOf), [id]: s })))) : null] : null,
+      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); })].flat(3).filter(Boolean);
+  }
+  const remakeBar = () => remake?.(area.id) || null;
   function listView() {
-    const fits = (id) => (id === 'pet' ? area.id === 'home' : photo && (id === 'top' || (id === 'wall' && !plan.fixed)) ? true : id === 'house' ? !plan.fixed : id === 'window' || id === 'door' ? !plan.fixed : id === 'floor' || [...room.items.values()].some((it) => it.cat === id));
-    const tabs = h('div', { class: 're-tabs' }, TABS.filter(([id]) => fits(id)).map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; petId = ''; paint(); } }, name)));
+    const fits = (id) => (id === 'pet' ? area.id === 'home' : photo && (id === 'top' || (id === 'wall' && !plan.fixed)) ? true : id === 'house' ? !plan.fixed : id === 'place' ? !plan.fixed || area.id === 'garden' : id === 'window' ? !plan.fixed && walled() : id === 'door' ? !plan.fixed : id === 'floor' || [...room.items.values()].some((it) => it.cat === id));
+    const tabs = h('div', {}, remakeBar(), h('div', { class: 're-tabs' }, TABS.filter(([id]) => fits(id)).map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; petId = ''; paint(); } }, name))));
     const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
     let cards;
     if (tab === 'house') return [tabs, ...houseView()];
+    if (tab === 'place') return [tabs, ...outsideView()];
     if (tab === 'pet') return [tabs, ...petList()];
     if (tab === 'window' || tab === 'door') {
-      cards = openings().filter((o) => o.kind === tab).map((o) => card(picOpening(o), openingName(o), {
+      cards = openings().filter((o) => o.kind === tab && (sideOf(o.wall) === 'wall' || (tab === 'door' && sideOf(o.wall) !== 'none'))).map((o) => card(picOpening(o), openingName(o), {
         off: o.off, onpick: () => { if (o.off && !patchOpening(o.id, { off: false })) return; select({ type: 'opening', id: o.id }, true); },
         ontoggle: () => keep(() => patchOpening(o.id, { off: !o.off })),
       }));
@@ -784,5 +807,5 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); }
   });
 
-  return { start, close, tap, step, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, get draft() { return draft; }, get room() { return room; } };
+  return { start, close, dirty, tap, step, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, get draft() { return draft; }, get room() { return room; } };
 }

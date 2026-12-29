@@ -10,6 +10,10 @@ const WHITE = '#f3f0e9', OFFWHITE = '#e8e2d6', METAL = '#9aa1a8', DARK = '#6e4c3
 export const WINDOW_STYLES = [['two', '两扇窗'], ['grid', '格子窗'], ['round', '圆窗'], ['tall', '落地窗'], ['arch', '拱窗']];
 export const DOOR_STYLES = [['glass', '玻璃门'], ['wood', '木门'], ['half', '半玻璃门'], ['arch', '拱门'], ['open', '空门洞']];
 
+// What a side of an own room can be. Everything but a wall is for outdoors: low enough to look over, without windows.
+export const SIDE_STYLES = [['wall', '墙'], ['fence', '木栅栏'], ['rail', '栏杆'], ['low', '矮墙'], ['none', '敞开']];
+export const isSide = (s) => SIDE_STYLES.some(([id]) => id === s);
+
 /* ---------------- outlines ---------------- */
 const isDoor = (o) => o.kind === 'door' || o.sill <= 0.001;
 const archRise = (o) => Math.min((o.u1 - o.u0) / 2, 0.4);
@@ -65,6 +69,24 @@ function stubMesh(len, h, openings, material) {
     u = d.u1;
   }
   return g;
+}
+
+// One stretch of a fence, a railing or a low wall, from u0 to u1. gate: the same, as something one walks through.
+function barrier(p, style, u0, u1, material, gate = false) {
+  const len = u1 - u0, at = (u0 + u1) / 2;
+  if (len < 0.03) return;
+  if (style === 'low' && !gate) { B(p, len, 0.6, T + 0.02, material, at, 0, 0, 0.004); B(p, len, 0.05, T + 0.08, OFFWHITE, at, 0.6, 0, 0.008); return; }
+  const wood = style !== 'rail', main = wood ? '#b98a5e' : '#565c63', dark = wood ? '#a3764d' : '#4a5057', n = Math.max(1, Math.round(len / 1.2)), t = wood ? 0.07 : 0.035;
+  for (let i = 0; i <= n; i++) B(p, t, gate ? 0.9 : 1.02, t, dark, u0 + t / 2 + ((len - t) * i) / n, 0, 0, 0);
+  if (wood) {
+    for (const y of [0.22, 0.7]) B(p, len, 0.06, 0.03, dark, at, y, 0.03, 0);
+    const k = Math.max(1, Math.floor(len / 0.14));
+    for (let i = 0; i < k; i++) B(p, 0.09, gate ? 0.82 : 0.92, 0.022, main, u0 + (len * (i + 0.5)) / k, 0.05, 0, 0);
+  } else {
+    B(p, len, 0.045, 0.06, main, at, gate ? 0.86 : 0.98, 0, 0); B(p, len, 0.03, 0.03, main, at, 0.09, 0, 0);
+    const k = Math.max(1, Math.floor(len / 0.115));
+    for (let i = 1; i < k; i++) B(p, 0.016, gate ? 0.78 : 0.9, 0.016, main, u0 + (len * i) / k, 0.1, 0, 0);
+  }
 }
 
 /* ---------------- what sits in an opening ---------------- */
@@ -148,6 +170,7 @@ function curtains(p, o, side) {
 // Walls between the camera and the room are cut low.
 export function cutWalls(walls, camera) {
   for (const w of walls) {
+    if (w.style && w.style !== 'wall') { w.full.visible = true; w.stub.visible = false; continue; } // one looks over it
     const cut = w.interior || camera.position.clone().sub(w.mid).dot(w.n) > 0;
     w.full.visible = !cut; w.stub.visible = cut;
   }
@@ -159,7 +182,7 @@ export function addWall(parent, walls, spec) {
   const g = group(parent);
   g.userData.noBake = true;
   const wallMat = interior ? mat(DARK) : spec.material;
-  const w = { id, group: g, mid: new THREE.Vector3(), n: new THREE.Vector3(), interior, openings: [], full: null, stub: null };
+  const w = { id, group: g, mid: new THREE.Vector3(), n: new THREE.Vector3(), interior, style: isSide(spec.style) ? spec.style : 'wall', openings: [], full: null, stub: null };
   // Where the wall stands: from a [x, z] to b, the room on the side of `center`.
   function place({ a, b, top: t = () => H, center }) {
     const dx = b[0] - a[0], dz = b[1] - a[1], real = Math.hypot(dx, dz);
@@ -176,6 +199,15 @@ export function addWall(parent, walls, spec) {
   place(spec);
   function build(openings) {
     w.openings = openings;
+    if (w.style !== 'wall') {
+      w.full = group(g); w.stub = group(g);
+      if (w.style === 'none') return;
+      const doors = openings.filter(isDoor).sort((a, b) => a.u0 - b.u0);
+      let u = 0;
+      for (const d of [...doors, { u0: len, u1: len }]) { barrier(w.full, w.style, u, d.u0, wallMat); u = d.u1; }
+      for (const d of doors) if (d.style !== 'open' && d.glass !== false) { const leaf = d.hot || group(); w.full.add(leaf); barrier(leaf, w.style, d.u0, d.u1, wallMat, true); }
+      return;
+    }
     w.full = wallMesh(len, top, openings, wallMat);
     w.stub = stubMesh(len, cut, openings, wallMat);
     g.add(w.full, w.stub);
