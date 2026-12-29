@@ -15,8 +15,8 @@ await db.exec(`create role anon; create role authenticated; create role service_
 await db.exec(schema); await db.exec(schema); // must be safe to run twice
 let queue = Promise.resolve();
 // Run one statement as a person (null = nobody, 'service_role' = the server function). One at a time: they share a connection.
-export const as = (uid, sql, params = []) => (queue = queue.then(async () => {
-  await db.exec(`reset role; select set_config('app.uid', '${uid === 'service_role' ? '' : uid || ''}', false); set role ${uid === 'service_role' ? uid : uid ? 'authenticated' : 'anon'}`);
+export const as = (uid, sql, params = [], operation = '') => (queue = queue.then(async () => {
+  await db.exec(`reset role; select set_config('app.uid', '${uid === 'service_role' ? '' : uid || ''}', false); select set_config('storage.operation', '${operation}', false); set role ${uid === 'service_role' ? uid : uid ? 'authenticated' : 'anon'}`);
   try { const r = await db.query(sql, params); return { rows: r.rows, n: r.affectedRows }; }
   catch (e) { return { err: e.message, code: e.code }; }
   finally { await db.exec('reset role'); }

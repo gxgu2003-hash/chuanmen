@@ -6,6 +6,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { showLogin, showSignUp, finishJoin, showSetPassword, invitedWith } from './login.js';
 import { mountAccount } from './account.js';
+// (Somebody without an account who has a link to a house sees it like any visitor: guest.js.)
 
 const asked = new URLSearchParams(location.search).has('setup');
 function atGate(...card) {
@@ -19,9 +20,11 @@ function atGate(...card) {
   if (content.account().loggedIn) mountAccount(who);
 }
 
+const toLogin = () => h('a', { class: 'pn-btn pn-btn--main', href: invitedWith ? `index.html?join&code=${encodeURIComponent(invitedWith)}` : 'index.html?login' }, invitedWith ? '开个账号' : '登录');
+
 await content.ready;
 const a = content.account();
-if (content.isMember()) {
+if (content.isMember() || content.isGuest()) {
   const scenes = await content.peekScenes().catch(() => null); // null: not readable now, main.js tries again
   const shut = !!scenes?.hidden.includes('home') && !content.isOwner(), listed = (id) => scenes.list.some((s) => s.id === id && !s.off);
   if (scenes && content.sceneId() && !listed(content.sceneId())) { content.useScene(''); history.replaceState(null, '', content.sceneUrl()); } // a link to a scene that is gone, or private
@@ -43,10 +46,10 @@ if (content.isMember()) {
     (await import('./setup.js')).showSetup({ first: empty });
   } else if (nothing) {
     atGate(h('h1', {}, content.canBeOwner() ? '访客现在什么也看不到' : T`${content.ownerName()}的家今天不开门`), h('p', { class: 'lg-msg' }, content.canBeOwner() ? '你把所有场景都设成了私密。' : '主人把场景都设成了私密，过几天再来吧。'),
-      h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));
+      h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));
   } else if (empty) {
     atGate(h('h1', {}, T`${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, 'TA 已经注册了，小屋还没搭好。过几天再来串门吧。'),
-      h('div', { class: 'gate-form' }, h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));
+      h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));
   } else await import('./main.js');
   if (a.online && a.loggedIn && content.cameFromEmailLink()) showSetPassword();
 } else if (!a.online) {
@@ -56,7 +59,7 @@ if (content.isMember()) {
   atGate();
   if (a.loggedIn) { await finishJoin(); if (content.cameFromEmailLink()) showSetPassword(); }
   else {
-    if (invitedWith) showSignUp(); else showLogin();
+    if (invitedWith && !new URLSearchParams(location.search).has('login')) showSignUp(); else showLogin();
     if (/error_code=otp_expired/.test(location.hash)) toast('这个链接用过或者过期了。直接登录试试；进不去就再发一封', 6000);
   }
 }

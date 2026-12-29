@@ -20,7 +20,7 @@ export function showNeighbours() {
   if (me.admin) paintInvite(inviteBox);
 }
 // One link is all a friend needs: it opens the sign-up with the code already in it, and they land in this house.
-const inviteText = (code) => T`来我的小屋串门，点开注册就能进来：${new URL('.', location.href).href}?code=${encodeURIComponent(code)}`;
+const inviteText = (code) => T`来我的小屋串门，点开就能逛，喜欢的话可以开个账号：${new URL('.', location.href).href}?code=${encodeURIComponent(code)}`;
 export async function copyInvite() {
   try {
     const i = await content.invite();

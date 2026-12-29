@@ -8,6 +8,7 @@ let mine = null;                 // { id, name, admin, world } once logged in an
 let houses = [];                 // [{ id, owner, name }] in the order people joined
 let here = null;                 // the house on show: one of `houses`
 let names = new Map();           // user id → name
+let guest = null;                // somebody without an account who opened a link to a house: all they may see of it (schema.sql: visit)
 const cache = { notes: [], avail: new Set(), taken: new Set(), bookings: [], play: { waves: 0, water: 0 } };
 const VIEW_AS_VISITOR = 'cm-view-as-visitor', MEDIA = 'cm-media-links';
 const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -39,8 +40,8 @@ export async function init() {
   await enter();
 }
 async function enter() {
-  mine = here = null; houses = [];
-  if (!session) return;
+  mine = here = guest = null; houses = [];
+  if (!session) return visit();
   const [m, w] = await Promise.all([sb.from('members').select('user_id, name, is_admin').then(ok), sb.from('worlds').select('id, owner').order('created_at').then(ok)]);
   names = new Map(m.map((x) => [x.user_id, x.name]));
   const admins = new Set(m.filter((x) => x.is_admin).map((x) => x.user_id));
@@ -52,6 +53,18 @@ async function enter() {
   here = houses.find((x) => x.id === want) || houses.find((x) => x.id === home.id);
   await Promise.all([refreshNotes(), refreshCalendar(), refreshPlay()]);
 }
+// Looking around before signing up: ?w=<house>, or an invitation (?code=), which leads to the house of whoever sent it.
+async function visit() {
+  const q = new URLSearchParams(location.search), w = q.get('w'), code = q.get('code');
+  if ((!/^[0-9a-f-]{36}$/i.test(w || '') && !code) || q.has('login') || q.has('join')) return; // the last two: they asked for the login page
+  const { data, error } = await sb.rpc('visit', { p_world: /^[0-9a-f-]{36}$/i.test(w || '') ? w : null, p_code: code });
+  if (error || !data) return void (error && console.warn('visit', error)); // no such house: the page shows the login
+  guest = data; here = { id: data.id, owner: data.owner, name: data.name, admin: data.admin }; houses = [here];
+  cache.notes = data.comments.map((r) => ({ id: r.id, text: r.text, color: 'visitor', author: r.author, pos: null, normal: null, scene: r.scene, createdAt: r.created_at, found: true, read: true, published: true, mine: false, byOwner: r.byOwner }));
+  cache.avail = new Set(data.avail); cache.taken = new Set(data.taken); cache.bookings = [];
+  for (const k in data.counters) cache.play[k] = Number(data.counters[k]);
+}
+export const isGuest = () => !!guest;
 export const loggedIn = () => !!session;
 export const me = () => mine;
 export const world = () => here;
@@ -110,6 +123,7 @@ export async function uploadMedia(file, name = file.name || 'file') {
 
 /* ---------- posts / ideas / site (JSON documents) ---------- */
 async function docs(table) {
+  if (guest) return (await unfold(guest[table])).map((r) => ({ ...r.data, id: r.id }));
   const out = [];
   for (let from = 0; ; from += 1000) { // the database answers with at most 1000 rows
     const rows = ok(await sb.from(table).select('id, data').eq('world', here.id).order('id').range(from, from + 999));
@@ -123,6 +137,7 @@ const doc = ({ id, ...data }) => ({ id, data });
 export const loadPosts = () => docs('posts');
 export const loadIdeas = () => docs('ideas');
 async function topic(id) {
+  if (guest) return guest.site[id] ? (await unfold([guest.site[id]]))[0] : null;
   const row = ok(await sb.from('site').select('data').eq('world', here.id).eq('id', id).maybeSingle());
   return row ? (await unfold([row.data]))[0] : null;
 }
@@ -131,6 +146,7 @@ const of = (id, scene) => (scene ? `${id}:${scene}` : id);
 export const loadRoom = async (scene) => (await topic(of('room', scene))) ?? (scene || loggedInAsOwner() ? null : topic('room-open')); // how a scene is arranged ('' = the house itself)
 // Houses that are built. Someone whose home is private shows no 'house' row, but always has a 'scenes' row.
 export async function builtWorlds() {
+  if (guest) return new Set([here.id]);
   const rows = ok(await sb.from('site').select('world').in('id', ['house', 'scenes']));
   return new Set([...rows.map((r) => r.world), ...houses.filter((w) => w.admin).map((w) => w.id)]);
 }
@@ -178,7 +194,7 @@ if (AI_TRANSLATE) setTranslator((texts, to) => askRoom({ step: 'translate', text
 
 /* ---------- things ---------- */
 export async function loadThings() {
-  const rows = ok(await sb.from('things').select('id, parent, data, created_at').eq('world', here.id));
+  const rows = guest ? guest.things : ok(await sb.from('things').select('id, parent, data, created_at').eq('world', here.id));
   return (await unfold(rows)).map((r) => ({ createdAt: r.created_at, ...r.data, id: r.id, world: here.id, in: r.parent }));
 }
 export async function saveThing({ id, world: _, in: parent, ...data }) { await write('things', [{ id, parent, data }]); changed('xw-things'); }
@@ -188,6 +204,7 @@ export const deleteThing = (id) => remove('things', id);
 // Refreshes can overlap; only the newest one may fill the cache, so an older, slower answer never undoes a change.
 let notesRun = null;
 function refreshNotes() {
+  if (guest) return;
   const run = (async () => {
     const { data, error } = await sb.from('notes').select('*').eq('world', here.id).order('created_at', { ascending: false });
     if (run !== notesRun) return notesRun;
@@ -203,7 +220,7 @@ function refreshNotes() {
 export async function loadNotes() {
   await refreshNotes();
   // looking at my own house as a visitor: only what a visitor would see
-  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published) : cache.notes;
+  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published || String(n.scene).startsWith('post|')) : cache.notes;
 }
 export const notesCache = () => cache.notes;
 export async function submitNote(n) {
@@ -248,6 +265,7 @@ async function refreshPlay() {
 }
 export const playCache = () => cache.play;
 export async function bumpPlay(key) {
+  if (guest) { cache.play[key]++; return cache.play; } // only on their screen
   const { data, error } = await sb.rpc('bump_counter', { w: here.id, k: key });
   if (!error) cache.play[key] = Number(data);
   return cache.play;

@@ -49,6 +49,28 @@ r = await sees(C, 'site'); check('the house itself private', r === 'room-open sc
 await site('scenes', { hidden: 'home', list: null }); r = await sees(C, 'site'); check('a broken list hides nothing it should not and breaks nothing', /site/.test(r), r);
 await as(A, 'delete from site'); await db.query('delete from notes');
 
+// comments under posts, and what somebody without an account sees with a link (function visit)
+await site('scenes', { hidden: ['garden'], list: [{ id: 's0pen', name: '开' }] }); for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'house:sshut', 'house:old-s0pen', 'scenes-private']) await site(id, { mark: id, pic: `media://${A}/${id.replace(':', '-')}.jpg` });
+await as(A, `insert into posts (world, id, data) values ('${WA}', 'p-draft', '{"object":"books","draft":true}')`); await as(A, `insert into things (world, id, parent, data) values ('${WA}', 't-hid', 'map', '{"hidden":true}')`);
+const say = (who, id, scene) => as(who, `insert into notes (id, world, text, scene) values ('${id}', '${WA}', 'hi', '${scene}')`);
+check('comment', !(await say(C, 'c1', 'post|p-home')).err && !(await say(C, 'c2', 'post|p-garden')).err && !(await say(C, 'c3', 'post|p-draft')).err && !(await say(A, 'c4', 'post|p-home|c1')).err && !(await say(C, 'c5', 'home')).err && !(await say(C, 'c6', 'idea|x')).err);
+r = await sees(D, 'notes'); check('comments show at once, only under open posts', r === 'c1 c4', r); r = await sees(A, 'notes'); check('owner sees all comments', r.split(' ').length === 6, r);
+check('others cannot delete a comment', no(await as(D, `delete from notes where id = 'c1'`)));
+const visit = async (who, w, c = null) => (await as(who, 'select visit($1, $2) v', [w, c])).rows?.[0]?.v, ids = (l) => l.map((x) => x.id).sort().join(' ');
+let v = await visit(null, WA);
+check('visit: posts', ids(v.posts) === 'p-home p-none p-open p-studio', ids(v.posts)); check('visit: things', ids(v.things) === 't-1 t-2 t-6', ids(v.things));
+r = Object.keys(v.site).sort().join(' '); check('visit: site rows', r === 'house house:s0pen room-open scenes site', r); check('visit: comments', ids(v.comments) === 'c1 c4', v.comments);
+check('visit: names only', v.name === '香' && v.admin === true && v.comments[0].author === '友' && !JSON.stringify(v).includes(C) && !JSON.stringify(v).includes('@'), v);
+check('visit: unknown house', !(await visit(null, D))); check('visit: no link', !(await visit(null, null)));  check('visit: wrong code', !(await visit(null, null, 'NOPE')));
+check('visit: invitation leads to the admin', (await visit(null, null, code.toLowerCase()))?.id === WA); check('visit: a link beats the code', (await visit(null, WC, code))?.id === WC);
+const pic = (who, id, op) => as(who, `select name from storage.objects where name = '${A}/${id}.jpg'`, [], op), SIGN = 'storage.object.sign_many';
+for (const id of ['house', 'house-sshut', 'house-old-s0pen', 'unused']) await db.query(`insert into storage.objects (bucket_id, name) values ('media', $1)`, [`${A}/${id}.jpg`]);
+check('visit: open picture', (await pic(null, 'house', SIGN)).rows?.length === 1); for (const id of ['house-sshut', 'house-old-s0pen', 'unused']) check('visit: closed picture ' + id, no(await pic(null, id, SIGN)));
+check('visit: no list of pictures', no(await pic(null, 'house', 'storage.object.list')) && no(await pic(null, 'house')));
+check('visit: writes nothing', !!(await as(null, `insert into notes (id, world, text) values ('g', '${WA}', 'hi')`)).err && !!(await as(null, `select bump_counter('${WA}', 'waves')`)).err);
+await site('scenes', { hidden: ['home', 'garden', 'studio', 'office'], list: [] }); v = await visit(null, WA); check('visit: everything private', !v.posts.length && !v.ideas.length && !v.things.length && !v.comments.length && Object.keys(v.site).sort().join(' ') === 'room-open scenes site', v);
+await as(A, 'delete from site'); await db.query('delete from notes'); await db.query('delete from storage.objects');
+
 check('cannot become admin', !!(await as(C, `update members set is_admin = true`)).err);
 check('rename self', (await as(C, `update members set name = '小友' where user_id = '${C}'`)).n === 1); check('not others', no(await as(C, `update members set name = 'x' where user_id = '${A}'`)));
 check('invite hidden', no(await as(C, 'select * from invites'))); check('friend cannot invite', !!(await as(C, 'select new_invite()')).err);

@@ -15,17 +15,19 @@ export const ready = (async () => {
   if (backend !== 'cloud') return;
   try { const m = await import('./cloud.js'); await m.init(); C = m; }
   catch (e) { console.error('Cloud backend failed to start.', e); }
-  // Members only. index.html shows the login (gate.js); every other page sends people there.
-  if (!isMember() && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
+  // Members, and guests with a link to a house. index.html shows the login (gate.js); every other page sends people there.
+  if (!isMember() && !(isGuest() && /\/card\.html$/.test(location.pathname)) && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
 })();
 export const isCloud = () => !!C;
 export const isMember = () => backend !== 'cloud' || !!C?.me();
+export const isGuest = () => !!C?.isGuest(); // no account, came with a link: may look at what is open, nothing else
 
 /* ------------------------------------------------------------------ people and houses */
 export const account = () => ({ online: !!C, loggedIn: !!C?.loggedIn(), email: C?.email() || '', me: C?.me() || null });
-export const houses = () => (C ? C.worlds().map((w) => ({ ...w, mine: w.id === C.me().world, here: w.id === C.world().id })) : []);
+export const houses = () => (C ? C.worlds().map((w) => ({ ...w, mine: w.id === C.me()?.world, here: w.id === C.world().id })) : []);
 // The address of a page about the house on show (or another one); my own needs no ?w=.
-export function pageUrl(page = 'index.html', house = C?.world()?.id) { return house && house !== C.me().world ? `${page}?w=${house}` : page; }
+export function pageUrl(page = 'index.html', house = C?.world()?.id) { return house && house !== C.me()?.world ? `${page}?w=${house}${isGuest() && invited ? `&code=${encodeURIComponent(invited)}` : ''}` : page; }
+const invited = new URLSearchParams(location.search).get('code') || ''; // a guest's invitation stays with them while they walk around
 // One scene of a house: '' is the house itself; the others are in the list of scenes (loadScenes). view: garden, studio, office
 export function sceneUrl(scene = '', view = '', more = '') {
   const u = new URL(pageUrl('index.html'), location.href);
@@ -35,6 +37,16 @@ export function sceneUrl(scene = '', view = '', more = '') {
   if (forceLocal) u.searchParams.set('local', '');
   return u.pathname + u.search.replace(/=(?=&|$)/g, '');
 }
+// The address to send to anybody, account or not: it names the house, the scene, and what is open there ('#/p/…' gets lost in some apps).
+export function shareUrl(post) {
+  const u = new URL(siteUrl('index.html').replace(/index\.html$/, '')), at = post ? placeOf(saved(post.object)) : 'home';
+  if (C) u.searchParams.set('w', C.world().id);
+  if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at);
+  if (post) u.searchParams.set('p', post.id);
+  return u.href;
+}
+// Would somebody without an account find this post? null = yes, otherwise the place that is private or put away.
+export function closedPlace(post) { const at = placeOf(saved(post.object)); return isOpen(at) ? null : at; }
 export const memberName = () => C?.me()?.name || '';
 export const ownerName = () => (C ? C.world().name : '');
 export async function signIn(email, pw) { return cloud().signIn(email, pw); }
@@ -412,15 +424,19 @@ function allNotes() { return readKey(KEYS.notes, []); }
 function writeNotes(list) { writeKey(KEYS.notes, list); }
 function myNoteIds() { return new Set(readKey(KEYS.myNotes, [])); }
 
+// Comments under posts are kept in the same table, with scene = "post|<post id>" or "post|<post id>|<comment it answers>".
+// Everybody who can read the post can read them, at once (supabase/schema.sql).
+const isComment = (n) => String(n.scene || '').startsWith('post|');
+const onWall = (n) => !isReply(n) && !isComment(n);
 // Owner sees every note. A visitor sees published notes and the ones posted from this device.
-export async function loadNotes() { return (await everyNote()).filter((n) => !isReply(n) && (!preview() || isOpen(n.scene || 'home'))); }
+export async function loadNotes() { return (await everyNote()).filter((n) => onWall(n) && (!preview() || isOpen(n.scene || 'home'))); }
 async function everyNote() {
   if (C) return C.loadNotes();
   const mine = myNoteIds();
   const owner = isOwner();
   return allNotes()
     .map((n) => ({ ...n, mine: mine.has(n.id) }))
-    .filter((n) => owner || n.published || n.mine)
+    .filter((n) => owner || n.published || n.mine || isComment(n))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
@@ -465,7 +481,7 @@ export async function moveNote(id, pos, normal) { if (isOwner()) return patchNot
 export async function deleteNote(id) { if (!isOwner()) return; if (C) return C.deleteNote(id); writeNotes(allNotes().filter((n) => n.id !== id)); }
 
 export function noteCounts() {
-  const list = (C ? C.notesCache() : allNotes()).filter((n) => !isReply(n));
+  const list = (C ? C.notesCache() : allNotes()).filter(onWall);
   return {
     total: list.length,
     unfound: list.filter((n) => !n.found).length,
@@ -532,6 +548,26 @@ export async function innerDoor() {
   const all = await loadReplies();
   const count = all.filter((r) => r.mine && !r.byOwner && isAnswered(r, all)).length;
   return { open: count >= DOOR_NEEDS, count, needs: DOOR_NEEDS };
+}
+
+/* ------------------------------------------------------------------ comments under posts */
+export async function loadComments(postId = null) { // oldest first
+  return (await everyNote()).filter(isComment).map((n) => { const [, id, parent] = n.scene.split('|'); return { ...n, postId: id, parent: parent || null, byOwner: C ? n.byOwner : n.color === 'me' }; })
+    .filter((c) => !postId || c.postId === postId).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+export async function submitComment({ postId, parent = null, text, author }) {
+  const t = String(text || '').trim().slice(0, NOTE_MAX), me = isOwner();
+  if (!t) throw new Error('empty comment');
+  const note = { id: uid('c'), text: t, color: me ? 'me' : 'visitor', author: me ? '' : String(author || '').trim().slice(0, 40), pos: null, normal: null,
+    scene: ['post', postId, parent].filter(Boolean).join('|'), createdAt: new Date().toISOString(), found: false, read: false, published: false };
+  if (C) await C.submitNote(note);
+  else { writeNotes([...allNotes(), note]); writeKey(KEYS.myNotes, [...myNoteIds(), note.id]); }
+}
+export async function deleteComment(c) { // mine, or anybody's in my own house, with the answers under it that may go too
+  if (!isOwner() && !c.mine) return;
+  const ids = [c.id, ...(isOwner() ? (await loadComments(c.postId)).filter((x) => x.parent === c.id).map((x) => x.id) : [])];
+  if (!C) return writeNotes(allNotes().filter((n) => !ids.includes(n.id)));
+  for (const id of ids.reverse()) await C.deleteNote(id);
 }
 
 export function onNotesChange(fn) {

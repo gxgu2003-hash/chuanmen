@@ -48,9 +48,11 @@ function gate(title, ...kids) {
 }
 const link = (text, fn) => h('button', { type: 'button', class: 'pn-link', onclick: fn }, text);
 const msg = (...text) => h('p', { class: 'lg-msg' }, ...text);
-const enter = () => { location.href = location.pathname; };
+// Back to the house they were looking at when they decided to log in (guest.js).
+const wasAt = () => { const at = sessionStorage.getItem('cm-back'); sessionStorage.removeItem('cm-back'); return at?.startsWith(location.pathname.replace(/[^/]*$/, '')) && !at.startsWith('//') ? at : ''; };
+const enter = () => { location.href = wasAt() || location.pathname; };
 // Just joined: first to the friend who invited them; their own house waits (main.js: nav-own).
-const arrive = () => { localStorage.removeItem('cm-join'); const host = hostHouse(); if (host) sessionStorage.setItem('cm-guest', '1'); location.href = location.pathname + (host ? `?w=${host}` : ''); };
+const arrive = () => { localStorage.removeItem('cm-join'); const host = hostHouse(); if (host) sessionStorage.setItem('cm-guest', '1'); location.href = wasAt() || location.pathname + (host ? `?w=${host}` : ''); };
 const tabs = (on, email) => h('div', { class: 'gate-tabs', role: 'tablist' }, [['登录', showLogin], ['注册', showSignUp]].map(([t, fn]) =>
   h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === on), class: t === on ? 'on' : '', onclick: () => { if (t !== on) fn(email.value); } }, t)));
 const remember = (code, name) => { try { localStorage.setItem('cm-join', JSON.stringify([code, name])); } catch { /* only a convenience */ } };

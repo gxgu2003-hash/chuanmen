@@ -19,6 +19,7 @@ import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, AT_DESK } from './schedule.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
+import { mountGuest, welcomeGuest, shareHouse, askJoin } from './guest.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
@@ -77,11 +78,13 @@ function storyEvent(type, text = '') {
 
 // Whose house this is, and the way to the others.
 $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
-$('#nav-visit').hidden = !content.isCloud();
+$('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
-if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
+if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
+else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
 if (content.account().me?.admin && content.canBeOwner()) { $('#owner-invite').hidden = false; $('#owner-invite').addEventListener('click', copyInvite); }
+if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', shareHouse); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
 if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
 $('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
@@ -826,18 +829,21 @@ function paintOwnerBar() {
   $('#ob-book').textContent = b.pending;
   $('#ob-waves').textContent = p.waves;
 }
-// New replies to my ideas: the button opens the conversations one after another, unread ones first.
+// New replies to my ideas and comments under my posts: the button opens the conversations one after another, unread ones first.
 let replyTurn = 0;
 async function waitingReplies() {
-  const all = (await content.loadReplies()).filter((r) => !r.byOwner && data.ideas.some((i) => i.id === r.ideaId));
+  const ideas = (await content.loadReplies()).filter((r) => !r.byOwner && data.ideas.some((i) => i.id === r.ideaId));
+  const posts = (await content.loadComments()).filter((c) => !c.byOwner && data.allPosts.some((p) => p.id === c.postId));
+  const all = [...ideas, ...posts].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   return { unread: all.filter((r) => !r.read), all };
 }
 async function paintReplies() { const { unread } = await waitingReplies(); $('#ob-talk').textContent = unread.length; }
 $('#owner-talk').addEventListener('click', async () => {
   const { unread, all } = await waitingReplies();
-  if (!all.length) { toast('还没有人回复你的想法'); return; }
-  const ids = [...new Set((unread.length ? unread : all.reverse()).map((r) => r.ideaId))];
-  openTalk(data.ideas.find((i) => i.id === ids[unread.length ? 0 : replyTurn++ % ids.length]));
+  if (!all.length) { toast('还没有人评论或回复你'); return; }
+  const ids = [...new Set((unread.length ? unread : all.reverse()).map((r) => r.postId || r.ideaId))], id = ids[unread.length ? 0 : replyTurn++ % ids.length];
+  const idea = data.ideas.find((i) => i.id === id);
+  if (idea) openTalk(idea); else panel.openPost(id);
 });
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', async () => {
   const want = b.dataset.mode === 'owner';
@@ -1022,6 +1028,9 @@ window.__xw = {
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
   if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
+  const post = new URLSearchParams(location.search).get('p'); // a link to one post (content.js: shareUrl)
   if (location.hash) panel.route();
+  else if (post) panel.openPost(post);
+  else if (content.isGuest()) setTimeout(welcomeGuest, 1500);
   if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(T`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
 })();

@@ -4,7 +4,11 @@ import * as THREE from 'three';
 import { OBJECTS, objName, objHint } from './objects.js';
 import { T, t } from './i18n.js';
 import { renderArticle, postCard } from './article.js';
-import { fmtDate, fmtRange, isOwner } from './content.js';
+import { comments } from './comments.js';
+import { sharePost } from './guest.js';
+import { h as H } from './dom.js';
+import { labelOf } from './post-model.js';
+import { fmtDate, fmtRange, isOwner, isCloud } from './content.js';
 import { postForm } from './post-form.js';
 import { placeInfo } from './things.js';
 
@@ -156,12 +160,15 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     if (mod) cleanup = mod.render(holder, { ...ctx(), objectId: rootId, object: OBJECTS[rootId], placeId });
   }
 
+  const asked = new URLSearchParams(location.search).get('p');
   function openPost(postId, { push = true } = {}) {
-    const p = data.posts.find((x) => x.id === postId);
+    const p = data.posts.find((x) => x.id === postId) || (postId === asked && data.allPosts?.find((x) => x.id === postId)); // a link leads to its post, even if it is a story not earned yet
     if (!p) return openObject('timeline', { push });
     show(p.object, { reading: true });
     if (push) setHash(`#/p/${postId}`);
-    setBody(renderArticle(p, ctx()));
+    setBody(H('div', { class: 'post-page' }, renderArticle(p, ctx()),
+      isOwner() && isCloud() ? H('button', { type: 'button', class: 'pn-btn post-share', onclick: () => sharePost(p, labelOf(p)) }, '↗ 分享这条') : null,
+      comments(p)));
   }
 
   /* ---- owner: write and edit right inside the panel ---- */

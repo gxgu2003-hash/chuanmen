@@ -2,8 +2,9 @@
 //   ctx.noteId set   → read one note (opened by clicking a note in the room). The owner finding it marks it found + read.
 //   ctx.noteId empty → write a note, then ctx.startPlacing(draft) lets the visitor stick it anywhere in the room.
 import { h, toast } from '../dom.js';
+import { askJoin } from '../guest.js';
 import {
-  getNote, loadNotes, submitNote, isOwner, isCloud, noteCounts,
+  getNote, loadNotes, submitNote, isOwner, isCloud, isGuest, noteCounts,
   markNoteRead, setNotePublished, NOTE_COLORS, NOTE_MAX,
 } from '../content.js';
 import { T, bilingual, L } from '../i18n.js';
@@ -86,6 +87,7 @@ async function renderWrite(el, ctx) {
   const go = h('button', { type: 'button', class: 'pn-btn pn-btn--main' }, L('贴到房间里 →', 'Stick it in the room →'));
   go.addEventListener('click', async () => {
     const draft = { text: text.value.trim(), color, author: author ? author.value.trim() : '' };
+    if (isGuest()) return askJoin('登录以后就能留便签');
     if (!draft.text) { text.focus(); toast(L('先写点什么吧', 'Write something first')); return; }
     if (typeof ctx.startPlacing === 'function') {
       ctx.startPlacing(draft); // the room takes over: click any surface to stick it there

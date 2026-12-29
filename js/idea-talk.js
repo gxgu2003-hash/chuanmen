@@ -5,6 +5,7 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, L, field, bilingual } from './i18n.js';
+import { askJoin } from './guest.js';
 
 const NAME = 'xw-talk-name'; // the name they signed with last time, on their own device
 const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
@@ -85,7 +86,7 @@ export function ideaTalk(idea) {
     doorLine.textContent = L(`✦ 主人已经回了你 ${d.count} 条。聊满 ${d.needs} 条，会有一扇门为你打开。`, `✦ ${d.count} of your replies have been answered. At ${d.needs}, a door will open for you.`);
   }
 
-  if (!owner()) root.append(box(null), h('p', { class: 'tk-hint' }, L('主人会先看到你的回复。回答之后，这段对话大家都能看到。', 'The owner sees your reply first. Once it is answered, everyone can read the conversation.')), doorLine);
+  if (!owner()) root.append(content.isGuest() ? h('button', { type: 'button', class: 'cm-ask', onclick: () => askJoin('登录以后就能回复') }, '你怎么想？') : box(null), h('p', { class: 'tk-hint' }, L('主人会先看到你的回复。回答之后，这段对话大家都能看到。', 'The owner sees your reply first. Once it is answered, everyone can read the conversation.')), doorLine);
   const off = content.onNotesChange(() => { if (root.isConnected) paint(); else if (root.dataset.shown) off(); });
   requestAnimationFrame(() => { root.dataset.shown = '1'; paint(); });
   return root;

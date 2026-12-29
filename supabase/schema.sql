@@ -3,7 +3,7 @@
 -- Checked by test/rules.js.
 --
 -- Rules
---   not a member (no invite code used)   sees nothing at all
+--   not a member (no invite code used)   sees nothing, except the open part of one house whose link they have (function visit)
 --   member                               sees every house (not drafts, hidden things, notes that are still private, or private scenes
 --                                        with what is filed there);
 --                                        may leave notes and replies, ask for a time, water the garden, wave
@@ -121,7 +121,14 @@ language sql stable security definer set search_path = '' as $$
     else true end
 $$;
 
--- ---------- sticky notes and replies to ideas ----------
+-- A post visitors may read. Comments under a post are notes with scene 'post|<post id>' (or 'post|<post id>|<comment it answers>').
+create or replace function public.post_open(w uuid, p text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.posts where world = w and id = p and data -> 'draft' is distinct from 'true'::jsonb
+    and public.scene_open(w, public.scene_of(coalesce(data ->> 'object', ''))))
+$$;
+
+-- ---------- sticky notes, replies to ideas, comments under posts ----------
 create table if not exists public.notes (
   id text primary key,
   world uuid not null references public.worlds (id) on delete cascade,
@@ -188,7 +195,7 @@ grant insert (id, world, slot, name, contact, topic) on public.bookings to authe
 grant update (status) on public.bookings to authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','join_village(text, text)','new_invite(int)','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -224,7 +231,10 @@ end $$;
 
 drop policy if exists "read" on public.notes;
 create policy "read" on public.notes for select to authenticated
-  using (public.owns_world(world) or author = auth.uid() or (published and public.is_member() and (scene is null or scene like 'idea|%' or public.scene_open(world, scene))));
+  using (public.owns_world(world) or author = auth.uid()
+    or (published and public.is_member() and scene not like 'post|%' and (scene like 'idea|%' or public.scene_open(world, scene)))
+    or (published and public.is_member() and scene is null)
+    or (scene like 'post|%' and public.is_member() and public.post_open(world, split_part(scene, '|', 2))));
 drop policy if exists "add" on public.notes;
 create policy "add" on public.notes for insert to authenticated with check (public.is_member() and author = auth.uid());
 drop policy if exists "manage" on public.notes;
@@ -242,7 +252,7 @@ create policy "manage" on public.bookings for update to authenticated using (pub
 drop policy if exists "delete" on public.bookings;
 create policy "delete" on public.bookings for delete to authenticated using (public.owns_world(world));
 
--- ---------- photos, audio, video: private, members only ----------
+-- ---------- photos, audio, video: private; members, and visitors for what is open ("media visit" below) ----------
 -- Each person has a folder named after their user id. 150 MB per person keeps six people inside the free 1 GB.
 create or replace function public.my_media_bytes() returns bigint
 language sql stable security definer set search_path = '' as $$
@@ -261,6 +271,50 @@ create policy "media add" on storage.objects for insert to authenticated
 drop policy if exists "media delete" on storage.objects;
 create policy "media delete" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- visitors without an account ----------
+-- They get no table at all, only what this function hands out: the open part of one house, and only to somebody who has its link
+-- (house ids cannot be guessed or listed) or a valid invite code, which leads to the admin's house. Private scenes, drafts, sticky
+-- notes, replies to ideas, bookings and the list of members are never in it. It writes nothing.
+create or replace function public.visit(p_world uuid, p_code text default null) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with here as (
+    select w.id, w.owner, m.name, m.is_admin from public.worlds w join public.members m on m.user_id = w.owner
+    where w.id = p_world or (p_world is null and m.is_admin and exists (select 1 from public.invites where code = upper(btrim(p_code)) and uses_left > 0))
+    order by w.created_at limit 1)
+  select jsonb_build_object('id', h.id, 'owner', h.owner, 'name', h.name, 'admin', h.is_admin,
+    'posts', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'data', p.data) order by p.id), '[]') from public.posts p where p.world = h.id and public.post_open(h.id, p.id)),
+    'ideas', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'data', i.data) order by i.id), '[]') from public.ideas i where i.world = h.id and public.scene_open(h.id, 'home')),
+    'things', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'parent', t.parent, 'data', t.data, 'created_at', t.created_at)), '[]') from public.things t
+      where t.world = h.id and t.data -> 'hidden' is distinct from 'true'::jsonb and public.thing_open(h.id, t.parent)),
+    'site', (select coalesce(jsonb_object_agg(s.id, s.data), '{}') from public.site s where s.world = h.id and public.site_open(h.id, s.id)
+      and (s.id in ('site', 'scenes', 'room', 'room-open', 'house') or s.id like 'room:%' or s.id like 'house:%')),
+    'comments', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'text', n.text, 'scene', n.scene, 'author', a.name, 'byOwner', n.author = h.owner, 'created_at', n.created_at) order by n.created_at), '[]')
+      from public.notes n join public.members a on a.user_id = n.author where n.world = h.id and n.scene like 'post|%' and public.post_open(h.id, split_part(n.scene, '|', 2))),
+    'avail', (select coalesce(jsonb_agg(v.slot), '[]') from public.availability v where v.world = h.id),
+    'taken', (select coalesce(jsonb_agg(b.slot), '[]') from public.bookings b where b.world = h.id and b.status <> 'declined'),
+    'counters', (select coalesce(jsonb_object_agg(c.key, c.value), '{}') from public.counters c where c.world = h.id))
+  from here h
+$$;
+revoke execute on function public.visit(uuid, text) from public;
+grant execute on function public.visit(uuid, text) to anon, authenticated;
+
+-- A file such a visitor may see: one that is used in something open. They can ask for a link to a file they know of, never for a list.
+create or replace function public.media_open(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.worlds w where w.owner::text = split_part(p_name, '/', 1) and (
+    exists (select 1 from public.posts p where p.world = w.id and case when strpos(p.data::text, p_name) > 0 then public.post_open(w.id, p.id) else false end)
+    or exists (select 1 from public.site s where s.world = w.id and case when strpos(s.data::text, p_name) > 0
+      then public.site_open(w.id, s.id) and (s.id in ('site', 'scenes', 'room', 'room-open', 'house') or s.id like 'room:%' or s.id like 'house:%') else false end)
+    or exists (select 1 from public.things t where t.world = w.id and case when strpos(t.data::text, p_name) > 0
+      then t.data -> 'hidden' is distinct from 'true'::jsonb and public.thing_open(w.id, t.parent) else false end)
+    or exists (select 1 from public.ideas i where i.world = w.id and case when strpos(i.data::text, p_name) > 0 then public.scene_open(w.id, 'home') else false end)))
+$$;
+revoke execute on function public.media_open(text) from public;
+grant execute on function public.media_open(text) to anon;
+drop policy if exists "media visit" on storage.objects;
+create policy "media visit" on storage.objects for select to anon
+  using (bucket_id = 'media' and coalesce(current_setting('storage.operation', true), '') like '%sign%' and public.media_open(name));
 
 -- ---------- AI allowance: what every member may spend of the admin's Anthropic credit in a month ----------
 -- In millionths of a US dollar; months start on the 1st, UTC. Only the server function (read-room) writes it: it takes an estimate

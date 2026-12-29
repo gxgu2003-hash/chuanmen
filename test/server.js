@@ -78,7 +78,7 @@ async function storage(req, path, q) {
   const u = userOf(req);
   if (path.startsWith('object/sign/media/')) return files.has(path.slice(18)) && q.get('token') ? new Response(files.get(path.slice(18))) : json({ error: 'no' }, 400);
   if (path === 'object/sign/media') {
-    const { paths } = await req.json(), r = await as(u, `select name from storage.objects where bucket_id = 'media' and name = any($1)`, [paths]), seen = new Set((r.rows || []).map((x) => x.name));
+    const { paths } = await req.json(), r = await as(u, `select name from storage.objects where bucket_id = 'media' and name = any($1)`, [paths], 'storage.object.sign_many'), seen = new Set((r.rows || []).map((x) => x.name));
     return json(paths.map((p) => (seen.has(p) ? { path: p, error: null, signedURL: `/object/sign/media/${p}?token=a.b-${Math.random().toString(36).slice(2)}` } : { path: p, error: 'Either the object does not exist or you do not have access to it', signedURL: null })));
   }
   const name = path.replace('object/media/', ''), type = req.headers.get('content-type') || '';

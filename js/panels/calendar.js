@@ -2,6 +2,7 @@
 // Visitor: sees the open hours at a glance, picks one, sends a request.
 // Owner: paints open hours on the week grid, and answers requests.
 // Times are in MY time zone (site.timezone); the booking form also shows the visitor's own time.
+import { askJoin } from '../guest.js';
 import { h, toast } from '../dom.js';
 import * as content from '../content.js';
 import { T, L, isEn, bilingual } from '../i18n.js';
@@ -177,6 +178,7 @@ export function render(el, ctx) {
 
   /* ---------- visitor: booking form ---------- */
   function bookForm(s) {
+    if (content.isGuest()) return askJoin('登录以后就能预约');
     const d = s.slice(0, 10), hr = Number(s.slice(11));
     const name = h('input', { class: 'pn-input', value: content.memberName(), placeholder: L('怎么称呼你', 'Your name') });
     const contact = h('input', { class: 'pn-input', placeholder: L('邮箱或微信，我好联系你', 'Email or WeChat, so I can reach you') });
