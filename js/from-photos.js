@@ -3,6 +3,7 @@
 // Before that the owner reads a description (readLook, readWish) and corrects it; it goes along with the photos.
 // Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
 // Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
+import { cleanMoves } from './motion.js';
 import { T } from './i18n.js';
 import { askRoom } from './content.js';
 import { shrinkImage } from './admin/editor.js';
@@ -56,9 +57,14 @@ export async function readChanges({ files = [], text }, scene) {
 // The shapes of one thing, checked. words: it was described, not photographed.
 export function thingOf(t, what, words) {
   const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
-  const parts = t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => (pet ? { ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' } : x))) : [];
+  const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats);
   if (!parts.length) throw unclear(what, words);
-  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts } };
+  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}) } };
+}
+// The shapes and what of them moves (motion.js). A shape that does not fit is left out, so the numbers of the others change.
+export function cleanMoving(list, moves, dim, mats) {
+  const parts = [], now = (Array.isArray(list) ? list : []).slice(0, 32).map((p) => { const [x] = cleanParts([p], dim, mats); return x ? parts.push(x) - 1 : -1; });
+  return { parts, moves: cleanMoves(moves, parts.length, (i) => now[i]) };
 }
 
 const num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d);

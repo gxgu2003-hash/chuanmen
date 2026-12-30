@@ -20,7 +20,7 @@ import { createHandles } from './handles.js';
 import { tipBox } from './tips.js';
 import { WEEK } from './content.js';
 import { leftText } from './bin.js';
-import { describe, carryOut } from './adjust.js';
+import { describe, carryOut, shapesOf } from './adjust.js';
 import { lengthOf, firstPlace, pullEnd, MAX_INNER, SHORTEST } from './inner.js';
 import { T as THICK } from './walls.js';
 
@@ -122,6 +122,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   const lately = (list) => [[list.filter((c) => c.dataset.gone), '最近删除', '点一下就恢复。到期自动永久删除。'], [list.filter((c) => !c.dataset.gone), '没放出来的', '点一下就放进来。']]
     .flatMap(([l, title, hint]) => (l.length ? [h('h4', { class: 're-h' }, title), h('p', { class: 're-hint' }, hint), h('div', { class: 're-grid re-bin' }, l)] : []));
   const backCard = (pic, name, x, fn) => h('div', { class: 're-card', 'data-gone': x.gone ? '1' : null }, h('button', { type: 'button', class: 're-pick', 'data-tap': '恢复一件东西', onclick: fn }, pic, h('span', {}, name), x.gone ? h('small', {}, leftText(x.gone)) : null));
+  const ownHouse = () => (area.id === 'home' ? photo?.house() : null);
+  const halt = (it) => { const m = shapesOf(it, entry0(it), ownHouse()); patchItem(it, { moves: undefined, ...(m?.moves ? { redo: { ...m, moves: undefined } } : {}) }); }; // what moves stands still again (motion.js)
   const patchItem = (it, patch, tag) => change(() => Object.assign(entry(it), patch), tag);
   function patchOpening(id, patch, tag) {
     const list = clone(openings()), i = list.findIndex((o) => o.id === id);
@@ -483,7 +485,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const end = () => { dropOrder(); adding = false; paint(); };
     if (d.done) return [h('div', { class: 're-title' }, h('b', {}, '改好了，看看对不对')), h('p', { class: 're-said' }, d.done.say),
       h('div', { class: 're-row' }, btn('就这样', end, 'main'), btn('再改一处', () => startAdjust(d.focus)), btn('撤销这次', () => { if (JSON.stringify(draft) === d.done.after) doUndo(); dropOrder(); order = { ...d, photos: [], done: null }; paint(); })), h('p', { class: 're-hint' }, '满意的话记得点右上角的「保存」。')];
-    const text = h('textarea', { rows: '4', maxlength: '600', 'aria-label': '哪里要改', oninput: () => { d.note = text.value; }, placeholder: it ? '比如：换成深绿色，靠背高一点，旁边加两个抱枕' : '比如：沙发换成深绿色，往窗边挪一点；墙刷成米白；书桌上加一盏台灯' });
+    const text = h('textarea', { rows: '4', maxlength: '600', 'aria-label': '哪里要改', oninput: () => { d.note = text.value; }, placeholder: it ? '比如：换成深绿色，靠背高一点；也可以让它动起来：灯罩慢慢转' : '比如：沙发换成深绿色，往窗边挪一点；墙刷成米白；书桌上加一盏台灯；让旋转木马转起来' });
     text.value = d.note;
     const more = photoInput(addPhotos);
     return [h('div', { class: 're-title' }, btn('‹ 返回', end), h('b', {}, it ? T`改「${T(it.name)}」` : '哪里要改')), d.ask ? h('p', { class: 're-said' }, d.ask) : null,
@@ -532,7 +534,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function orderView() {
     const d = order, pet = d.what === 'pet', check = !!d.plan;
     const text = h('textarea', { rows: check ? '6' : '4', maxlength: '600', 'aria-label': pet ? '描述你的宠物' : '描述这件东西', oninput: () => { if (check) d.plan.description = text.value; else d.note = text.value; },
-      placeholder: d.photos.length ? '想补充什么？可以不写。比如颜色、材料、多大，或者哪里要改' : pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米' });
+      placeholder: d.photos.length ? '想补充什么？可以不写。比如颜色、材料、多大，或者哪里要改' : pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米。会动的也行，比如会转的旋转木马' });
     text.value = check ? d.plan.description : d.note;
     const more = photoInput(addPhotos);
     const pics = h('div', { class: 're-pics' }, d.photos.map((p, i) => h('div', { style: { backgroundImage: `url("${p.url}")` } }, check ? null : h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.url); d.photos.splice(i, 1); paint(); } }, '×'))),
@@ -1026,6 +1028,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
         it.cat === 'wall' ? null : btn('转 90°', () => patchItem(it, { r: P().r + Math.PI / 2 })),
         P().rx || P().rz ? btn('扶正', () => { patchItem(it, { rx: 0, rz: 0 }); paint(); }) : null,
         photo && !it.plays && !it.photo && it.kind !== 'stairs' ? btn('让 AI 改这件', () => startAdjust(it.id)) : null,
+        entry0(it).moves?.length || shapesOf(it, entry0(it), ownHouse())?.moves ? btn('别动了', () => { halt(it); paint(); }) : null,
         entry0(it).redo && it.added ? btn('样子改回去', () => { patchItem(it, { redo: undefined }); paint(); }) : null,
         btn('删除', () => remove(), 'warn'),
         it.added ? null : btn('这件恢复原样', () => { change(() => { if (here().items) delete here().items[it.id]; originalPlace(it); }); paint(); })),

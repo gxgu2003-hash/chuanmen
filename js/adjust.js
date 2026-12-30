@@ -1,9 +1,10 @@
 // 让 AI 改一处: the owner says what is not right, in words, with photos if they like, and only that is changed (room-editor.js).
 // The scene goes to our server function (step 'edit') as a short list: what stands where, how big, in which colours. Back comes a list
 // of changes. Each one is checked here and written into the draft of the layout, so it is seen at once and 撤销 takes all of it back.
-// New shapes or colours of a piece are kept in its entry as redo: { dim, mats, parts } (room.js), so what it opens and what was written stay.
+// New shapes or colours of a piece are kept in its entry as redo: { dim, mats, parts, moves } (room.js, motion.js), so what it opens and what was written stay.
 import * as THREE from 'three';
-import { cleanParts } from './from-photos.js';
+import { cleanMoving } from './from-photos.js';
+import { cleanMoves } from './motion.js';
 import { KINDS } from './furniture.js';
 import { isAround } from './surroundings.js';
 import { isSide, WINDOW_STYLES, DOOR_STYLES } from './walls.js';
@@ -28,6 +29,8 @@ const told = (m) => m.parts.map((p) => {
   return [g[0] === 'b' ? 'box' : g[0] === 's' ? 'ball' : g[1] < g[2] ? 'cone' : 'cylinder', size.map(r3), p.at.map(r3), (p.r || [0, 0, 0]).map((v) => Math.round(v / DEG)), m.mats[p.m]?.c || '#cccccc'];
 });
 
+const toldMoves = (m, near) => (!m?.length ? {} : near ? { moves: m } : { moving: true });
+
 // ed: what the editor lends us (room-editor.js: adjustKit)
 export function describe(ed, text, focus) {
   const { room, plan, house } = ed, back = room.root.getWorldPosition(new THREE.Vector3()), items = [], stored = [];
@@ -39,7 +42,7 @@ export function describe(ed, text, focus) {
     const w = it.cat === 'wall' ? room.wallOf(it) : null;
     items.push({ id: it.id, name: it.name, size: ed.sizeOf(it).map(r2), ...(w ? { wall: w.id, x: r2(room.onWall(w, it.group.position.x, it.group.position.z).u) } : { x: r2(box.x), z: r2(box.z), turn: Math.round(room.turn(it) / DEG) }), y: r2(box.y),
       ...(it.parent ? { on: it.parent.id } : {}), ...(shapes ? { colors: [...new Set(shapes.mats.map((m) => m.c))] } : {}), ...(it.kind ? { style: room.pose(it, ed.here()).style, styles: KINDS[it.kind].styles.map((s) => [s[0], s[1]]) } : {}),
-      ...(near && shapes ? { shapes: told(shapes) } : {}) });
+      ...(near && shapes ? { shapes: told(shapes) } : {}), ...toldMoves(shapes?.moves || e?.moves, near) });
   }
   const b = plan.bounds(room.size);
   return { ...(focus ? { about: focus } : {}), fixed: !!plan.fixed, area: [b.x0, b.x1, b.z0, b.z1].map(r2), ...(plan.fixed ? {} : { size: ed.canSize(), look: ed.look(), around: ed.around(), ...(plan.sides ? { sides: Object.fromEntries(ed.sideIds().map((s) => [s, ed.sideOf(s)])) } : {}) }),
@@ -88,15 +91,28 @@ export function carryOut(ed, plan0) {
     if (!m || !m.mats.some((x) => to.has(hex(x.c)))) continue;
     ed.patch(it, { redo: { ...m, mats: m.mats.map((x) => ({ ...x, c: to.get(hex(x.c)) || x.c, ...(x.e ? { e: to.get(hex(x.e)) || x.e } : {}) })) } }); did();
   }
-  const fresh = [];
-  for (const p of list(plan0.build, 8)) {
-    const dim = [p.w, p.h, p.d].map((v, i) => r3(clamp(fin(v) ? v : 0.3, 0.01, i === 1 ? 3.4 : 5))), mats = [], parts = cleanParts(p.parts, dim, mats), old = item(p.replaces);
+  const fresh = [], made = new Set(); // things in a new shape: how they move came with it
+  for (const [k, p] of list(plan0.build, 8).entries()) {
+    const dim = [p.w, p.h, p.d].map((v, i) => r3(clamp(fin(v) ? v : 0.3, 0.01, i === 1 ? 3.4 : 5))), mats = [], old = item(p.replaces);
+    const { parts, moves } = cleanMoving(p.parts, list(plan0.moves, 24).filter((m) => m.id === `new${k}` || (old && m.id === old.id)), dim, mats);
     if (!parts.length || old?.kind === 'stairs' || old?.plays) continue;
-    const model = { dim, mats, parts };
-    if (old) { ed.patch(old, { redo: model, sx: 1, sy: 1, sz: 1 }); did(); continue; }
+    const model = { dim, mats, parts, ...(moves.length ? { moves } : {}) };
+    if (old) { made.add(old.id); ed.patch(old, { redo: model, moves: undefined, sx: 1, sy: 1, sz: 1 }); did(); continue; }
     const cat = { table: 'top', wall: 'wall' }[p.place] || 'floor';
     const id = ed.add({ name: String(p.name || '').trim().slice(0, 24) || '物品', cat: cat === 'wall' && ed.plan.fixed ? 'top' : cat, model });
     if (id) { fresh.push([id, p]); did(); }
+  }
+  for (const id of new Set(list(plan0.moves, 24).map((m) => m.id))) { // what moves from now on, and how; 'still' alone: it stops
+    const it = item(id); if (!it || made.has(id) || it.kind === 'stairs' || it.plays || it.photo) continue;
+    const said = list(plan0.moves, 24).filter((m) => m.id === id), m = shapesOf(it, ed.peek(it), house);
+    if (m) {
+      const { moves: was, ...still } = m, moves = cleanMoves(said, m.parts.length);
+      if (moves.length || was || ed.peek(it)?.moves) { ed.patch(it, { redo: moves.length ? { ...still, moves } : still, moves: undefined }); did(); }
+      continue;
+    }
+    // ready-made: all of it moves. The AI measures from the middle of its footprint, we from its own starting point
+    const b = room.boxOf(it), c = b.getCenter(new THREE.Vector3()), P = room.pose(it, ed.here()), k = { x: P.sx, y: P.sy, z: P.sz }, moves = cleanMoves(said.map((x) => ({ ...x, parts: [], at: [c.x + (x.at?.[0] || 0) / k.x, b.min.y + (x.at?.[1] || 0) / k.y, c.z + (x.at?.[2] || 0) / k.z], ...(x.how === 'slide' ? { by: x.by / (k[x.axis] || 1) } : {}) })));
+    if (moves.length || ed.peek(it)?.moves) { ed.patch(it, { moves: moves.length ? moves : undefined }); did(); }
   }
   for (const s of list(plan0.resize, 40)) {
     const it = item(s.id); if (!it || it.kind === 'stairs') continue;

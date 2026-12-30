@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { FRAME } from './polaroid.js';
 import { group, shadows, bakeStatic } from './kit.js';
+import { cleanMoves, setMoving } from './motion.js';
 import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
@@ -237,6 +238,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a))).map((a) => [a.id, a]));
     for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) {
       for (const o of items.values()) if (o.parent === it) { o.parent = null; root.add(o.group); }
+      for (const m of motionsOf(it)) m.end();
       it.group.removeFromParent(); items.delete(it.id);
     }
     for (const a of extra.values()) {
@@ -245,7 +247,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       else add(a.id, KINDS[a.kind].name, group(root), { kind: a.kind, style: a.style, added: true });
       const it = items.get(a.id);
       wrap(it); it.base = { x: plan.put[0], y: plan.put[1], z: plan.put[2], r: 0 };
-      shadows(it.group); bakeStatic(it.skin || it.body);
+      shadows(it.group); if (isOwn(a)) it.asBuilt = moving(it.body, a.model); bakeStatic(it.skin || it.body);
       it.own = isOwn(a);
       if (it.own && /^(https?:|blob:|data:image\/)/.test(a.photo?.src || '')) { // a photo (polaroid.js): the picture on the white card
         const map = pictures.load(a.photo.src); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
@@ -263,9 +265,12 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       if (it.parent !== to) { it.parent = to; (to ? to.group : root).add(it.group); }
     }
     for (const it of items.values()) {
-      reshape(it, (it.added ? extra.get(it.id) : layout.items?.[it.id])?.redo);
+      const said = it.added ? extra.get(it.id) : layout.items?.[it.id], all = Array.isArray(said?.moves) && said.moves.length ? JSON.stringify([said.moves, said.redo]) : '';
+      if ((it.allKey || '') !== all) { it.all?.undo(); it.all = null; }
+      reshape(it, said?.redo);
       const p = pose(it, layout), ps = it.parent ? pose(it.parent, layout) : { sx: 1, sy: 1, sz: 1 };
       setStyle(it, p.style);
+      if ((it.allKey || '') !== all) { const m = cleanMoves(said?.moves); it.all = all && m.length ? setMoving(it.body, m) : null; it.allKey = all; }
       it.group.position.set(p.x * ps.sx, p.y * ps.sy, p.z * ps.sz);
       it.group.rotation.y = p.r;
       it.group.visible = !p.off;
@@ -321,18 +326,21 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   }
 
   // redo: the piece in other shapes or colours (adjust.js). What it was made of is kept aside, so taking redo away brings it back.
+  function moving(holder, model) { const m = cleanMoves(model.moves, model.parts.length), run = m.length ? setMoving(holder, m) : null; run?.bake(); return run; } // motion.js
+  const motionsOf = (it) => [it.all, it.redone ? it.anew : it.asBuilt].filter(Boolean);
   function reshape(it, redo) {
     const key = redo && Array.isArray(redo.parts) && redo.parts.length ? JSON.stringify(redo) : '';
     if ((it.redone || '') === key) return;
     if (!it.first) { it.first = it.body.children.filter((c) => !c.userData.thing); if (it.hs && !it.group.userData.hotspot) it.group.userData.hotspot = it.hs; }
-    it.newer?.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); it.newer?.removeFromParent(); it.newer = null;
+    it.newer?.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); it.newer?.removeFromParent(); it.newer = null; it.anew?.end(); it.anew = null;
     for (const c of it.first) if (key) c.removeFromParent(); else it.body.add(c);
-    if (key) { it.newer = group(it.body); painter({ mats: redo.mats }).parts(it.newer, redo.parts); shadows(it.newer); bakeStatic(it.newer); }
+    if (key) { it.newer = group(it.body); painter({ mats: redo.mats }).parts(it.newer, redo.parts); shadows(it.newer); it.anew = moving(it.newer, redo); bakeStatic(it.newer); }
     it.redone = key;
   }
 
   // The box around a piece in its own coordinates, before stretching.
-  function boxOf(it) {
+  function boxOf(it) { return motionsOf(it).reduce((then, m) => () => m.rest(then), () => boxNow(it))(); }
+  function boxNow(it) {
     const inv = new THREE.Matrix4().copy(it.body.matrixWorld).invert(), box = new THREE.Box3(), m = new THREE.Matrix4();
     it.body.traverse((o) => {
       if (!o.isMesh || o.userData.thing) return;
@@ -379,7 +387,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   // Would somebody walking from a to b ([x, z]) go through a wall inside the room? Not where it has a door.
   const blocked = (a, b) => walls.some((w) => w.added && crosses(w, a, b, openings));
 
-  const room = { root, plan, blocked, items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, anchor, objectOf, isClosed, doorObject, pieceOf, fit, onWall, wallPose, wallOf, turn, measure, seat, noteAnchor, get size() { return size; },
+  const room = { root, plan, blocked, items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, canTap: (it) => motionsOf(it).some((m) => m.tap), tapIt(it) { for (const m of motionsOf(it)) m.toggle(); }, anchor, objectOf, isClosed, doorObject, pieceOf, fit, onWall, wallPose, wallOf, turn, measure, seat, noteAnchor, get size() { return size; },
     get openings() { return openings; }, get defaultOpenings() { return defaults; } };
   return room;
 }

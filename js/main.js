@@ -14,6 +14,7 @@ import { createPlay } from './play.js';
 import { T, t as tr, applyDom, isEn, setLang, field, autoText, learn } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
+import { stepMoving } from './motion.js';
 import { esc, h } from './dom.js';
 import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './schedule.js';
@@ -316,7 +317,7 @@ function pick(clientX, clientY, roots, accept = () => true) {
   return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
 }
 const giftBox = new THREE.Group(); scene.add(giftBox); // presents at the door, not unwrapped yet
-const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift) && it.room.shown(it)).map((it) => it.group);
+const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift || it.room.canTap(it)) && it.room.shown(it)).map((it) => it.group);
 let openedPieces = []; // plain furniture I made clickable
 const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, ...keepsakes(), giftBox, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
 
@@ -341,7 +342,9 @@ function hoverTarget(hit) {
   const kept = pieceOf(o);
   if (kept?.photo) return { kind: 'photo', id: kept.id };
   const id = objectAt(o);
-  if (id) return { kind: 'hs', id };
+  const taps = kept?.room.canTap(kept) ? kept : null; // it moves when one taps it (motion.js)
+  if (id) return { kind: 'hs', id, taps };
+  if (taps) return { kind: 'taps', id: kept.id, taps };
   if (kept?.gift) return { kind: 'gift', id: kept.id };
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
@@ -383,7 +386,7 @@ function setHover(t) {
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
-  if (['photo', 'gift', 'box'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开' }[t.kind]); }
+  if (['photo', 'gift', 'box', 'taps'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开', taps: '点一下，它会动' }[t.kind]); }
   if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${owner() ? T('看看我的日常') : tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
@@ -402,7 +405,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
   if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
-  if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
+  if (['hs', 'taps', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
+  t.taps?.room.tapIt(t.taps);
   if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'photo') { const it = pieceById(t.id); showPhoto(it.photo, [], it.gift); }
   if (t.kind === 'gift') { const it = pieceById(t.id); modal(h('h3', {}, it.name), giftLine(it.gift)); }
@@ -1104,6 +1108,7 @@ function frame(now) {
   dusk.step(t, camera);
   stepBounces(now);
   for (const f of anim) f(t);
+  stepMoving(dt);
   stepCats(dt, t);
   stepSparkles(now);
   play.step(dt);
