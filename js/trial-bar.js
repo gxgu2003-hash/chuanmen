@@ -19,6 +19,8 @@ export async function mountTrialBar(admin) {
         admin && about.publish ? h('a', { class: 'pn-btn pn-btn--main', href: about.publish, target: '_blank', rel: 'noopener' }, '满意，去发布') : null),
       admin && about.publish ? h('small', {}, '会打开 GitHub，点绿色的「Merge pull request」，再点一次确认，大约 1 分钟后正式版就更新了。') : null));
     document.body.append(box);
+    const go = box.querySelector('.pn-btn--main'), pr = about.publish?.match(/github\.com\/([\w.-]+\/[\w.-]+\/pull)\/(\d+)/); // published already? Then say so instead of asking again
+    if (go && pr) fetch(`https://api.github.com/repos/${pr[1].replace(/pull$/, 'pulls')}/${pr[2]}`).then((r) => r.json()).then((r) => { if (r.merged) { go.replaceWith(h('a', { class: 'pn-btn pn-btn--main', href: real() }, '已经发布过了，去正式版')); box.querySelector('small')?.remove(); } }, () => {});
   }
   document.body.append(h('button', { type: 'button', class: 'tb-sign', onclick: open }, '试用版'));
   if (!sessionStorage.getItem('cm-trial-said')) { sessionStorage.setItem('cm-trial-said', '1'); setTimeout(() => toast('这是试用版，随便改，不会动到正式的家', 5000), 3500); }

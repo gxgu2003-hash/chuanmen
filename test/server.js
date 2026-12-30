@@ -114,6 +114,7 @@ async function functions(req) {
     return json({ brief: { is_room: true, understood: '你想要一个能安静待着的地方。', name: '小书房', questions: ask ? [{ ask: '主要用来做什么？', options: ['看书', '工作', '发呆'] }, { ask: '喜欢什么光线？', options: ['明亮', '昏黄'] }, { ask: '一定要有什么？', options: [] }, { ask: '第四个', options: ['不该出现'] }] : [],
       description: ask ? '' : `安静的小房间，米色的墙，木地板。${(answers || []).map((x) => x.answer).join('，')}` } });
   }
+  if (step === 'habit') return json({ habits: [...(/桌/.test(text) ? [{ when: 'desk', do: 'table' }] : []), ...(/窗/.test(text) ? [{ when: 'night', do: 'window' }] : [])], cannot: /飞/.test(text) ? ['会飞'] : [] });
   if (step === 'look') {
     if (!['room', 'item', 'pet'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
     asked.push({ step, what, photos: images?.length || 0, text }); await wait(400);
@@ -124,7 +125,7 @@ async function functions(req) {
   if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
   if (step === 'edit') { // changes made up for what the test asks for
-    const none = { w: 0, l: 0, h: 0, wall_color: '', floor_kind: 'same', floor_color: '', around: 'same', sides: { north: 'same', east: 'same', south: 'same', west: 'same' } }, first = (f) => scene.items.find(f), out = { understood: true, say: '改好了。', room: none, openings: [], remove: [], bring_back: [], styles: [], recolor: [], resize: [], place: [], build: [] };
+    const none = { w: 0, l: 0, h: 0, wall_color: '', floor_kind: 'same', floor_color: '', around: 'same', sides: { north: 'same', east: 'same', south: 'same', west: 'same' } }, first = (f) => scene.items.find(f), out = { understood: true, say: '改好了。', room: none, openings: [], remove: [], bring_back: [], styles: [], recolor: [], resize: [], place: [], build: [], moves: [] };
     asked.at(-1).scene = scene;
     const floor = first((i) => i.id === scene.about) || first((i) => !i.wall && !i.on && i.colors) || first((i) => !i.wall && !i.on), part = (shape, size, at, color) => ({ shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });
     if (/看不懂/.test(text)) return json({ edit: { ...out, understood: false, say: '你想改哪一件？' } });
@@ -136,6 +137,13 @@ async function functions(req) {
     if (/台灯/.test(text)) { const t = first((i) => /桌/.test(i.name)); out.build.push({ replaces: '', name: '台灯', place: 'table', w: 0.2, h: 0.4, d: 0.2, x: t.x + 0.2, z: t.z, y: t.y + t.size[1], turn: 0, wall: '', on: t.id, parts: [part('cone', [0.2, 0.4, 0.2], [0, 0.2, 0], '#ffcc66')] }); }
     if (/画/.test(text)) out.build.push({ replaces: '', name: '画', place: 'wall', w: 0.5, h: 0.4, d: 0.03, x: 1, z: 0, y: 1.4, turn: 0, wall: 'north', on: '', parts: [part('box', [0.5, 0.4, 0.03], [0, 0.2, 0], '#336699')] });
     if (/窗/.test(text)) out.openings.push({ id: '', kind: 'window', wall: 'south', center: 0.8, width: 0.6, sill: 1, height: 0.8, style: 'round', curtain: false, remove: false });
+    if (/转/.test(text)) out.moves.push(floor.shapes ? { id: floor.id, parts: [0], how: 'spin', axis: 'y', at: [0, 0, 0], speed: 20, by: 0, phase: 0, tap: false } : { id: floor.id, parts: [], how: 'spin', axis: 'y', at: [0, 0, 0], speed: 20, by: 0, phase: 0, tap: /点/.test(text) });
+    if (/木马/.test(text)) { // a new one: the platform turns, the horses go up and down on it
+      const at = [[0.3, 0], [0, 0.3], [-0.3, 0], [0, -0.3]], mv = (o) => ({ id: 'new0', axis: 'y', at: [0, 0, 0], speed: 6, by: 0, phase: 0, tap: false, ...o });
+      out.build.push({ replaces: '', name: '旋转木马', place: 'floor', w: 0.9, h: 0.9, d: 0.9, x: 2, z: 2.4, y: 0, turn: 0, wall: '', on: '', parts: [part('cylinder', [0.9, 0.06, 0.9], [0, 0.03, 0], '#c94f4f'), part('box', [9, 9, 9], [40, 0, 0], '#000000'), part('cylinder', [0.86, 0.04, 0.86], [0, 0.08, 0], '#f3e3bf'), part('cone', [0.9, 0.2, 0.9], [0, 0.8, 0], '#e8b04b'), ...at.flatMap(([x, z]) => [part('cylinder', [0.02, 0.6, 0.02], [x, 0.4, z], '#d9c27a'), part('box', [0.1, 0.1, 0.18], [x, 0.35, z], '#ffffff')])] });
+      out.moves.push(mv({ parts: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], how: 'spin' }), ...at.map((_, i) => mv({ parts: [5 + i * 2], how: 'slide', by: 0.08, speed: 30, phase: i / 4 })));
+    }
+    if (/停/.test(text)) out.moves.push({ id: floor.id, parts: [], how: 'still', axis: 'y', at: [0, 0, 0], speed: 0, by: 0, phase: 0, tap: false });
     if (/拿走/.test(text)) out.remove.push(floor.id);
     return json({ edit: out });
   }

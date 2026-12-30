@@ -13,7 +13,7 @@ const PACE = 1.15, EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // garden: may one walk there · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, world, avatar, look, place, shut, cap, garden, flyTo, settle, paused }) {
+export function createPeople({ scene, camera, canvas, controls, world, avatar, look, place, shut, cap, garden, flyTo, settle, paused, shoot = null }) {
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   let plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
@@ -50,7 +50,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   const mine = () => folk.get(line.me.key);
   const tell = (more = {}) => { const m = mine(); if (m?.inside && m.pos) line.move({ at: [m.pos.x, m.pos.z], r: m.r, ...more }); };
 
-  const here = createHere({ place, cap, shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()) });
+  const here = createHere({ place, cap, shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot });
   const line = goLive({ place, shut, cap, look, on: {
     people(list) {
       const before = new Set(folk.keys());
@@ -180,6 +180,6 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     changed() { plan = null; }, // the room was arranged anew
     look: (l) => line.look(l), wave: () => line.wave(),
     get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, walking: p.path.length > 0 })), eyes: !!eyes }; },
-    goTo, floor,
+    goTo, floor, door, guests: () => [...folk.values()].filter((p) => !p.owner && p.inside).length,
   };
 }

@@ -14,9 +14,14 @@ import { createPlay } from './play.js';
 import { T, t as tr, applyDom, isEn, setLang, field, autoText, learn } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
-import { esc } from './dom.js';
+import { stepMoving } from './motion.js';
+import { esc, h } from './dom.js';
 import { showNeighbours } from './neighbours.js';
-import { localNow, activityAt, AT_DESK } from './schedule.js';
+import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './schedule.js';
+import { cleanHabits, habitsNow, placeFor } from './pet-days.js';
+import { createPolaroid, showPhoto, showAlbum, pieceOf as photoPiece, giftLine } from './polaroid.js';
+import { showGive, showUnwrap, cleanGift, buildBox, giftPiece } from './gift.js';
+import { modal } from './login.js';
 import { createJoined } from './joined.js';
 import { MAX_FLOORS } from './floors.js';
 import { tapped } from './clicks.js';
@@ -89,7 +94,16 @@ $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), c
 $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
-else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
+else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onPerson(() => dressMe()); if (content.isMember()) { menu.onGuide(openGuide); offerGuide(); } }
+async function openGuide() {
+  localStorage.setItem('cm-guide', '1');
+  const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
+  const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null, photo: seen('.hr-cam'), gift: () => showGive({ name: content.ownerName() }) }
+    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
+  (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
+}
+// Said once on every device, when the house has been looked at for a moment.
+function offerGuide() { if (!localStorage.getItem('cm-guide')) setTimeout(() => { if (document.querySelector('.lg') || editor.isOpen() || panel.isOpen()) return; localStorage.setItem('cm-guide', '1'); toast('想知道这里能做什么？点右上角你的名字，选「能做什么」', 9000); }, 12000); }
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); people?.look(look); } }); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
@@ -302,8 +316,10 @@ function pick(clientX, clientY, roots, accept = () => true) {
   const hits = ray.intersectObjects(roots, true);
   return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
 }
+const giftBox = new THREE.Group(); scene.add(giftBox); // presents at the door, not unwrapped yet
+const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift || it.room.canTap(it)) && it.room.shown(it)).map((it) => it.group);
 let openedPieces = []; // plain furniture I made clickable
-const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
+const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, ...keepsakes(), giftBox, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
 
 function highlight(id, on) {
   for (const g of groupsOf(id)) {
@@ -323,13 +339,19 @@ function hoverTarget(hit) {
     const it = pieceOf(o);
     return it && !opens(it) ? null : { kind: 'thing', id: o.userData.thing };
   }
+  const kept = pieceOf(o);
+  if (kept?.photo) return { kind: 'photo', id: kept.id };
   const id = objectAt(o);
-  if (id) return { kind: 'hs', id };
+  const taps = kept?.room.canTap(kept) ? kept : null; // it moves when one taps it (motion.js)
+  if (id) return { kind: 'hs', id, taps };
+  if (taps) return { kind: 'taps', id: kept.id, taps };
+  if (kept?.gift) return { kind: 'gift', id: kept.id };
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
     if (n.userData.note) return { kind: 'note', id: n.userData.note };
     if (n.userData.play) return { kind: 'play', id: n.userData.play };
     if (n === avatar.group) return { kind: 'me' };
+    if (n === giftBox) return { kind: 'box' };
   }
   return null;
 }
@@ -360,12 +382,13 @@ function setHover(t) {
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
   if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
-  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${owner() ? T('看看它的日常') : c.personality === 'shy' ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
+  if (['photo', 'gift', 'box', 'taps'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开', taps: '点一下，它会动' }[t.kind]); }
   if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
-  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
+  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${owner() ? T('看看我的日常') : tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
 }
@@ -380,16 +403,73 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
+  if (polaroid.isOpen()) return;
   if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
-  if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
+  if (['hs', 'taps', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
+  t.taps?.room.tapIt(t.taps);
   if (t.kind === 'next') goNext(t.id);
+  if (t.kind === 'photo') { const it = pieceById(t.id); showPhoto(it.photo, [], it.gift); }
+  if (t.kind === 'gift') { const it = pieceById(t.id); modal(h('h3', {}, it.name), giftLine(it.gift)); }
+  if (t.kind === 'box') unwrapNext();
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
-  if (t.kind === 'cat') reactCat(t.i);
+  if (t.kind === 'cat') { if (owner()) openPet(t.i); else reactCat(t.i); }
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
-  if (t.kind === 'me') { play.wave(); sayHi(); }
+  if (t.kind === 'me') { if (owner()) openDays(); else if (!content.isMember() || preview || content.canBeOwner() || !content.isCloud()) { play.wave(); sayHi(); } else meetOwner(); }
 });
+
+/* ---------------- 拍立得 and presents ---------------- */
+const pieceById = (id) => allPieces().find((it) => it.id === id);
+const atHome = () => owner() && !editor.isOpen();
+async function putUp(piece) { // into the room on show, with the editor open so that it can be moved
+  if (!atHome()) return;
+  editor.start(data.room, currentView); editor.addOwn(piece);
+}
+const polaroid = createPolaroid({
+  canvas: renderer.domElement, where: () => ({ scene: placeId, place: placeName(extra ? placeId : currentView) }),
+  sky: () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; },
+  draw: () => { const was = sparkles.visible; sparkles.visible = false; renderer.render(scene, camera); sparkles.visible = was; },
+  hang: content.canBeOwner() ? (p) => putUp(photoPiece(p)) : null,
+});
+const mayShoot = () => content.isMember() && (content.canBeOwner() || !scenes.noPhotos);
+function meetOwner() {
+  const name = content.ownerName(), box = modal(h('h3', {}, name), h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); play.wave(); sayHi(); } }, '打招呼'), h('button', { type: 'button', class: 'pn-btn', onclick: () => { box.remove(); showGive({ name }); } }, '送礼物')));
+}
+let presents = [];
+const giftPin = h('button', { type: 'button', class: 'gf-pin', hidden: true, onclick: () => unwrapNext() }), pinAt = new THREE.Vector3(); document.body.append(giftPin); // furniture may stand before the box
+function stepPin() {
+  if (!giftBox.visible) return void (giftPin.hidden = true);
+  pinAt.copy(giftBox.position).setY(giftBox.position.y + 0.55).project(camera);
+  const x = Math.max(60, Math.min(innerWidth - 60, ((pinAt.x + 1) / 2) * innerWidth)), y = Math.max(130, Math.min(innerHeight - 140, ((1 - pinAt.y) / 2) * innerHeight));
+  giftPin.hidden = panel.isOpen() || pinAt.z > 1; giftPin.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+}
+async function lookForPresents() {
+  if (!content.isCloud() || !content.canBeOwner()) return;
+  presents = (await content.myGifts().catch((e) => { console.warn('gifts', e); return []; })).map(cleanGift).filter(Boolean); showBox();
+}
+function showBox() {
+  giftBox.clear(); giftPin.textContent = T`🎁 拆礼物（${presents.length}）`; giftBox.visible = owner() && presents.length > 0; if (!giftBox.visible || !people) return;
+  giftBox.add(buildBox(presents.length)); const [x, z] = people.door(), p = world.room.plan.put, a = Math.atan2(p[0] - x, p[2] - z), at = people.floor().around(x + Math.cos(a) * 0.5, z - Math.sin(a) * 0.5, 0.35) || [x, z];
+  giftBox.position.set(at[0], people.floor().height(...at), at[1]); giftBox.rotation.y = a;
+}
+async function took(id) { await content.takeGift(id); presents = presents.filter((g) => g.id !== id); showBox(); }
+function unwrapNext() {
+  const g = presents[0]; if (!g || !owner()) return;
+  const own = async () => { if (g.photo?.src.startsWith('data:')) g.photo.src = await content.uploadMedia(await (await fetch(g.photo.src)).blob(), 'polaroid.jpg'); }; // the giver's picture becomes a file of mine
+  showUnwrap(g, {
+    put: async () => { await own(); await putUp(giftPiece(g)); }, // it leaves the door once the room is saved
+    keep: async () => {
+      await own();
+      if (g.photo) { const album = await content.loadAlbum(); await content.saveAlbum([g.photo, ...album.filter((p) => p.id !== g.photo.id)]); }
+      else { const layout = structuredClone(data.room || {}), part = currentView === 'home' || extra ? layout : (layout[currentView] ||= {}), [x, y, z] = world.room.plan.put; (part.added ||= []).push({ id: `${currentView === 'home' || extra ? 'add' : currentView + '-add'}-${Date.now().toString(36)}`, kind: 'own', ...giftPiece(g), x, y, z, r: 0, off: true }); await content.saveRoom(layout); data.room = layout; showRoom(layout); }
+      await took(g.id); toast(g.photo ? '收进相册了' : '收起来了，想摆的时候在「编辑房间」里拿出来', 5000);
+    },
+  });
+}
+function placedPresents(layout) { // saved with a present in it: its box is empty now
+  const ids = new Set([layout, layout.garden, layout.studio, layout.office].flatMap((p) => p?.added || []).map((a) => a.gift?.id)); for (const g of presents.filter((x) => ids.has(x.id))) took(g.id).catch((e) => console.warn('gift', e));
+}
 
 /* ---------------- wall cutaway ---------------- */
 const updateWalls = () => {
@@ -424,15 +504,22 @@ function applyTime(h) {
 }
 
 /* ---------------- where the little me is ---------------- */
-let currentAct = { id: 'desk', label: '' };
+let currentAct = actOf('desk');
+let days = cleanDays(null), told = null; // days: the whole of it, for the owner; told: all a visitor learns, what holds now
+async function readDays() {
+  try { if (content.canBeOwner()) days = cleanDays(await content.ownDays()); else told = await content.dayNow(); } catch (e) { console.warn('days', e); }
+}
+const actNow = (minutes, weekday) => (told ? (told.hidden ? { ...actOf('out', '', true), hidden: true } : actOf(told.act in ACTIVITIES ? told.act : 'desk', String(told.text || '').slice(0, 24), true)) : activityAt(days, minutes, weekday, preview ? 0 : Date.now()));
+const doing = () => currentAct.text || tr('act.' + currentAct.id);
 function placeMe() {
   const { minutes, weekday } = nowLocal();
-  let act = activityAt(minutes, weekday);
+  let act = actNow(minutes, weekday);
   const put = act.spot === 'garden' ? 'garden' : act.scene;
-  if ((put !== 'home' && !hasScene(put)) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
+  if (put !== 'home' && !hasScene(put)) act = act.own ? { ...act, scene: 'home', spot: null } : actOf('desk'); // not in this house: out, if they said so themselves
+  else if (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain)) act = act.own ? { ...act, spot: 'desk' } : actOf('desk');
   currentAct = act;
   const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
-  const spot = away ? null : spots[act.spot];
+  const spot = away || !act.spot ? null : spots[act.spot];
   const walks = people?.holds() && !editor.isOpen(); // the owner is here and goes where they like
   if (!walks) avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
@@ -443,10 +530,22 @@ function placeMe() {
   }
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0'), mm = String(minutes % 60).padStart(2, '0');
   // what the owner is doing in a private place is private too
-  $('#status-text').textContent = !owner() && !homePlaces.includes(sceneOfAct()) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), tr('act.' + act.id))}`;
+  $('#status-text').textContent = act.hidden || (!owner() && !homePlaces.includes(sceneOfAct())) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), doing())}`;
 }
 function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
-$('#status').addEventListener('click', () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); });
+const seeMe = () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); };
+const newDays = (d) => { days = cleanDays(d); tick(true); };
+const dayCards = () => import('./days-card.js');
+async function openStatus() { (await dayCards()).showStatus({ days, doing: currentAct, tonight: () => Date.now() + (1440 - localNow(data.site.timezone || 'America/Los_Angeles').minutes) * 60000, onSave: newDays, go: seeMe, edit: openDays }); }
+async function openDays() { (await dayCards()).showDays({ days, onSave: newDays, status: openStatus, dress: () => dressMe() }); }
+async function openPet(i) {
+  const pet = cats[i].g.userData.pet, name = T(catInfo(i).name);
+  (await dayCards()).showPet({ pet: { ...pet, shy: catInfo(i).personality === 'shy', name: pet.name || (data.room?.pets ? '' : data.site.cats?.[i]?.name || '') }, name, touch: () => reactCat(cats.findIndex((c) => c.g.userData.pet.id === pet.id)), save: async (more) => {
+    const layout = { ...(data.room || {}), pets: (data.room?.pets || usualPets()).map((p) => (p.id === pet.id ? { ...p, ...more } : p)) };
+    await content.saveRoom(layout); data.room = layout; showRoom(layout);
+  } });
+}
+$('#status').addEventListener('click', () => (owner() ? openStatus() : seeMe()));
 
 /* ---------------- thought bubbles: how often is set in the 发布台 (content.js thoughtTimes) ---------------- */
 const THOUGHT_STAYS = 10000;
@@ -583,7 +682,27 @@ function reactCat(i) {
     setTimeout(() => { planCat(c, far); c.speed = 1.3; c.wait = 25; c.calmAt = performance.now() + 4000; }, 450);
   }
 }
+// What it likes to do just now (pet-days.js): mostly that, sometimes a stroll.
+function followHabit(c) {
+  const habits = cleanHabits(c.g.userData.pet.habits); if (!habits.length || !people || closed || c.calmAt) return false;
+  const me = avatar.group.visible ? avatar.group.position : null, list = habitsNow(habits, { act: currentAct.id, home: !!me, guests: people.guests(), hour: nowLocal().hour });
+  if (!list.length || Math.random() > 0.88) return false;
+  const what = list[Math.floor(Math.random() * list.length)].do; if (what === c.habit && !c.path.length && !(what === 'follow' && me && me.distanceTo(c.g.position) > 1.1)) { c.wait = 8 + Math.random() * 12; return true; } // it stays
+  const floor = people.floor(), n = cats.indexOf(c), to = placeFor(what, { room: world.room, floor, me, beds: world.catSpots, door: people.door(), from: c.g.position, n }); if (!to) return false;
+  const path = floor.way([c.g.position.x, c.g.position.z], [to.p.x, to.p.z]).map(([x, z]) => new THREE.Vector3(x, floor.height(x, z), z));
+  const last = path.at(-1) || c.g.position; if (to.p.y < 0.05 && Math.hypot(last.x - to.p.x, last.z - to.p.z) > 0.5) return false; // no way there
+  if (Math.hypot(last.x - to.p.x, last.z - to.p.z) > 1.3) return false; // too far to jump
+  if (last.distanceTo(to.p) > 0.02) path.push(to.p);
+  Object.assign(c, { path, sit: !!to.sit, lie: !!to.lie, face: to.face ?? null, habit: what, wait: 14 + Math.random() * 14 });
+  return true;
+}
+let mood = '';
+function newMood() { // something changed at home: they notice, one after the other
+  const now = `${currentAct.id} ${avatar.group.visible} ${!!people?.guests()}`; if (now === mood) return;
+  mood = now; cats.forEach((c, i) => { if (cleanHabits(c.g.userData.pet.habits).length && !c.calmAt) c.wait = Math.min(c.wait, 1 + i * 0.8); });
+}
 function planCat(c, forced) {
+  Object.assign(c, { habit: '', lie: false, face: null });
   const dest = forced || world.catSpots[Math.floor(Math.random() * world.catSpots.length)];
   const from = c.g.position.clone();
   const to = new THREE.Vector3(...dest.p);
@@ -597,6 +716,7 @@ function planCat(c, forced) {
   c.path = path; c.sit = !!dest.sit;
 }
 function stepCats(dt, t) {
+  newMood();
   for (const c of cats) {
     const u = c.g.userData;
     // little reactions: puffing up, swatting, rolling over
@@ -608,15 +728,17 @@ function stepCats(dt, t) {
     u.tail.rotation.y = Math.sin(t * (c.path.length ? 6 : 1.6) + c.g.id) * 0.5;
     if (!c.path.length) {
       c.wait -= dt;
-      u.body.position.y = 0; if (!(c.puff > 0)) u.body.scale.y = c.sit ? 0.86 : 1;
-      if (c.wait < 0) { planCat(c); c.wait = 6 + Math.random() * 10; }
+      u.body.position.y = 0; if (!(c.puff > 0)) u.body.scale.y = c.lie ? 0.66 : c.sit ? 0.86 : 1;
+      if (c.face != null) c.g.rotation.y += Math.atan2(Math.sin(c.face - c.g.rotation.y), Math.cos(c.face - c.g.rotation.y)) * Math.min(1, dt * 5);
+      if (c.habit === 'follow' && c.wait > 1.5 && avatar.group.visible && avatar.group.position.distanceTo(c.g.position) > 1.4) c.wait = 0.5; // it comes along
+      if (c.wait < 0 && !followHabit(c)) { planCat(c); c.wait = 6 + Math.random() * 10; }
       continue;
     }
     if (!(c.puff > 0)) u.body.scale.set(1, 1, 1);
     const p = c.path[0];
     const d = p.clone().sub(c.g.position);
     const step = c.speed * dt;
-    if (d.length() <= step) { c.g.position.copy(p); c.path.shift(); continue; }
+    if (Math.abs(d.y) <= 0.05 && Math.hypot(d.x, d.z) <= Math.max(step, 0.004)) { c.g.position.copy(p); c.path.shift(); continue; }
     if (Math.abs(d.y) > 0.05) c.g.position.y += Math.sign(d.y) * Math.min(Math.abs(d.y), dt * 2.2);
     const flat = new THREE.Vector3(d.x, 0, d.z);
     if (flat.length() > 0.001) {
@@ -756,7 +878,8 @@ const editable = {
 const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
-  save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
+  save: async (layout) => { await content.saveRoom(layout); data.room = layout; placedPresents(layout); },
+  album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
@@ -858,6 +981,7 @@ function paintMode() {
   document.body.classList.toggle('owner', on);
   paintScenes();
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'owner') === on));
+  giftBox.visible = on && presents.length > 0;
   paintOwnerBar();
 }
 function paintOwnerBar() {
@@ -984,6 +1108,7 @@ function frame(now) {
   dusk.step(t, camera);
   stepBounces(now);
   for (const f of anim) f(t);
+  stepMoving(dt);
   stepCats(dt, t);
   stepSparkles(now);
   play.step(dt);
@@ -991,7 +1116,7 @@ function frame(now) {
   updateWalls();
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
-  stepBubble(now);
+  stepBubble(now); stepPin();
   finder.step();
   editor.step();
   if (needHover) { needHover = false; updateHover(); }
@@ -1016,8 +1141,8 @@ window.__xw = {
     let av = 0; avatar.group.traverseVisible((o) => { if (o.isMesh) av++; });
     return { calls: renderer.info.render.calls, meshes, casters, sprites, byArea, avatar: av };
   },
-  go: goView,
-  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray() })),
+  go: goView, presents: () => [presents.length, giftBox.visible, giftBox.position.toArray()], unwrap: unwrapNext,
+  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray(), habit: c.habit || '', way: c.path.map((p) => p.toArray()) })),
   peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };
@@ -1042,7 +1167,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 });
 
 (async function boot() {
-  await content.ready;
+  await content.ready; await readDays();
+  if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
   await near.standOn(floors.below); // before the first look
@@ -1067,8 +1193,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
   const shut = !!scenes.hidden.includes(placeId) || closed;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
-    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing });
-  window.__xw.people = people;
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null });
+  window.__xw.people = people; lookForPresents();
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);

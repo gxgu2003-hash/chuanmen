@@ -117,7 +117,10 @@ export async function trialClient(sb) {
         await new Ask(sb, 'counters').upsert({ world: args.w, key: args.k, value });
         return { data: value, error: null };
       }
+      // Presents are real: a friend gets what is given here. Unwrapped here, they still wait at the door of the real site.
+      if (name === 'take_gift') { await who(); (kept.taken ||= {})[args.g] = { id: args.g }; await save(); return { data: null, error: null }; }
       const r = await sb.rpc(name, args);
+      if (name === 'my_gifts' && !r.error) { await who(); r.data = r.data.filter((g) => !kept.taken?.[g.id]); }
       if (name === 'taken_slots' && !r.error) for (const b of Object.values(kept.bookings || {})) if (b && b.world === args.w && b.status !== 'declined' && !r.data.includes(b.slot)) r.data.push(b.slot);
       return r;
     },

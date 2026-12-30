@@ -6,14 +6,15 @@ import { MAX_SAY } from './live.js';
 
 const STAYS = 45000;
 // say(text) → false when it was not sent · eyes: null where there is no 第一视角
-export function createHere({ cap, shut, say, eyes = null, inPage = false }) { // inPage: a place without little people
+export function createHere({ cap, shut, say, eyes = null, shoot = null, inPage = false }) { // inPage: a place without little people
   const log = h('div', { class: 'hr-log', role: 'log', 'aria-live': 'polite' });
   const see = eyes && h('button', { type: 'button', class: 'hr-btn', 'data-tap': '第一视角', onclick: eyes }, '第一视角');
+  const cam = shoot && h('button', { type: 'button', class: 'hr-btn hr-cam', onclick: shoot }, '拍立得');
   const count = h('button', { type: 'button', class: 'hr-btn hr-count', hidden: true, 'aria-expanded': 'false', onclick: () => { names.hidden = !names.hidden; count.setAttribute('aria-expanded', String(!names.hidden)); } });
   const names = h('div', { class: 'hr-names', hidden: true });
   const box = h('input', { class: 'hr-text', type: 'text', maxlength: MAX_SAY, placeholder: '说句话，在场的人都能看到', 'aria-label': '说句话，在场的人都能看到', enterkeyhint: 'send', autocomplete: 'off' });
   const form = h('form', { class: 'hr-form', hidden: true, onsubmit: (e) => { e.preventDefault(); if (!box.value.trim()) return; if (say(box.value)) box.value = ''; else toast('说得太快了，等几秒再发', 2500); } }, box, h('button', { type: 'submit', class: 'hr-send', 'data-tap': '在房间里说话' }, '发送'));
-  const el = h('div', { class: 'hr' }, log, names, h('div', { class: 'hr-row' }, see, count, form));
+  const el = h('div', { class: 'hr' }, log, names, h('div', { class: 'hr-row' }, see, cam, count, form));
   document.body.append(el);
   function line(cls, ...kids) {
     const p = h('p', { class: cls }, ...kids); log.append(p);
