@@ -1,5 +1,5 @@
 // The little people in a place: mine when I visit, everybody else who is here now (live.js), and the owner once they start to walk.
-// Tap the floor to walk there. 第一视角: look out of my own eyes, W A S D or the arrow keys to walk, drag to look around.
+// Tap the floor to walk there, stairs and lofts included (walk.js); tap a chair, a sofa or a bed to sit or lie down (seats.js). 第一视角: look out of my own eyes, W A S D or the arrow keys to walk, drag to look around.
 // Below on the left: who is here, and the talk in the room.
 import * as THREE from 'three';
 import * as content from './content.js';
@@ -7,6 +7,7 @@ import { createAvatar } from './avatar.js';
 import { floorPlan } from './walk.js';
 import { goLive } from './live.js';
 import { createHere } from './here.js';
+import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
 
 const PACE = 1.15, EYE = 1.12;
@@ -24,7 +25,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
 
   function add(p) {
     const own = p.owner, a = own ? avatar : createAvatar(p.look, { bake: true });
-    const who = { key: p.key, me: p.me, owner: own, inside: p.inside, look: JSON.stringify(p.look || null), avatar: a, pos: null, r: 0, path: [], end: null, pace: PACE,
+    const who = { key: p.key, me: p.me, owner: own, inside: p.inside, look: JSON.stringify(p.look || null), avatar: a, pos: null, r: 0, path: [], leg: null, end: null, rest: null, down: false, pace: PACE, // rest: where they sit or lie when they get there; down: they do
       label: h('span', { class: 'pp-name' }), bubble: h('div', { class: 'pp-say', hidden: true }), until: 0 };
     who.label.textContent = p.name;
     layer.append(who.label, who.bubble);
@@ -42,13 +43,13 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   };
   function begin(who) { // my first step: from where my little person sits, or from the door
     if (who.pos) return who.pos;
-    const g = avatar.group.position, at = who.owner && avatar.group.visible ? [g.x, g.z] : door(), q = floor().around(at[0], at[1], who.owner ? 0.4 : 0.9) || at;
+    const g = avatar.group.position, at = who.owner && avatar.group.visible ? [g.x, g.z, g.y] : door(), q = floor().around(at[0], at[1], who.owner ? 0.4 : 0.9, at[2]) || at;
     who.pos = new THREE.Vector3(q[0], floor().height(...q), q[1]);
     who.r = who.owner && avatar.group.visible ? avatar.group.rotation.y : Math.atan2(world.room.plan.put[0] - q[0], world.room.plan.put[2] - q[1]);
     return who.pos;
   }
   const mine = () => folk.get(line.me.key);
-  const tell = (more = {}) => { const m = mine(); if (m?.inside && m.pos) line.move({ at: [m.pos.x, m.pos.z], r: m.r, ...more }); };
+  const tell = (more = {}) => { const m = mine(); if (m?.inside && m.pos) line.move({ at: [m.pos.x, m.pos.z, m.pos.y], r: m.r, ...(m.rest ? { rest: m.rest } : {}), ...more }); };
 
   const here = createHere({ place, cap, shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot });
   const line = goLive({ place, shut, cap, look, on: {
@@ -64,10 +65,11 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
       for (const k of before) { const who = folk.get(k); if (!who.owner) here.gone(who.label.textContent); drop(who); }
       here.people(list, list.find((p) => p.me));
     },
-    moved(key, { at, r, path }) {
+    moved(key, { at, r, path, rest }) {
       const who = folk.get(key); if (!who) return;
       if (!who.pos || Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) > 1.6) who.pos = new THREE.Vector3(at[0], floor().height(...at), at[1]);
-      who.path = path.length ? path : [at]; who.end = r;
+      if (rest && !path.length && Math.hypot(who.pos.x - rest.at[0], who.pos.z - rest.at[1]) > 1.2) who.pos.set(rest.at[0], rest.at[2] ?? 0, rest.at[1]);
+      who.path = path.length ? path : [rest ? rest.at : at]; who.leg = null; who.end = r; who.rest = rest || null; who.down = false;
       who.pace = path.length ? PACE : Math.min(3, Math.max(PACE, Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) / 0.22));
     },
     wave: (key) => folk.get(key)?.avatar.wave(),
@@ -80,30 +82,46 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   } });
 
   /* ---------- walking ---------- */
-  function goTo(x, z) {
+  function goTo(x, z, y, rest = null) { // rest: to sit or lie down there
     const m = mine(), was = m.pos; begin(m);
     for (const p of folk.values()) { // not into somebody else
-      const q = p.me || !p.avatar.group.visible ? null : p.path.length ? p.path.at(-1) : [p.avatar.group.position.x, p.avatar.group.position.z];
-      if (q && Math.hypot(q[0] - x, q[1] - z) < 0.5) { const a = Math.atan2(m.pos.x - q[0], m.pos.z - q[1]); x = q[0] + Math.sin(a) * 0.55; z = q[1] + Math.cos(a) * 0.55; }
+      const q = p.me || rest || !p.avatar.group.visible ? null : p.path.length ? p.path.at(-1) : [p.avatar.group.position.x, p.avatar.group.position.z, p.avatar.group.position.y];
+      if (q && Math.abs((q[2] ?? 0) - (y ?? 0)) < 0.6 && Math.hypot(q[0] - x, q[1] - z) < 0.5) { const a = Math.atan2(m.pos.x - q[0], m.pos.z - q[1]); x = q[0] + Math.sin(a) * 0.55; z = q[1] + Math.cos(a) * 0.55; }
     }
-    const path = floor().way([m.pos.x, m.pos.z], [x, z]);
-    if (!path.length) { if (!was) tell(); return; }
-    m.path = path; m.end = null; m.pace = PACE;
+    const path = floor().way([m.pos.x, m.pos.z, m.pos.y], [x, z, y]), last = path.at(-1) || [m.pos.x, m.pos.z, m.pos.y];
+    if (rest && Math.hypot(last[0] - x, last[1] - z, ((last[2] ?? 0) - (y ?? 0)) * 0.8) > 1.5) return void toast('走不过去，那边被挡住了'); // not through a wall, not up to another floor
+    if (!path.length && !rest) { if (!was) tell(); return; }
+    Object.assign(m, { path, leg: null, end: null, pace: PACE, rest, down: false });
+    if (!path.length) return tell({ r: rest.r });
     const n = path.length, a = n > 1 ? path[n - 2] : [m.pos.x, m.pos.z];
     tell({ path, r: Math.atan2(path[n - 1][0] - a[0], path[n - 1][1] - a[1]) });
   }
   function stepOne(who, dt, t) {
     if (!who.pos) return;
     let left = who.pace * dt, moving = false;
+    if (who.path.length && who.down) who.down = false;
     while (who.path.length && left > 0) {
-      const [x, z] = who.path[0], dx = x - who.pos.x, dz = z - who.pos.z, d = Math.hypot(dx, dz);
+      const [x, z, y] = who.path[0]; if (!who.leg) who.leg = [who.pos.x, who.pos.z, who.pos.y, Math.hypot(x - who.pos.x, z - who.pos.z)];
+      const dx = x - who.pos.x, dz = z - who.pos.z, d = Math.hypot(dx, dz);
       if (d > 0.01 && !(who.me && eyes)) { const want = Math.atan2(dx, dz); who.r += Math.atan2(Math.sin(want - who.r), Math.cos(want - who.r)) * Math.min(1, dt * 10); }
       const k = d <= left ? 1 : left / d; who.pos.x += dx * k; who.pos.z += dz * k; left -= d; moving = true;
-      if (k === 1) who.path.shift();
+      if (y != null) { const [, , y0, len] = who.leg, u = len > 0.01 ? Math.min(1, Math.hypot(x - who.pos.x, z - who.pos.z) / len) : 0; who.high = y + (y0 - y) * u; } else who.high = null; // about how high one is by now: which of the levels here is meant
+      if (k === 1) { who.path.shift(); who.leg = null; }
     }
+    if (who.rest && !who.path.length) return settleDown(who, dt, t);
     if (!who.path.length && who.end != null) { who.r += Math.atan2(Math.sin(who.end - who.r), Math.cos(who.end - who.r)) * Math.min(1, dt * 8); }
-    who.pos.y += (floor().height(who.pos.x, who.pos.z) - who.pos.y) * Math.min(1, dt * 12);
-    const g = who.avatar.group, pose = moving || (who.me && eyes?.walking) ? 'walk' : 'stand';
+    { const guess = who.high ?? who.pos.y, h = floor().height(who.pos.x, who.pos.z, guess); who.pos.y += ((Math.abs(h - guess) < 0.5 ? h : guess) - who.pos.y) * Math.min(1, dt * 12); if (!moving) who.high = null; }
+    show(who, moving || (who.me && eyes?.walking) ? 'walk' : 'stand', t);
+  }
+  function settleDown(who, dt, t) { // the last bit, onto the chair or the bed
+    const [x, z, y = 0] = who.rest.at, k = Math.min(1, dt * 7);
+    if (!who.down) { who.down = true; if (who.me) tell(); }
+    who.pos.x += (x - who.pos.x) * k; who.pos.z += (z - who.pos.z) * k; who.pos.y += (y - who.pos.y) * k;
+    if (!(who.me && eyes)) who.r += Math.atan2(Math.sin(who.rest.r - who.r), Math.cos(who.rest.r - who.r)) * k;
+    show(who, who.rest.pose === 'sleep' ? 'sleep' : 'rest', t);
+  }
+  function show(who, pose, t) {
+    const g = who.avatar.group;
     g.position.copy(who.pos); g.rotation.y = who.r; g.visible = who.inside && !(who.me && eyes) && !(eyes && g.position.distanceTo(mine().pos) < 0.42);
     if (who.avatar.pose !== pose) who.avatar.setPose(pose);
     if (g.visible && !who.owner) who.avatar.update(t, camera);
@@ -122,7 +140,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   /* ---------- out of my own eyes ---------- */
   function enter() {
     if (eyes || paused()) return;
-    const m = mine(); begin(m); m.path = [];
+    const m = mine(); begin(m); m.path = []; m.leg = null;
     const back = { target: controls.target.clone(), pos: camera.position.clone(), fov: camera.fov };
     eyes = { yaw: m.r, pitch: -0.08, back, drag: null, walking: false };
     keys.clear(); document.body.classList.add('own-eyes'); here.eyes(true); tell();
@@ -155,15 +173,17 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     controls.enabled = false;
     eyes.walking = !!(a || b);
     if (eyes.walking) {
-      m.path = []; m.end = null;
+      if (m.rest) { const q = floor().around(m.pos.x, m.pos.z, 0.6, m.pos.y); if (q) m.pos.set(q[0], q[2], q[1]); m.rest = null; m.down = false; } // stand up
+      m.path = []; m.leg = null; m.end = null;
       const n = Math.hypot(a, b), s = Math.sin(eyes.yaw), c = Math.cos(eyes.yaw), dx = ((s * b - c * a) / n) * 1.7 * dt, dz = ((c * b + s * a) / n) * 1.7 * dt, f = floor();
-      if (f.open(m.pos.x + dx, m.pos.z + dz)) { m.pos.x += dx; m.pos.z += dz; } else if (f.open(m.pos.x + dx, m.pos.z)) m.pos.x += dx; else if (f.open(m.pos.x, m.pos.z + dz)) m.pos.z += dz; // along the wall
+      const go = (ax, az) => { const h = f.step(m.pos.x + ax, m.pos.z + az, m.pos.y); if (h === null) return false; m.pos.x += ax; m.pos.z += az; m.high = h; return true; };
+      const far = 0.3 / Math.hypot(dx, dz); if (!go(dx, dz) && !(m.pos.y > 0.6 && go(dx * far, dz * far)) && !go(dx, 0)) go(0, dz); // over the gap between stairs and loft; along the wall
     }
     m.r = eyes.yaw;
     const now = performance.now(), as = `${m.pos.x.toFixed(1)} ${m.pos.z.toFixed(1)} ${m.r.toFixed(1)}`;
     if (!m.path.length && as !== sentAs && now - sentAt > 220) { sentAt = now; sentAs = as; tell(); }
     const fov = innerWidth < innerHeight ? 76 : 62; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    camera.position.set(m.pos.x, m.pos.y + EYE, m.pos.z); camera.rotation.set(eyes.pitch, eyes.yaw + Math.PI, 0, 'YXZ');
+    camera.position.set(m.pos.x, m.pos.y + (m.down ? (m.rest.pose === 'sleep' ? 0.4 : 0.9) : EYE), m.pos.z); camera.rotation.set(eyes.pitch, eyes.yaw + Math.PI, 0, 'YXZ');
   }
 
   setTimeout(() => { const m = mine(); if (m && !m.owner && content.isMember()) { begin(m); tell(); m.avatar.wave(); } }, 900); // a visitor comes in by the door
@@ -171,15 +191,26 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     // hit: what the tap met. The floor: walk there.
     tap(hit) {
       if (!hit?.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.7) return false;
-      const { x, y, z } = hit.point; if (Math.abs(y - floor().height(x, z)) > 0.16) return false;
-      goTo(x, z); return true;
+      const { x, y, z } = hit.point; if (Math.abs(y - floor().height(x, z, y)) > 0.16) return false;
+      goTo(x, z, y); return true;
     },
+    // What one can do on this piece: null, or { lie: also lie down, here: I am on it already }
+    seat(it) {
+      const m = mine(), s = m && (m.inside || m.owner) && seatOf(it); if (!s) return null;
+      return { lie: s.lie, here: m.down && m.on === it.id };
+    },
+    rest(it, pose, point) {
+      const m = mine(); begin(m); const to = restOn(it, pose, point, m.pos, (x, z) => floor().open(x, z, m.pos.y));
+      if ([...folk.values()].some((p) => !p.me && p.rest && p.inside && Math.hypot(p.rest.at[0] - to.at[0], p.rest.at[1] - to.at[1]) < 0.36)) return toast('这里已经有人了，换个位置点');
+      m.on = it.id; goTo(to.at[0], to.at[1], to.at[2], { ...to, pose });
+    },
+    up() { const m = mine(), q = m?.pos && floor().around(m.pos.x, m.pos.z, 0.8, m.pos.y); if (q) goTo(...q); },
     step(dt, t, now) { if (eyes && mine()) lookAround(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) tag(who, now); },
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
     look: (l) => line.look(l), wave: () => line.wave(),
-    get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, walking: p.path.length > 0 })), eyes: !!eyes }; },
+    get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },
     goTo, floor, door, guests: () => [...folk.values()].filter((p) => !p.owner && p.inside).length,
   };
 }

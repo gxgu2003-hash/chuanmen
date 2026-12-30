@@ -116,3 +116,26 @@ a.nb-house:hover { border-color: var(--accent); }
 /* what one can do here (js/guide.js) */
 .gd-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); } .gd-row:last-child { border: 0; }
 .gd-row p { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; } .gd-row .pn-btn { flex: none; min-height: 40px; white-space: nowrap; } .gd > .su-chips { margin-bottom: 6px; }
+
+/* which rooms stand together (js/scene-map.js) */
+.sm-box { display: grid; gap: 8px; }
+.sm-box p { margin: 0; }
+.sm { width: 100%; height: auto; border-radius: 14px; background: color-mix(in srgb, #86a061 34%, var(--card)); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.sm-box.busy .sm { opacity: .7; }
+.sm-room { cursor: grab; touch-action: none; } .sm-room.held { cursor: grabbing; opacity: .82; }
+.sm-floor { fill: #f3dcb8; stroke: #a88a63; stroke-width: 1.5; }
+.sm-room.here .sm-floor { fill: #ffd9a0; }
+.sm-room.on .sm-floor { stroke: #e5822a; stroke-width: 3; }
+.sm-wall { stroke: #5a4636; stroke-width: 4; stroke-linecap: square; }
+.sm-fixed { fill: #ffffff66; stroke: #a88a63; stroke-dasharray: 4 3; }
+.sm-to { fill: #e5822a44; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 5 3; }
+.sm-name, .sm-small { font: 600 12px var(--font-body); fill: #3a2c20; text-anchor: middle; pointer-events: none; } .sm-small { font-size: 10px; opacity: .7; }
+.sm-turn { cursor: pointer; } .sm-turn circle { fill: #e5822a; } .sm-turn text { fill: #fff; font: 700 15px var(--font-body); text-anchor: middle; }
+.sc-group { display: inline-flex; border-radius: 999px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 32%, transparent); }
+
+/* who may see it (js/who.js) */
+.wh { display: grid; gap: 6px; } .wh.busy { opacity: .6; } .wh .su-chips { justify-content: flex-start; } .wh-say:empty { display: none; } .wh p { margin: 0; text-align: left; }
+.wh-list { display: grid; gap: 2px; max-height: 220px; overflow-y: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; } .wh-list[hidden] { display: none; }
+.wh-list label { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
+.pn-who { margin-top: 8px; } .pn-who[hidden] { display: none; } .pn-who .su-chip { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.wh .su-chips { align-items: center; } .wh .su-chips > span { font-size: 13px; color: var(--muted); margin-right: 2px; }

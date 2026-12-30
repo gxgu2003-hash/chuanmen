@@ -17,6 +17,8 @@
   The little person keeps their own hours. Come too late and they may be asleep.
 - 看到楼梯了吗？点一下就能上楼。
   See any stairs? Tap them to go up.
+- 走累了？点一下椅子、沙发或者床，小人就过去歇着。
+  Tired of walking? Tap a chair, a sofa or a bed and your little person takes a rest.
 - 隔壁连着阳台或者院子的话，点一下就能走过去。
   If a balcony or a yard is joined on, tap it to walk over.
 - 屋里有宠物就摸摸看。怕生的那只，要多来几次才肯让你摸。

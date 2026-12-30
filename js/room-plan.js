@@ -8,15 +8,17 @@ const NEAR = 24; // how close (px) a finger must come to an edge
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const cm = (m) => `${Math.round(m * 100)} cm`;
 
+// areas (mode 'floor'): { list(), draw(rect) → id, move(id, rect, first) }: the floors in parts of the room (floor-areas.js); drag to lay one, tap one to pick it.
 // resize(size, first) shows another size (first: a new drag starts); onPick(edge or null) after a tap or a drag.
-export function createPlanView({ host, resize, onPick }) {
+export function createPlanView({ host, resize, onPick, areas = null }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('re-plan'); svg.toggleAttribute('hidden', true);
   svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', say('房间平面图'));
   host.append(svg);
   let room = null, mode = 'flat', picked = null, view = null, drag = null, glide = null;
 
-  const drawing = () => room.plan[mode](room.size);
+  let laid = null, held = null; // the area that is picked; what the finger does with one: { how, id, from, start, k, next }
+  const drawing = () => room.plan[mode === 'side' ? 'side' : 'flat'](room.size);
   const lengthOf = (e) => Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
   const edge = () => drawing().edges.find((e) => e.id === picked) || null;
   const X = (x) => view.x + x * view.k, Y = (y) => view.y + y * view.k;
@@ -67,6 +69,7 @@ export function createPlanView({ host, resize, onPick }) {
     if (!room) return;
     const d = drawing(), sel = d.edges.find((e) => e.id === picked), out = [];
     for (const r of d.rooms) out.push(`<polygon class="pl-floor" points="${r.shape.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}"/>`);
+    if (mode === 'floor') return void (svg.innerHTML = [...out, floorAreas(), `<g opacity=".45">${furniture()}</g>`, wallLines(), held?.how === 'new' && held.rect ? box(held.rect, 'pl-new') : '', pickedArea()].join(''));
     if (mode === 'flat') out.push(furniture(), wallLines());
     for (const e of d.edges) if (mode === 'side' || e.open) out.push(line(e.a, e.b, e.open ? 'pl-open' : 'pl-wall', e.open ? 0 : 7));
     if (!sel) {
@@ -89,6 +92,49 @@ export function createPlanView({ host, resize, onPick }) {
     svg.innerHTML = out.join('');
   }
 
+  /* ---------------- floors in parts of the room ---------------- */
+  const box = (a, cls, fill = '') => `<rect class="${cls}" x="${X(a.x0).toFixed(1)}" y="${Y(a.z0).toFixed(1)}" width="${((a.x1 - a.x0) * view.k).toFixed(1)}" height="${((a.z1 - a.z0) * view.k).toFixed(1)}"${fill ? ` fill="${fill}"` : ''}/>`;
+  const floorAreas = () => areas.whole ? `${areas.whole() ? drawing().rooms.map((r) => `<polygon fill="${areas.whole()}" points="${r.shape.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}"/>`).join('') : ''}${areas.list().map((a) => box(a, 'pl-area', a.color)).join('')}` : '';
+  const area = () => areas?.list().find((a) => a.id === laid) || null;
+  function pickedArea() {
+    const a = area(); if (!a) return '';
+    return box(a, 'pl-area-on') + pill(X((a.x0 + a.x1) / 2), Y((a.z0 + a.z1) / 2), `${Math.round((a.x1 - a.x0) * 100)} × ${Math.round((a.z1 - a.z0) * 100)} cm`, 'pl-len')
+      + [[a.x0, a.z0], [a.x1, a.z0], [a.x1, a.z1], [a.x0, a.z1]].map(([x, z]) => `<circle class="pl-grip" cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="8"/>`).join('');
+  }
+  const metres = ([px, py]) => [(px - view.x) / view.k, (py - view.y) / view.k];
+  function snap(v, k, skip) { // to a wall or the edge of another area when near, else to 5 cm
+    const near = Math.max(0.12, 10 / view.k), lines = [];
+    for (const r of drawing().rooms) for (const p of r.shape) lines.push(p[k]);
+    for (const w of room.walls) if (w.added && Math.abs(w.dir[k]) < 0.01) lines.push(w.a[k]);
+    for (const a of areas.list()) if (a.id !== skip) lines.push(...(k ? [a.z0, a.z1] : [a.x0, a.x1]));
+    const [best] = lines.sort((a, b) => Math.abs(a - v) - Math.abs(b - v)), b = drawing().box, [lo, hi] = k ? [b[2], b[3]] : [b[0], b[1]];
+    return Math.max(lo, Math.min(hi, Math.abs(best - v) < near ? best : Math.round(v * 20) / 20));
+  }
+  const rectOf = (p, q, skip) => { const x = [snap(p[0], 0, skip), snap(q[0], 0, skip)].sort((a, b) => a - b), z = [snap(p[1], 1, skip), snap(q[1], 1, skip)].sort((a, b) => a - b); return { x0: x[0], x1: x[1], z0: z[0], z1: z[1] }; };
+  const isIn = (a, [x, z]) => x > a.x0 && x < a.x1 && z > a.z0 && z < a.z1;
+  function holdArea(p, id) {
+    const m = metres(p), a = area(), corner = a && [[a.x0, a.z0, a.x1, a.z1], [a.x1, a.z0, a.x0, a.z1], [a.x1, a.z1, a.x0, a.z0], [a.x0, a.z1, a.x1, a.z0]].find(([x, z]) => Math.hypot(X(x) - p[0], Y(z) - p[1]) < 20);
+    held = { p, m, moved: false, next: null, ...(corner ? { how: 'corner', fixed: [corner[2], corner[3]], id: a.id } : a && isIn(a, m) ? { how: 'move', id: a.id, start: { ...a } } : { how: 'new' }) };
+    svg.setPointerCapture(id);
+  }
+  function stepArea() {
+    if (!held?.next) return;
+    const q = metres(held.next), first = !held.moved; held.moved = true; held.next = null;
+    if (held.how === 'new') held.rect = rectOf(held.m, q);
+    else if (held.how === 'corner') { const r = rectOf(held.fixed, q, held.id); if (r.x1 - r.x0 >= 0.2 && r.z1 - r.z0 >= 0.2) areas.move(held.id, r, first); }
+    else {
+      const s = held.start, w = s.x1 - s.x0, l = s.z1 - s.z0, b = drawing().box, put = (v, k, len, lo, hi) => { const a = snap(v, k, held.id), z = snap(v + len, k, held.id) - len; return Math.max(lo, Math.min(hi - len, Math.abs(a - v) <= Math.abs(z - v) ? a : z)); };
+      const x0 = put(s.x0 + q[0] - held.m[0], 0, w, b[0], b[1]), z0 = put(s.z0 + q[1] - held.m[1], 1, l, b[2], b[3]); areas.move(held.id, { x0, x1: x0 + w, z0, z1: z0 + l }, first);
+    }
+    draw();
+  }
+  function dropArea() {
+    stepArea(); const h = held; held = null; if (!h) return;
+    if (h.how === 'new' && h.moved && h.rect.x1 - h.rect.x0 >= 0.2 && h.rect.z1 - h.rect.z0 >= 0.2) laid = areas.draw(h.rect);
+    else if (!h.moved) laid = [...areas.list()].reverse().find((a) => isIn(a, h.m))?.id || null;
+    draw(); onPick(null);
+  }
+
   /* ---------------- touching ---------------- */
   const spot = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   function edgeAt([px, py]) {
@@ -104,6 +150,7 @@ export function createPlanView({ host, resize, onPick }) {
   svg.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || !room) return;
     e.preventDefault(); glide = null;
+    if (mode === 'floor') return holdArea(spot(e), e.pointerId);
     const p = spot(e), hit = edgeAt(p);
     picked = hit?.id || null;
     if (hit) { svg.setPointerCapture(e.pointerId); drag = { p, move: hit.move, size: { ...room.size }, view: { ...view }, moved: false, next: null }; }
@@ -111,12 +158,14 @@ export function createPlanView({ host, resize, onPick }) {
     if (!hit) onPick(null);
   });
   svg.addEventListener('pointermove', (e) => {
+    if (mode === 'floor') { svg.style.cursor = 'crosshair'; const p = spot(e); if (held && (held.moved || Math.hypot(p[0] - held.p[0], p[1] - held.p[1]) > 6)) held.next = p; return; }
     if (!drag) { svg.style.cursor = room && edgeAt(spot(e)) ? 'move' : ''; return; }
     const p = spot(e), i = drag.move.axis === 'x' ? 0 : 1, by = p[i] - drag.p[i];
     if (!drag.moved && Math.abs(by) < 4) return;
     drag.next = by / drag.view.k;
   });
   function end() {
+    if (held) return dropArea();
     if (!drag) return;
     step();
     const moved = drag.moved;
@@ -136,6 +185,7 @@ export function createPlanView({ host, resize, onPick }) {
   }
   function step(now = performance.now()) { // once a frame
     if (!room) return;
+    if (held) stepArea();
     if (drag && drag.next != null) {
       const first = !drag.moved, size = moved(drag.next);
       drag.moved = true; drag.next = null;
@@ -154,10 +204,10 @@ export function createPlanView({ host, resize, onPick }) {
   new ResizeObserver(() => { if (room && !drag) { view = fitted(); draw(); } }).observe(host);
 
   return {
-    show(r) { if (r === room) return draw(); room = r; picked = null; drag = glide = null; view = fitted(); svg.toggleAttribute('hidden', false); draw(); },
-    hide() { if (!room) return; room = null; drag = glide = null; svg.toggleAttribute('hidden', true); },
-    setMode(m) { mode = m; picked = null; if (room) { view = fitted(); draw(); } },
+    show(r) { if (r === room) return draw(); room = r; picked = laid = null; drag = glide = held = null; view = fitted(); svg.toggleAttribute('hidden', false); draw(); },
+    hide() { if (!room) return; room = null; drag = glide = held = null; svg.toggleAttribute('hidden', true); },
+    setMode(m) { mode = m; picked = laid = null; svg.style.cursor = ''; if (room) { view = fitted(); draw(); } },
     refresh() { if (room && !drag) { view = fitted(); draw(); } },
-    step, edge: () => (room ? edge() : null), get mode() { return mode; }, get dragging() { return !!drag; },
+    step, edge: () => (room ? edge() : null), get mode() { return mode; }, get dragging() { return !!drag || !!held; }, area: () => (room ? area() : null), pickArea(id) { laid = id; draw(); },
   };
 }

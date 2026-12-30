@@ -1,6 +1,6 @@
 // The little person who lives in a house. LOOK is how they look until their owner changes it (avatar-setup.js).
 // Chibi proportions, about 1.2 m tall. createAvatar(look) → { group, setLook, setPose, update, wave, headPos }
-// Poses: stand | sit | sleep | guitar | walk. wave() plays on top of any pose.
+// Poses: stand | sit (at a desk, typing) | rest (sitting, hands in the lap) | sleep | guitar | walk. wave() plays on top of any pose.
 import * as THREE from 'three';
 import { B, C, S, group, mat, bakeStatic } from './kit.js';
 
@@ -119,10 +119,11 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     armL.rotation.set(0, 0, 0.12); armR.rotation.set(0, 0, -0.12);
     gtr.visible = p === 'guitar';
     blanket.visible = p === 'sleep';
-    if (p === 'sit' || p === 'guitar') {
+    if (p === 'sit' || p === 'rest' || p === 'guitar') {
       hips.position.y = 0.46;
       legL.rotation.x = legR.rotation.x = -1.45;
       if (p === 'sit') { armL.rotation.x = armR.rotation.x = -0.9; }
+      if (p === 'rest') { armL.rotation.set(-0.62, 0, 0.16); armR.rotation.set(-0.62, 0, -0.16); }
       if (p === 'guitar') { armL.rotation.set(-0.9, 0, 0.5); armR.rotation.set(-0.5, 0, -0.3); }
     }
     if (p === 'sleep') {
