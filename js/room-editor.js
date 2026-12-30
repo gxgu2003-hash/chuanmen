@@ -935,11 +935,12 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
     const press = (d) => {
       let t = 0;
-      const stop = () => { clearTimeout(t); t = 0; };
-      const go = (wait) => { set(Math.round((get() + d) * 10) / 10); t = setTimeout(() => go(70), wait); };
+      // Listened to on the window: a step may draw the panel anew, and a button that is gone hears nothing any more (it turned for ever).
+      const ends = ['pointerup', 'pointercancel', 'blur'], stop = () => { clearTimeout(t); t = 0; for (const n of ends) removeEventListener(n, stop); };
+      const go = (wait) => { if (!open) return stop(); set(Math.round((get() + d) * 10) / 10); t = setTimeout(() => go(70), wait); };
       return h('button', {
-        type: 'button', 'aria-label': `${T(label)} ${d > 0 ? T('加') : T('减')}`, onpointerdown: (e) => { e.preventDefault(); stop(); go(380); },
-        onpointerup: stop, onpointerleave: stop, onpointercancel: stop, oncontextmenu: (e) => e.preventDefault(),
+        type: 'button', 'aria-label': `${T(label)} ${d > 0 ? T('加') : T('减')}`, onpointerdown: (e) => { e.preventDefault(); stop(); for (const n of ends) addEventListener(n, stop); go(380); },
+        onpointerleave: (e) => { if (e.currentTarget.isConnected) stop(); }, oncontextmenu: (e) => e.preventDefault(),
         onclick: (e) => { if (e.detail === 0) { go(1e9); stop(); } }, // keyboard
       }, d > 0 ? '＋' : '−');
     };
