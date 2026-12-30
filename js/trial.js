@@ -105,6 +105,7 @@ export async function trialClient(sb) {
       if (['signUp', 'resend', 'resetPasswordForEmail', 'updateUser'].includes(k)) return async () => refuse('trial');
       return typeof a[k] === 'function' ? a[k].bind(a) : a[k];
     } }),
+    channel: (...a) => sb.channel(...a), removeChannel: (c) => sb.removeChannel(c), // who is here now, and what they say: real, and kept nowhere
     functions: sb.functions, // the AI is the real one, and counts
     from: (table) => { const q = new Ask(sb, table), run = q.run.bind(q); q.run = async () => { await who(); return run(); }; return q; },
     async rpc(name, args) {

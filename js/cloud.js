@@ -112,6 +112,11 @@ export const loggedInAsOwner = () => !!mine && here?.id === mine.world;
 export const isOwner = () => loggedInAsOwner() && !readLS(VIEW_AS_VISITOR, false);
 export function setOwner(on) { writeLS(VIEW_AS_VISITOR, !on); changed('xw-owner'); }
 
+/* ---------- people who are here at the same time (live.js) ---------- */
+export const nameOf = (id) => names.get(id) || '';
+export const channel = (name, options) => sb.channel(name, options);
+export const leaveChannel = (c) => sb.removeChannel(c);
+
 /* ---------- media: private files ---------- */
 // Saved documents hold "media://<path>". When they are read, every path becomes a link that works for a day; when they are
 // written, the link becomes the path again. Links are remembered on this device, so pictures come from the browser's cache.
@@ -173,6 +178,7 @@ export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'sc
 // all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.
 export async function saveScenes(all, open, room) { await write('site', [{ id: 'scenes-private', data: all }, { id: 'scenes', data: open }, { id: 'room-open', data: room }]); }
 export const rawSite = () => topic('site');
+export const ownSite = async () => ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', 'site').maybeSingle())?.data || null;
 export async function saveSite(site) { await write('site', [{ id: 'site', data: site }]); changed('xw-site'); }
 export async function saveRoom(room, scene, open) { await write('site', [{ id: of('room', scene), data: room }, ...(open ? [{ id: 'room-open', data: open }] : [])]); changed('xw-room'); }
 export async function saveHouse(house, scene) { await write('site', [{ id: of('house', scene), data: house }]); }

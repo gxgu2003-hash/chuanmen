@@ -2,7 +2,7 @@
 // Chibi proportions, about 1.2 m tall. createAvatar(look) → { group, setLook, setPose, update, wave, headPos }
 // Poses: stand | sit | sleep | guitar | walk. wave() plays on top of any pose.
 import * as THREE from 'three';
-import { B, C, S, group, mat } from './kit.js';
+import { B, C, S, group, mat, bakeStatic } from './kit.js';
 
 export const LOOK = { skin: '#f6d2b3', hair: 'long', hairColor: '#5a3825', wear: 'overalls', top: '#fbf8f1', bottom: '#5576a8', glasses: false };
 export const HAIRS = [['long', '长发'], ['bob', '短发'], ['short', '利落'], ['bun', '丸子头'], ['tails', '双马尾'], ['curly', '卷发']];
@@ -19,7 +19,7 @@ export function cleanLook(l) { // whatever was saved, only what can be drawn
 }
 const tone = (c, k) => { const t = new THREE.Color(c); return '#' + (k < 0 ? t.multiplyScalar(1 + k) : t.lerp(new THREE.Color('#ffffff'), k)).getHexString(); }; // darker or lighter
 
-export function createAvatar(look) {
+export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigger meshes, for places with many people
   const root = new THREE.Group();          // placed in the world
   const body = group(root, 0, 0, 0);      // posed (sleep rotates this)
   const hips = group(body, 0, 0.42, 0);
@@ -91,6 +91,7 @@ export function createAvatar(look) {
     if (hair === 'bun') { ball(0, 0.24, -0.05, 0.095, HAIR2); mesh(r, new THREE.TorusGeometry(0.06, 0.014, 6, 16), '#f19e4a').position.set(0, 0.185, -0.045); r.children.at(-1).rotation.x = Math.PI / 2; }
     if (hair === 'tails') for (const sx of [-1, 1]) { ball(sx * 0.2, 0.05, -0.05, 0.03, '#f19e4a'); ball(sx * 0.245, -0.06, -0.05, 0.075, HAIR2, [0.75, 1.6, 0.8]).rotation.z = sx * 0.2; ball(sx * 0.265, -0.19, -0.045, 0.05, HAIR, [0.7, 1.4, 0.75]); }
     if (hair === 'curly') for (let i = 0; i < 17; i++) { const a = -0.15 + (i / 16) * (Math.PI + 0.3), low = i % 2; ball(Math.cos(a) * 0.19, (low ? -0.09 : 0.06) + Math.sin(i * 2.4) * 0.02, -0.02 - Math.sin(a) * 0.17, 0.075, i % 3 ? HAIR : HAIR2); if (i % 3 === 0) ball(Math.cos(a) * 0.12, 0.17, -0.02 - Math.sin(a) * 0.1, 0.075, HAIR2); }
+    if (bake) for (const g of drawn) { bakeStatic(g); for (const m of g.children) if (m.userData.baked) m.userData.own = true; }
     root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   }
   setLook(look);

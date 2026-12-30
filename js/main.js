@@ -37,7 +37,8 @@ import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
-import { createDusk, createArrival, lightAt } from './dusk.js';
+import { createDusk, lightAt } from './dusk.js';
+import { createPeople } from './people.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -53,6 +54,7 @@ function toast(msg, ms = 2600) {
 // posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
 const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
 let play = null; // game layer (play.js), created at boot
+let people = null; // everybody who is here now (people.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
 document.getElementById('lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
@@ -88,7 +90,7 @@ $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
-function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
+function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); people?.look(look); } }); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
 if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
@@ -144,7 +146,7 @@ let currentView = 'home', studio = null; // the studio is built below
 
 let fly = null;
 function flyTo(target, pos, ms = 900, done) {
-  arrival?.stop();
+  if (people?.seeing()) people.leave(false);
   fly = { t0: performance.now(), ms, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target.clone(), toP: pos.clone(), done };
   controls.enabled = false;
 }
@@ -263,7 +265,7 @@ const panel = createPanel({
 
 function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
   const g = groupOf(id);
-  if (!g || !visibleChain(g)) return open(); // put away (编辑房间): its stories still open
+  if (!g || !visibleChain(g) || people?.seeing()) return open(); // put away (编辑房间): its stories still open
   const box = new THREE.Box3().setFromObject(g);
   if (box.isEmpty()) return open();
   const c = box.getCenter(new THREE.Vector3());
@@ -378,7 +380,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
-  if (!t) return;
+  if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
   if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'hs') focusAndOpen(t.id);
@@ -390,8 +392,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
-let arrival = null; // the way in (dusk.js), set at boot
-const updateWalls = () => { cutWalls(allWalls(), camera); near.cut(camera); };
+const updateWalls = () => {
+  if (people?.seeing()) for (const w of allWalls()) { w.full.visible = true; w.stub.visible = false; } // from inside the walls are all there
+  else cutWalls(allWalls(), camera);
+  near.cut(camera);
+};
 
 /* ---------------- time of day ---------------- */
 let preview = null; // { minutes, weekday } while scrubbing the clock
@@ -428,9 +433,10 @@ function placeMe() {
   currentAct = act;
   const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
   const spot = away ? null : spots[act.spot];
-  avatar.group.visible = !!spot && !editor.isOpen();
+  const walks = people?.holds() && !editor.isOpen(); // the owner is here and goes where they like
+  if (!walks) avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
-  if (spot) {
+  if (spot && !walks) {
     avatar.group.position.copy(spot.pos);
     avatar.group.rotation.y = spot.rotY || 0;
     if (avatar.pose !== spot.pose) avatar.setPose(spot.pose);
@@ -647,7 +653,7 @@ function placeSparkles() {
 }
 let sparkUntil = 0; // set at boot: only on a first visit
 function stepSparkles(now) {
-  const on = now < sparkUntil && !arrival?.on && !panel.isOpen() && !editor.isOpen();
+  const on = now < sparkUntil && !panel.isOpen() && !editor.isOpen();
   sparkles.visible = on;
   if (!on) return;
   const fade = clamp((sparkUntil - now) / 1500, 0, 1);
@@ -713,7 +719,7 @@ let shownRoom = 'null';
 function showRoom(layout) {
   const key = JSON.stringify(layout ?? null);
   if (key === shownRoom) return;
-  shownRoom = key;
+  shownRoom = key; people?.changed();
   setHover(null);
   registerRoom(layout);
   for (const a of areas) a.setLayout(layout);
@@ -754,7 +760,7 @@ const editor = createRoomEditor({
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
-    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links(),
     free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
     set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
@@ -974,15 +980,15 @@ function frame(now) {
   // A panel covers the room: keep the last picture instead of drawing the room again every frame.
   if (panel.isOpen() && !fly) { play.step(dt); return; }
   stepFly(now);
-  if (!fly && !arrival?.on) controls.update();
+  if (!fly && !people?.seeing()) controls.update();
   dusk.step(t, camera);
   stepBounces(now);
   for (const f of anim) f(t);
   stepCats(dt, t);
   stepSparkles(now);
   play.step(dt);
+  if (!editor.isOpen()) people?.step(dt, t, now);
   updateWalls();
-  arrival?.step(now);
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
   stepBubble(now);
@@ -1035,13 +1041,6 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   return arriveAt(to);
 });
 
-// The house as a box, to put a roof on: only where there are walls all around.
-function houseBox() {
-  const s = world.room.size, plan = world.room.plan, sides = Object.values({ ...house?.sides, ...data.room?.sides });
-  if (closed || floors.above || near.stands() || sides.some((x) => x !== 'wall')) return null;
-  const [w, l] = plan.extent(s), low = s.h || plan.bounds(s).h, high = Math.max(low, s.p || 0);
-  return { x: w / 2, z: l / 2, w: w + 0.3, l: l + 0.3, low, high: high + 0.05 };
-}
 (async function boot() {
   await content.ready;
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
@@ -1066,8 +1065,10 @@ function houseBox() {
     tick(true);
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
-  const link = location.hash || ['p', 'i', 'n', 'b'].some((k) => new URLSearchParams(location.search).get(k)); // something is opened right away
-  if (currentView === 'home' && !link && !sessionStorage.getItem('cm-new')) { arrival = createArrival({ scene, camera, controls, walls: allWalls, box: houseBox(), pose: { target: controls.target.clone(), pos: camera.position.clone() }, key: content.worldId() + placeId }); arrival.begin(); }
+  const shut = !!scenes.hidden.includes(placeId) || closed;
+  people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing });
+  window.__xw.people = people;
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);

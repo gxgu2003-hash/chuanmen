@@ -1,6 +1,7 @@
 { "publish": "https://github.com/gxgu2003-hash/chuanmen/pull/1", "news": [
-  { "zh": "进门：屋顶掀开，镜头走进屋里（每个家每次打开浏览器标签只放一次，点一下就跳过）", "en": "Coming in: the roof lifts off and you look inside (once per house in a tab; tap to skip)" },
-  { "zh": "黄昏、夜里和白天的光线。点右下角的时钟可以拖动时间来看", "en": "The light at dusk, at night and by day. Drag the time with the clock at the bottom right" },
-  { "zh": "屋外的森林、远处的雾、萤火虫", "en": "The wood outside, the haze, the fireflies" },
-  { "zh": "按钮、标题字体和颜色", "en": "Buttons, title font and colours" }
+  { "zh": "屋顶和进门的动画去掉了，打开就在屋里", "en": "No roof and no entrance animation any more: you are inside right away" },
+  { "zh": "去别人家串门，你的小人会从门口进来。点地面走路；左下角可以换成第一视角", "en": "When you visit, your little person comes in by the door. Tap the floor to walk; first person is at the bottom left" },
+  { "zh": "两个人都打开试用版、在同一个场景里，就能看见对方的小人，左下角可以说话", "en": "Two people in the same place of the trial version see each other and can talk at the bottom left" },
+  { "zh": "点场景名字旁的 ⋯ ，设同时最多几位客人", "en": "Tap ⋯ next to the name of a place to set how many guests it takes" },
+  { "zh": "点场景栏的 ＋ ，选「贴链接或传文件」，把 GitHub 上的 3D 页面搬进来", "en": "Tap ＋ in the row of places and choose “Paste a link or upload files” to bring in a 3D page from GitHub" }
 ] }

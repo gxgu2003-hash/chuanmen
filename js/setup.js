@@ -21,11 +21,15 @@ import { SIZES, WALLS, FLOORS, PIECES, pieceById, defaults, standardOpenings, ma
 import { readRoom, readLook, readWish, roomFromWords, canRead, MAX_PHOTOS, MAX_WISH, MAX_NOTE } from './from-photos.js';
 import { ownAi, findJson, readAnswer } from './own-ai.js';
 import { isOwnRoom } from './own-room.js';
+import { fromLink, fromFiles, pack, reason } from './page-import.js';
+import { mountFrame } from './page-frame.js';
+import { askOut } from './page-scene.js';
 
 const ICON = {
   photo: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 15h8l3-5h12l3 5h8v24H7z"/><circle cx="24" cy="26" r="7.5"/></svg>',
   words: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 9h34v24H22l-9 8v-8H7z"/><path d="M15 18h18M15 25h11"/></svg>',
   ai: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><rect x="15" y="15" width="26" height="26" rx="4"/><path d="M33 15v-4a4 4 0 0 0-4-4H11a4 4 0 0 0-4 4v18a4 4 0 0 0 4 4h4"/><path d="m28 21 2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg>',
+  link: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="m20 28 8-8"/><path d="m22 15 5-5a8 8 0 0 1 11 11l-5 5"/><path d="m26 33-5 5a8 8 0 0 1-11-11l5-5"/></svg>',
   build: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M6 22 24 8l18 14"/><path d="M11 19v21h26V19"/><path d="M20 40V28h8v12"/></svg>',
 };
 const SIDE_NAMES = { north: '北边', west: '西边', east: '东边', south: '南边' };
@@ -67,7 +71,8 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
         way(ICON.photo, '上传照片', '拍几张真实的样子，照着搭出来', photos),
         way(ICON.words, '用文字描述', '说说想要什么样的，AI 帮你想好再搭', words),
         way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); }),
-        way(ICON.ai, '用自己的 AI', '复制一段提示词给你的 AI，再把它的回答带回来', () => own(start))),
+        way(ICON.ai, '用自己的 AI', '复制一段提示词给你的 AI，再把它的回答带回来', () => own(start)),
+        scene ? way(ICON.link, '贴链接或传文件', '你在别处做好的 3D 页面，整个搬进来，比如 GitHub 上的', link) : null),
       scene?.isNew && !scene.from ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,
       h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, T`我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
   }
@@ -79,6 +84,39 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       ownAi('room', () => ({ text: ownText, photos: picked.length > 0, place: place() }), (room) => { use(room); make(() => own(from)); }));
   }
   let ownText = '';
+  // 贴链接或传文件: a page made elsewhere becomes this scene as it is (page-import.js), shown in a closed frame (page-frame.js).
+  let linkText = '';
+  function link() {
+    const url = h('input', { class: 'pn-input', type: 'url', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false', 'aria-label': '链接', placeholder: 'https://github.com/…', value: linkText, oninput: () => { linkText = url.value; }, onkeydown: (e) => { if (e.key === 'Enter' && url.value.trim()) read(() => fromLink(url.value, count)); } });
+    const files = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => { if (files.files.length) read(() => fromFiles([...files.files], count)); } });
+    const msg = h('p', { class: 'su-note', hidden: true, role: 'status' }), go = mainBtn('读进来', () => { if (url.value.trim()) read(() => fromLink(url.value, count)); else url.focus(); }), pick = h('button', { type: 'button', class: 'pn-btn', onclick: () => { files.value = ''; files.click(); } }, '传文件');
+    const say = (text) => { msg.hidden = false; msg.textContent = text; }, count = (n) => say(T`正在读，已经拿到 ${n} 个文件……`);
+    let gone = false;
+    async function read(get) {
+      go.disabled = pick.disabled = true; say(T('正在读……'));
+      try { const got = await get(); if (!gone && msg.isConnected) lookAt(got); } catch (e) { console.warn(e); say(reason(e)); } finally { go.disabled = pick.disabled = false; }
+    }
+    screen('su--photos', back(() => { gone = true; if (now.page) location.href = home; else start(); }), h('h2', {}, '贴链接或传文件'),
+      h('p', { class: 'lg-msg' }, '公开的 GitHub 项目、GitHub 网页，或者你自己的网页都可以。只有文件的话，html、压缩包或者一起选中几个文件都行。'), url, go, pick, files, msg,
+      h('p', { class: 'gate-small' }, '搬进来的是一份复制品，原来的不会变。只搬你自己做的，或者对方同意的。'), h('p', { class: 'gate-small' }, '还需要打包的源代码项目用不了，先让 AI 给你一个能直接打开的 html。'));
+    url.focus();
+  }
+  function lookAt(got) {
+    const stage = h('div', { class: 'pg-try' }); document.body.append(stage); document.body.classList.add('trying');
+    const frame = mountFrame(stage, got, { out: askOut, bad: (m) => console.warn('page:', m) }), end = () => { frame.stop(); stage.remove(); document.body.classList.remove('trying'); };
+    if (!state.name) state.name = got.title;
+    const go = mainBtn('放进我的家', async () => {
+      go.disabled = true;
+      try { const page = await pack(got, content.uploadMedia, (n, all) => { go.textContent = T`正在放进来 ${n}/${all}`; }); await save(go, { house: { page }, room: {} }); }
+      catch (e) { console.warn(e); toast(reason(e), 6000); go.disabled = false; go.textContent = T('再试一次'); }
+    });
+    const pages = [...got.files.keys()].filter((p) => /\.html?$/i.test(p)).length;
+    screen('su--make su--page', h('div', { class: 'su-head' }, back(() => { end(); link(); }), h('h2', {}, '看看对不对')),
+      h('p', { class: 'lg-msg' }, '这就是放进来以后的样子，可以直接在里面点点看。'),
+      h('p', { class: 'gate-small' }, pages > 1 ? T`一共 ${got.files.size} 个文件，里面 ${pages} 个页面，互相跳转都保留。` : T`一共 ${got.files.size} 个文件。`),
+      got.left.length ? h('p', { class: 'su-note' }, T`有 ${got.left.length} 个文件没拿到：${got.left.slice(0, 4).join('、')}`) : null,
+      h('div', { class: 'su-foot' }, nameField(), go));
+  }
   const ownLink = (from, text) => h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { ownText = text(); own(from); } }, '用自己的 AI 搭，不花这里的额度 ›'));
   const use = (room) => { Object.assign(state, { room, size: { ...room.size }, look: { ...room.look }, sides: { ...room.sides }, around: room.around, wanted: new Set(), away: new Set() }); draw(true); };
   function notReady(note, go) { // says so when the AI is not switched on
@@ -287,20 +325,23 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       content.setOwner(true);
       if (scene) content.useScene(scene.id);
       const { size, items, added, openings, sides, around, inner, look, ...rest } = (await content.loadRoom()) || {}; // the garden and what I made clickable stay as they are
-      const mine = keepOwn(added, [house.size.w / 2, 0, house.size.l * 0.6]); // what was made from photos moves in too
+      const mine = keepOwn(added, house.page ? [1.5, 0, 1.5] : [house.size.w / 2, 0, house.size.l * 0.6]); // what was made from photos moves in too
       const arranged = { ...rest, ...room, ...(mine.length ? { added: mine } : {}) };
       if (first || scene?.isNew) { await content.saveRoom(arranged); await content.saveHouse(house); }
       else await content.replaceHouse(house, arranged); // how it was is kept: 撤回 in 编辑房间 (remake.js)
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
         const all = await content.loadScenes();
-        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `场景 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}) }] });
+        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `场景 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}), ...(house.page ? { page: true } : {}) }] });
+      } else if (scene) { // from a page to a room, or the other way round
+        const all = await content.loadScenes(), x = all.list.find((s) => s.id === scene.id);
+        if (x && !!x.page !== !!house.page) await content.saveScenes({ ...all, list: all.list.map((s) => (s === x ? { ...s, page: !!house.page } : s)) });
       }
       sessionStorage.setItem('cm-new', first ? '1' : 'again');
       location.href = content.sceneUrl(scene?.id || '');
     } catch (e) { console.warn(e); toast('没存上，网络可能不好。再点一次试试', 5000); btn.disabled = false; btn.textContent = T('再试一次'); }
   }
 
-  draw(true); start();
+  draw(true); if (now.page) link(); else start();
   window.__setup = { state, view, plan, make, layoutOf: () => shown }; // for checks
 }
 

@@ -40,6 +40,7 @@ body.at-setup .loading { display: none; }
 @media (min-width: 1000px) { .su--start, .su--photos, .su--work { left: auto; right: 40px; transform: translateY(-50%); } .su--start { width: 520px; } }
 
 /* choosing: a side sheet, on phones the lower half */
+.su--make.su--page { bottom: auto; max-height: calc(100dvh - 90px); overflow: auto; }
 .su--make { right: 16px; top: 74px; bottom: 16px; width: 368px; display: flex; flex-direction: column; padding: 16px 18px; border-radius: 22px; }
 .su-head { display: flex; align-items: center; gap: 4px; }
 .su-tabs { flex: none; margin-top: 10px; }
