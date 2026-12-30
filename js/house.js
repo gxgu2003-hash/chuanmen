@@ -140,7 +140,7 @@ function houseSide(s) { // seen from the front door
 }
 export const housePlan = {
   flat: houseFlat, side: houseSide, original: ORIGINAL, clean: cleanSize, same: sameSize, limits, specs: wallSpecs, shiftU, shiftBox,
-  extent: (s) => [widest(s), lengthOf(s)],
+  extent: (s) => [widest(s), lengthOf(s)], roof: (s, x) => (x > s.w ? s.h : s.p - (s.p - s.h) * Math.min(1, Math.abs(x - ridgeX(s)) / ridgeX(s))), eaves: (s) => s.h,
   bounds: (s) => ({ x0: 0, x1: widest(s), z0: 0, z1: lengthOf(s), h: s.p }), ground: flat0, put: [1.45, 0, 2.4],
   wallNames: { north: '前门那面墙', west: '西墙', east: '东墙', south: '后门那面墙', step: '卫生间北墙', bath: '卫生间东墙', inner: '卫生间隔墙' },
 };

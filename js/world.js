@@ -8,6 +8,7 @@ import { B, C, S, group, mat, glass, canvasTex, boardTex, tileTex, rng, shadows,
 import { addWall } from './walls.js';
 import { KINDS, COL, plant, books, woodChair } from './furniture.js';
 import { createRoom, partOf } from './room.js';
+import { drawRails } from './floors.js';
 import { ORIGINAL, eastOf, widest, lengthOf, ridgeX, housePlan, fixedPlan } from './house.js';
 import { isOwnRoom, planOf, painter, at3 } from './own-room.js';
 import { COTTAGE, cleanPets, buildPet } from './pets.js';
@@ -270,6 +271,8 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const own = isOwnRoom(house) ? { ...house, paint: painter(house) } : null, plan = own ? Object.assign(planOf(house.size), { sides: house.sides || {}, around: house.around }) : housePlan;
   const root = group(scene), green = group(root), wild = group(green), wildSide = [];
   wild.userData.noBake = true;
+  let holes = [], low = 0; // upstairs (floors.js): where the stairs come up, how far down the ground is
+  const rails = group(root); rails.userData.noBake = rails.userData.down = true;
   let front = []; // what stands before the front door of a house of its owner's own
   const walls = [];
   const hotspots = [];
@@ -290,7 +293,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const floorMat = (map, roughness) => new THREE.MeshStandardMaterial({ map, roughness });
   const floors = { bed: floorMat(boardTex(COL.floor, 128, 8, false), 0.85), kitchen: floorMat(tileTex('#cf8f6a', '#c27f5c'), 0.7), bath: floorMat(tileTex('#e9e4da', '#dcd5c8'), 0.6) };
   function buildShell(s) {
-    if (own) return own.paint.shell(shell, s);
+    if (own) return own.paint.shell(shell, s, holes);
     const E = eastOf(s), L = lengthOf(s), rx = ridgeX(s);
     for (const g of [shell, beam]) { g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); }); g.clear(); }
     B(shell, s.w + 0.2, 0.3, s.l + 0.21, '#5a4636', s.w / 2, -0.3, s.l / 2, 0.01);
@@ -771,7 +774,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   function resize(s) {
     buildShell(s);
     const to = plan.specs(s);
-    for (const w of walls) w.reshape(w === partWall ? to.part : to[w.id]);
+    for (const w of walls) if (!w.added) w.reshape(w === partWall ? to.part : to[w.id]);
     moveYard(s);
   }
   function moveYard(s) {
@@ -815,6 +818,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
       if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit });
     });
     if (!catSpots.length) catSpots.push({ p: inHouse(plan.put[0], plan.put[2]).toArray(), sit: true });
+    if (holes.length) dryFeet();
   }
   setLayout(null);
   if (closed) {
@@ -823,7 +827,16 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     lamps.length = 0;
   }
 
+  function sink(d) { low = d; green.position.y = -d; setAround.low?.(d); for (const g of [doormat, frontPlant, note, ...front]) g.visible = false; }
+  const inHole = (p) => holes.find((h) => p.x > h.x0 - 0.15 && p.x < h.x1 + 0.15 && p.z > h.z0 - 0.15 && p.z < h.z1 + 0.15);
+  function dryFeet() { // nobody stands where the stairs come up: beside them, towards the middle of the room
+    const [w, l] = plan.extent(room.size), move = (p) => { const h = inHole(p); if (h) { if (h.x1 - h.x0 < h.z1 - h.z0) p.x = (h.x0 + h.x1) / 2 < w / 2 ? h.x1 + 0.35 : h.x0 - 0.35; else p.z = (h.z0 + h.z1) / 2 < l / 2 ? h.z1 + 0.35 : h.z0 - 0.35; } return p; };
+    for (const [k, s] of Object.entries(spots)) if (k !== 'garden') move(s.pos);
+    for (const c of catSpots) c.p = move(new THREE.Vector3(...c.p)).toArray();
+  }
+  function setHoles(list) { holes = list; buildShell(room.size); drawRails(rails, holes, room.size); dryFeet(); }
+  const blocked = (a, b) => room.blocked(a, b) || holes.some((h) => { for (let k = 0; k <= 12; k++) if (inHole({ x: a[0] + ((b[0] - a[0]) * k) / 12, z: a[1] + ((b[1] - a[1]) * k) / 12 }) === h) return true; return false; });
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 
-  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, tree };
+  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, tree, blocked, sink, setHoles, get low() { return low; } };
 }

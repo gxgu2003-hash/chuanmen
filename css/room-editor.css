@@ -37,6 +37,7 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-switch.on::after { right: 8px; }
 .re-add { min-height: 88px; border: 1.5px dashed var(--muted); border-radius: var(--radius-sm); background: none; cursor: pointer; font-size: 13px; color: var(--ink); }
 
+.re-add.re-wide { width: 100%; min-height: 56px; margin: 6px 0 8px; }
 .re-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .re-title b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-styles { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; }

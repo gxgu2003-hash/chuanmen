@@ -214,7 +214,7 @@ export const MAX_SCENES = 6;
 export const sceneId = () => scene;
 export const useScene = (id) => { scene = id; };
 const inScene = (key, id) => (id ? `${key}:${id}` : key);
-// { garden, hidden: [ids that only I see], list: [{ id, name, off }] }. off: put away, can come back. Visitors get the open ones only.
+// { garden, hidden: [ids that only I see], list: [{ id, name, off, on }] }. off: put away, can come back. on: an upper floor, and of which place. Visitors get the open ones only.
 export async function loadScenes() {
   if (scenesAhead) { const s = scenesAhead; scenesAhead = null; return s; }
   const all = cleanScenes(C ? await C.loadScenes() : readKey(KEYS.scenes, null));
@@ -225,7 +225,7 @@ let scenesAhead = null, allScenes = null; // gate.js already looked · my own, f
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
 const cleanScenes = (s) => ({ garden: !!s?.garden, away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}) })),
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
   links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
 const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
@@ -257,6 +257,12 @@ export function linksOf(s) {
 export const neighboursOf = (s, id) => linksOf(s).filter((l) => l.a === id || l.b === id).map((l) => (l.a === id ? { id: l.b, here: l.as, there: l.bs, shift: l.shift } : { id: l.a, here: l.bs, there: l.as, shift: l.shift, from: true }));
 // next: { here, there, shift }, or null to take them apart
 export const joinPlaces = (s, id, other, next) => ({ ...s, links: [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }] });
+// An upper floor and what it stands on: below = [the floor right under this one, the next one down …], above = the scene on top or null.
+export function floorsOf(s, id) {
+  const there = (x) => (x === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((y) => y.id === x && !y.off)), below = [];
+  for (let at = s.list.find((x) => x.id === id)?.on; at && !below.includes(at) && at !== id && there(at); at = s.list.find((x) => x.id === at)?.on) below.push(at);
+  return { below, above: s.list.find((x) => x.on === id && !x.off) || null };
+}
 export async function loadPlace(id) { // the house and room of another scene; null: nothing is built there
   const at = id === 'home' ? '' : id, [house, room] = await Promise.all([C ? C.loadHouse(at) : readKey(inScene(KEYS.house, at), null), loadRoom(at)]);
   const cottage = !house || house.cottage;
@@ -283,6 +289,12 @@ const seen = (o) => (!scene || !o || /^t-|^~/.test(o) ? o : o.startsWith(scene +
 const saved = (o) => (!scene || !o || /^t-|^[a-z0-9]{4,16}:/.test(o) ? o : o.startsWith('~') ? o.slice(1) : `${scene}:${o}`);
 // How I arranged the room (see js/room.js); null = the original arrangement.
 export async function loadRoom(id = scene) { return C ? C.loadRoom(id) : readKey(inScene(KEYS.room, id), null); }
+// Another scene is written without leaving this one: the room first, then what is in it.
+export async function saveOther(id, { house, room }) {
+  const back = scene;
+  scene = id;
+  try { await saveRoom(room); await saveHouse(house); } finally { scene = back; }
+}
 export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, allScenes.hidden)); writeKey(inScene(KEYS.room, scene), room); }
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more

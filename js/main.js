@@ -18,6 +18,7 @@ import { esc } from './dom.js';
 import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, AT_DESK } from './schedule.js';
 import { createJoined } from './joined.js';
+import { MAX_FLOORS } from './floors.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { mountInbox } from './inbox.js';
@@ -128,6 +129,7 @@ function viewPose(name) {
       narrow *= Math.max(world.own ? 0.6 : 1, w / w0, l / l0);
     }
     if (name === 'home' && near.links().length) { t.addScaledVector(near.lean(), 1.7); narrow *= 1.3; } // the place next door is in the picture too
+    if (name === 'home' && near.stands()) { t.y -= 0.7; narrow *= 1.2; } // upstairs: a little of the house below
     if (name === 'garden') t.z += l - l0;
   }
   if (name === 'studio' && studio) {
@@ -190,7 +192,8 @@ const rooms = [world.room, world.garden, studio.room, office.room]; // what 编�
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
 const opens = (it) => it.room.objectOf(it); // the object a piece opens, or null
 const allPieces = () => rooms.flatMap((r) => [...r.items.values()]);
-const allWalls = areas.flatMap((a) => a.walls);
+const allWalls = () => areas.flatMap((a) => a.walls); // walls inside a room come and go
+const floors = content.floorsOf(scenes, placeId); // the floors under this one, and the one on top (floors.js)
 const hotspots = areas.flatMap((a) => a.hotspots);
 const spots = Object.assign({}, ...areas.map((a) => a.spots));
 const things3d = createThings3D(Object.assign({}, ...areas.map((a) => a.slots || {})));
@@ -230,7 +233,7 @@ function objectAt(mesh) { // the object a mesh opens, or null
 for (const a of areas) bakeStatic(a.root);
 for (const r of rooms) r.bake(); // each piece of furniture on its own, so it can still be moved
 for (const h of hotspots) bakeStatic(h.group);          // inside each clickable thing too (moving parts are marked noBake)
-for (const w of allWalls) { bakeStatic(w.full); bakeStatic(w.stub); }
+for (const w of allWalls()) { bakeStatic(w.full); bakeStatic(w.stub); }
 for (const h of hotspots) h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; }); // merged meshes need their tag too
 // tiny things do not need to cast shadows (each shadow caster is drawn a second time)
 for (const a of areas) a.root.traverse((o) => {
@@ -329,14 +332,16 @@ function hoverTarget(hit) {
 
 // The place next door, when it is what one sees there.
 function nextDoor(x, y) {
-  if (!near.links().length) return null;
-  const id = near.at(pick(x, y, [world.root, studio.root, office.root, ...near.roots()])?.object);
-  return id && { kind: 'next', id };
+  if (!near.roots().length && !floors.above) return null;
+  const o = pick(x, y, [world.root, studio.root, office.root, ...near.roots()])?.object;
+  if (o && floors.above && world.room.pieceOf(o)?.kind === 'stairs') return { kind: 'next', id: floors.above.id, how: '点一下上楼' };
+  const id = near.at(o);
+  return id && { kind: 'next', id, how: floors.below.includes(id) ? '点一下下楼' : '' };
 }
 const placeName = (id) => scenes.list.find((s) => s.id === id)?.name || tr('scene.' + id);
 function goNext(id) {
   const leave = () => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); };
-  const to = near.middle(id);
+  const to = floors.above?.id === id ? controls.target.clone().setY(world.room.plan.bounds(world.room.size).h) : near.middle(id);
   flyTo(to, camera.position.clone().add(to).sub(controls.target), 600, leave);
 }
 function updateHover() {
@@ -355,7 +360,7 @@ function setHover(t) {
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
-  if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T('点一下走过去'); }
+  if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
@@ -382,7 +387,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
-const updateWalls = () => { cutWalls(allWalls, camera); near.cut(camera); };
+const updateWalls = () => { cutWalls(allWalls(), camera); near.cut(camera); };
 
 /* ---------------- time of day ---------------- */
 let preview = null; // { minutes, weekday } while scrubbing the clock
@@ -590,11 +595,12 @@ function planCat(c, forced) {
   const from = c.g.position.clone();
   const to = new THREE.Vector3(...dest.p);
   const aisleX = 1.45;
-  const path = [];
+  const path = [], through = (list) => list.some((p, i) => { const a = i ? list[i - 1] : from; return world.blocked([a.x, a.z], [p.x, p.z]); });
   if (from.y > 0.05) path.push(new THREE.Vector3(from.x + (aisleX - from.x) * 0.35, 0, from.z));
   path.push(new THREE.Vector3(aisleX, 0, from.z), new THREE.Vector3(aisleX, 0, to.z));
   path.push(to.y > 0.05 ? new THREE.Vector3(to.x + (aisleX - to.x) * 0.3, 0, to.z) : to.clone());
   if (to.y > 0.05) path.push(to.clone());
+  if (!forced && through(path)) { c.path = []; c.wait = 1; return; } // a wall is in the way: somewhere else, in a moment
   c.path = path; c.sit = !!dest.sit;
 }
 function stepCats(dt, t) {
@@ -761,11 +767,24 @@ const editor = createRoomEditor({
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
-    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId).map((id) => ({ id, name: placeName(id) })),
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links(),
     free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
     set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
   },
+  floors: content.isCloud() ? {
+    above: () => floors.above, below: () => floors.below, name: placeName,
+    put: () => scenes.list.find((s) => s.off && s.on === placeId) || null, // one that was put away
+    full: () => floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : scenes.list.length >= content.MAX_SCENES && !scenes.list.some((s) => s.off && s.on === placeId) ? '场景已经满了，先腾一个出来' : '',
+    go: (id) => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); },
+    add: async () => {
+      const all = await content.loadScenes(), old = all.list.find((s) => s.off && s.on === placeId), id = old?.id || 's' + Date.now().toString(36);
+      if (!old) { const { upstairs } = await import('./starter.js'); await content.saveOther(id, upstairs(world.room.size, house?.look)); }
+      const list = old ? all.list.map((s) => (s === old ? { ...s, off: false } : s)) : [...all.list, { id, name: ['二楼', '三楼'][floors.below.length], on: placeId }];
+      await content.saveScenes({ ...all, list });
+      return id;
+    },
+  } : null,
   remake: content.isCloud() ? createRemake({ here: extra, scenes, ready: () => !editor.dirty() }) : null,
   onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
   onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
@@ -1030,6 +1049,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready;
+  await near.standOn(floors.below); // before the first look
   const joined = near.set(content.neighboursOf(scenes, placeId)); // the room, with its size, may come before or after
   await reload();
   await joined;
@@ -1055,7 +1075,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
     sessionStorage.removeItem('cm-new');
-    toast(moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
+    toast(moved === 'floor' ? '新的一层搭好了，这里是空的，点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }

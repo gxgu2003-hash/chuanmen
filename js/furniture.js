@@ -232,6 +232,27 @@ const television = (body, front) => (p) => {
   B(p, 1.1, 0.63, 0.035, COL.black, 0, 0.49, -0.02, 0.008); B(p, 1.06, 0.59, 0.004, '#23303f', 0, 0.51, 0, 0);
 };
 
+/* ---------------- stairs: 2.5 m high, stretched by room.js to the floor above (floors.js); one steps off at the back (-z) ---------------- */
+const stairs = (tread, side, rail) => (p) => {
+  const n = 11, w = 0.72, l = 1.76, rise = 2.5 / n, d = l / n;
+  for (let i = 0; i < n; i++) B(p, w - 0.08, 0.04, d + 0.05, tread, 0, rise * (i + 1) - 0.04, l / 2 - d * (i + 0.5), 0.004);
+  const len = Math.hypot(2.5, l), tilt = Math.atan2(2.5, l);
+  for (const sx of [-1, 1]) {
+    const s = B(p, 0.05, 0.16, len, side, sx * (w / 2 - 0.025), 1.12, 0, 0); s.rotation.x = tilt;
+    const r = B(p, 0.035, 0.035, len * 0.96, rail, sx * (w / 2 - 0.025), 1.98, 0, 0); r.rotation.x = tilt;
+    for (let i = 1; i < n; i += 3) B(p, 0.025, 0.8, 0.025, rail, sx * (w / 2 - 0.025), rise * i, l / 2 - d * (i + 0.2), 0);
+  }
+};
+function spiral(p) {
+  C(p, 0.045, 0.045, 2.5, COL.black, 0, 0, 0, 10);
+  const n = 13;
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI * 0.5 - ((n - 1 - i) / n) * Math.PI * 1.75, g = group(p, 0, (2.5 / n) * (i + 1) - 0.04, 0, a);
+    B(g, 0.58, 0.04, 0.27, COL.woodLight, 0.31, 0, 0, 0.004); C(g, 0.012, 0.012, 0.8, COL.black, 0.58, 0.04, 0, 5);
+    const r = B(g, 0.03, 0.03, 0.3, COL.black, 0.58, 0.83, 0, 0); r.rotation.x = 0.62;
+  }
+}
+
 /* ---------------- catalogue ---------------- */
 export const KINDS = {
   bed: { name: '床', styles: [['box', '木箱床', bedBox], ['slats', '木栏床', bedSlats], ['metal', '铁架床', bedMetal]], params: { w: 1, l: 1.9, h: 0.48, duvet: '#d8c3b0', throwColor: '#f4efe4' }, add: true },
@@ -246,6 +267,7 @@ export const KINDS = {
   sofa: { name: '沙发', styles: [['cream', '米色沙发', sofa('#e6dcc8', '#f1e9da', COL.wood)], ['green', '绿沙发', sofa('#6f8a72', '#84a086', '#5b4031')], ['brown', '棕沙发', sofa('#8a5a3b', '#a06f4c', COL.black)]], add: true },
   closet: { name: '大衣柜', styles: [['white', '白衣柜', closet(COL.white, '#ebe6dc', COL.metal)], ['wood', '木衣柜', closet(COL.woodLight, '#dcb68a', '#5b4031')], ['dark', '深色衣柜', closet('#6e4c36', '#7f5940', '#d6b25a')]], add: true },
   bedside: { name: '床头柜', styles: [['wood', '木床头柜', bedside(COL.woodLight, '#dcb68a')], ['white', '白床头柜', bedside(COL.white, '#ebe6dc')], ['legs', '细脚床头柜', bedside(COL.wood, '#c99a6c', COL.black)]], add: true },
+  stairs: { name: '楼梯', styles: [['wood', '木楼梯', stairs(COL.woodLight, COL.wood, '#5b4031')], ['white', '白楼梯', stairs(COL.wood, COL.white, COL.white)], ['spiral', '旋转楼梯', spiral]] },
   tv: { name: '电视', styles: [['wood', '木柜电视', television(COL.woodLight, '#dcb68a')], ['white', '白柜电视', television(COL.white, '#ebe6dc')], ['dark', '黑柜电视', television('#3a3a3e', '#4a4a50')]], add: true },
 };
 

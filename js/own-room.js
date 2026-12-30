@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { B, mat, shadows, bakeStatic, boardTex, tileTex } from './kit.js';
 import { T } from './walls.js';
 import { shiftIn, rect, mid } from './house.js';
+import { around } from './floors.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const RANGE = { w: [2, 6], l: [2, 6], h: [2, 3.4], a: [0.6, 3], d: [0.3, 3] };
@@ -186,15 +187,15 @@ export function painter(house) {
     return grounds.get(id);
   }
   // foundation and floor, drawn again for every size
-  function shell(g, s) {
+  function shell(g, s, holes = []) { // holes: where stairs come up (floors.js)
     g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); });
     g.clear();
-    B(g, s.w + 0.2, 0.3, s.l + 0.2, '#8b7d68', s.w / 2, -0.3, s.l / 2, 0.01);
+    for (const [x0, x1, z0, z1] of around([-0.1, s.w + 0.1, -0.1, s.l + 0.1], holes)) B(g, x1 - x0, 0.3, z1 - z0, '#8b7d68', (x0 + x1) / 2, -0.3, (z0 + z1) / 2, holes.length ? 0 : 0.01);
     if (s.a) B(g, s.a + 0.2, 0.3, s.d + 0.1, '#8b7d68', s.a / 2, -0.3, s.l + s.d / 2 + 0.05, 0.01);
     const f = house.look?.floor, [floor, unit] = Number.isInteger(f) ? [material(f)] : f?.kind ? ground(f) : [mat(color(f, '#d8c7a4'))];
-    for (const [x0, x1, z0, z1] of [[0, s.w, 0, s.l], ...(s.a ? [[0, s.a, s.l, s.l + s.d]] : [])]) {
+    for (const [X0, X1, Z0, Z1] of [[0, s.w, 0, s.l], ...(s.a ? [[0, s.a, s.l, s.l + s.d]] : [])]) for (const [x0, x1, z0, z1] of around([X0, X1, Z0, Z1], holes)) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), floor);
-      if (unit) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * (x1 - x0)) / unit, (uv.getY(i) * (z1 - z0)) / unit); }
+      if (unit) { const uv = m.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 - X0 + uv.getX(i) * (x1 - x0)) / unit, (Z1 - z1 + uv.getY(i) * (z1 - z0)) / unit); }
       m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.001, (z0 + z1) / 2); m.userData.floor = true; g.add(m);
     }
     shadows(g); bakeStatic(g);

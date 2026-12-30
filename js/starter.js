@@ -127,6 +127,12 @@ export function posesOf(p, at) {
   for (const [id, on] of p.keep || []) if (!on) out[id] = { x: at.x, y: at.y, z: at.z, r: at.r };
   return out;
 }
+// One more floor on top of a room (floors.js): as big as it, in the same colours, empty except for its windows.
+export function upstairs({ w, l, d = 0, h, k }, look) {
+  const size = { w: Math.max(2, Math.min(6, w)), l: Math.max(2, Math.min(6, k ? l + d : l)), h: Math.max(2.2, Math.min(3, h)) }; // k: the cottage, whose floor is two rooms long
+  const floor = look?.floor?.kind ? look.floor : typeof look?.floor === 'string' ? look.floor : { kind: 'boards', color: '#b98457' }; // a floor from photos has its picture elsewhere
+  return makeHouse({ size, look: { wall: look?.wall || (k ? '#a87c58' : WALLS[0]), floor }, openings: standardOpenings(size).filter((o) => o.kind === 'window'), wanted: new Set() });
+}
 export const itemsOf = (p) => [...(p.own ? [p.id] : []), ...(p.id === 'desk' ? ['chair'] : []), ...(p.keep || []).map((k) => k[0])];
 
 /* ---------------- the house ---------------- */

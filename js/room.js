@@ -3,7 +3,9 @@
 //
 // Layout = {
 //   size:     { w, l, k, b, d, h, p }   the house itself (house.js), missing = as built
-//   items:    { <id>: { x, y, z, r, sx, sy, sz, style, off } }   only what differs from the original (metres, radians, scale)
+//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off } }   only what differs from the original (metres, radians, scale)
+//             r: turned on the spot; rx, rz: leaning forwards and sideways, around its own middle
+//   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
 //             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
 //   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
@@ -17,7 +19,9 @@
 import * as THREE from 'three';
 import { group, shadows, bakeStatic } from './kit.js';
 import { KINDS, buildKind } from './furniture.js';
-import { isSide, T } from './walls.js';
+import { isSide, T, addWall } from './walls.js';
+import { cleanInner, moveInner, crosses } from './inner.js';
+import { STEPS, riseOf } from './floors.js';
 import { itemObjectId } from './objects.js';
 import { housePlan } from './house.js';
 import { painter } from './own-room.js';
@@ -31,7 +35,7 @@ export const partOf = (layout, scene) => (scene === 'home' ? layout || {} : { ..
 // onSize(size) is called when the place itself changes (world.js, studio.js stand the walls and floors where they belong).
 export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   const items = new Map();
-  const outer = () => walls.filter((w) => w.id && !w.interior && w.group.visible);
+  const outer = () => walls.filter((w) => w.id && !w.interior && w.group.visible).flatMap((w) => (w.added ? [w, w.back] : [w])); // where things hang: an inner wall has two sides
   let size = { ...plan.original };
   const wallById = (id) => walls.find((w) => w.id === id);
   const doorHot = new Map(); // opening id → the clickable group of that door
@@ -184,13 +188,45 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   function pose(it, layout) {
     const o = (it.added ? layout.added?.find((a) => a.id === it.id) : layout.items?.[it.id]) || {};
     const b = it.base, [sx, sy, sz] = scaleOf(o);
-    return { x: num(o.x, b.x), y: num(o.y, b.y), z: num(o.z, b.z), r: num(o.r, b.r), sx, sy, sz, off: !!o.off, style: o.style || it.baseStyle || null };
+    return { x: num(o.x, b.x), y: num(o.y, b.y), z: num(o.z, b.z), r: num(o.r, b.r), rx: num(o.rx, 0, -7, 7), rz: num(o.rz, 0, -7, 7), sx, sy: it.kind === 'stairs' ? riseOf(plan, size) / STEPS : sy, sz, off: !!o.off, style: o.style || it.baseStyle || null };
+  }
+
+  /* ---------------- walls inside the room ---------------- */
+  function setInner(list) {
+    const b = plan.bounds(size), want = plan.fixed ? [] : cleanInner(list, b), like = walls.find((w) => w.id && !w.interior && !w.added);
+    for (const w of [...walls]) if (w.added && !want.some((i) => i.id === w.id)) { w.remove(); walls.splice(walls.indexOf(w), 1); }
+    const main = plan.flat ? plan.flat(size).rooms[0].at : [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+    for (const i of want) {
+      const k = JSON.stringify([i, size]), dx = i.b[0] - i.a[0], len = Math.hypot(dx, i.b[1] - i.a[1]);
+      let w = wallById(i.id);
+      if (w?.key === k) continue;
+      const spec = { a: i.a, b: i.b, center: main, top: i.half ? () => 1 : (u) => (plan.roof ? plan.roof(size, i.a[0] + (dx * u) / len) : b.h) };
+      if (w) w.reshape(spec);
+      else {
+        addWall(root, walls, { id: i.id, added: true, cut: 0.5, material: like.material, at: [root.position.x, root.position.z], ...spec });
+        w = walls.at(-1);
+        const front = w; w.back = Object.create(front, { n: { get: () => front.n.clone().negate() } });
+      }
+      Object.assign(w, { key: k, half: i.half, stale: true });
+    }
+  }
+  // Leaning: around the middle of the piece, and what stands on the floor stays on the floor.
+  function lean(it, { rx, rz, sx, sy, sz }) {
+    const g = it.body;
+    if (!rx && !rz) { if (it.leans) { g.rotation.set(0, 0, 0); g.position.set(0, 0, 0); it.leans = false; } return; }
+    it.group.updateMatrixWorld(true);
+    const box = boxOf(it), c = box.getCenter(new THREE.Vector3()).multiply(new THREE.Vector3(sx, sy, sz)), half = box.getSize(new THREE.Vector3()).multiply(new THREE.Vector3(sx, sy, sz)).multiplyScalar(0.5);
+    it.leans = true;
+    g.rotation.set(rx, 0, rz);
+    const m = new THREE.Matrix4().makeRotationFromEuler(g.rotation), e = m.elements;
+    g.position.copy(c).sub(c.clone().applyMatrix4(m));
+    if (it.cat !== 'wall') g.position.y += Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z - half.y;
   }
 
   let applied = null;
   function apply(layout) {
     layout = layout || {};
-    const now = JSON.stringify([layout.size, layout.items, layout.added, layout.openings, layout.content, layout.sides]);
+    const now = JSON.stringify([layout.size, layout.items, layout.added, layout.openings, layout.content, layout.sides, layout.inner]);
     if (now === applied) return; // while one scene is edited the others stay as they are
     applied = now;
     const s = plan.clean(layout.size);
@@ -226,10 +262,12 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       it.group.rotation.y = p.r;
       it.group.visible = !p.off;
       it.body.scale.set(p.sx, p.sy, p.sz);
+      lean(it, p);
     }
+    setInner(layout.inner);
     if (plan.sides) for (const w of walls) { // a wall, a fence, a railing … (own rooms only)
       const side = layout.sides?.[w.id] || plan.sides[w.id] || 'wall';
-      if (w.id && !w.interior && isSide(side) && w.style !== side) { w.style = side; w.stale = true; }
+      if (w.id && !w.interior && !w.added && isSide(side) && w.style !== side) { w.style = side; w.stale = true; }
     }
     setOpenings(cleanOpenings(layout.openings));
     root.updateMatrixWorld(true);
@@ -237,14 +275,14 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
 
   /* ---------------- another size ---------------- */
   // Remember where everything stands now; the returned function says what a layout must change for another size:
-  // { items: { id: { x, y, z } }, openings }. Measured from here every time, so going back gives the old places back.
+  // { items: { id: { x, y, z } }, openings, inner }. Measured from here every time, so going back gives the old places back.
   function measure() {
-    const from = size, here = root.getWorldPosition(new THREE.Vector3()).negate(), seen = [], raw = openings.map((o) => ({ ...o }));
+    const from = size, here = root.getWorldPosition(new THREE.Vector3()).negate(), seen = [], raw = openings.map((o) => ({ ...o })), inner = walls.filter((w) => w.added).map((w) => ({ id: w.id, a: [...w.a], b: [w.a[0] + w.dir[0] * w.len, w.a[1] + w.dir[1] * w.len] }));
     for (const it of items.values()) {
       if (it.parent) continue; // moves along with what it stands on
       const box = boxOf(it).applyMatrix4(it.body.matrixWorld).translate(here), p = it.group.position;
       const s = { id: it.id, x: p.x, y: p.y, z: p.z, box };
-      if (it.cat === 'wall') {
+      if (it.cat === 'wall' && !wallOf(it).added) {
         const w = wallOf(it), at = onWall(w, p.x, p.z), ends = [box.min, box.max].map((c) => onWall(w, c.x, c.z).u);
         Object.assign(s, { wall: w.id, u: at.u, inset: at.inset, u0: Math.min(...ends), u1: Math.max(...ends), len: w.len, top: w.top(Math.max(0, Math.min(w.len, at.u))) });
       }
@@ -270,7 +308,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
         s.off = s.off || i; // from the middle of the wall to the piece: the same for every size
         out[s.id] = { x: r3(g.a[0] + dir[0] * u + s.off[0]), y: r3(y), z: r3(g.a[1] + dir[1] * u + s.off[1]) };
       }
-      return { items: out, openings: raw.map((o) => ({ ...o, u: r3(plan.shiftU(o.wall, o.u, from, to)) })) };
+      return { items: out, inner: inner.map((i) => moveInner(i, (x, z) => plan.shiftBox([x, x, z, z], from, to))), openings: raw.map((o) => ({ ...o, u: r3(plan.shiftU(o.wall, o.u, from, to)) })) };
     };
   }
 
@@ -319,7 +357,10 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   }
   const turn = (it) => { let r = 0; for (let i = it; i; i = i.parent) r += i.group.rotation.y; return r; };
 
-  const room = { root, plan, items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, anchor, objectOf, isClosed, doorObject, pieceOf, fit, onWall, wallPose, wallOf, turn, measure, seat, noteAnchor, get size() { return size; },
+  // Would somebody walking from a to b ([x, z]) go through a wall inside the room? Not where it has a door.
+  const blocked = (a, b) => walls.some((w) => w.added && crosses(w, a, b, openings));
+
+  const room = { root, plan, blocked, items, walls, outer, wallById, add, finish, bake, apply, pose, boxOf, shown, anchor, objectOf, isClosed, doorObject, pieceOf, fit, onWall, wallPose, wallOf, turn, measure, seat, noteAnchor, get size() { return size; },
     get openings() { return openings; }, get defaultOpenings() { return defaults; } };
   return room;
 }

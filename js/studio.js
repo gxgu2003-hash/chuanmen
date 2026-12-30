@@ -167,7 +167,7 @@ export function buildStudio(scene) {
   const walls = [], hotspots = [], anim = [], lamps = [], windows = [];
   const hot = (id, g) => { g.userData.hotspot = id; hotspots.push({ id, group: g }); return g; };
 
-  const room = createRoom(root, walls, studioPlan, (size) => { buildShell(size); const to = studioPlan.specs(size); for (const w of walls) w.reshape(to[w.id]); });
+  const room = createRoom(root, walls, studioPlan, (size) => { buildShell(size); const to = studioPlan.specs(size); for (const w of walls) if (!w.added) w.reshape(to[w.id]); });
   const item = room.add; // every piece can be moved, resized or put away in 编辑房间
 
   // slab, concrete floor, the steel beam and the sill board under the high windows

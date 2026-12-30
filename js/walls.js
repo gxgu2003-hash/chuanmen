@@ -170,6 +170,11 @@ function curtains(p, o, side) {
 // Walls between the camera and the room are cut low.
 export function cutWalls(walls, camera) {
   for (const w of walls) {
+    if (w.added) { // a wall of the owner's own in the middle of the room: low while it stands between the camera and most of the room
+      const x = camera.position.x - w.heart[0], z = camera.position.z - w.heart[1], d = Math.hypot(x, z) || 1;
+      const low = !w.keep && !w.half && Math.abs(x * w.n.x + z * w.n.z) / d > 0.35 && ((w.mid.x - w.heart[0]) * x + (w.mid.z - w.heart[1]) * z) / d > 0.15;
+      w.full.visible = !low; w.stub.visible = low; continue;
+    }
     if (w.style && w.style !== 'wall') { w.full.visible = true; w.stub.visible = false; continue; } // one looks over it
     const cut = w.interior || camera.position.clone().sub(w.mid).dot(w.n) > 0;
     w.full.visible = !cut; w.stub.visible = cut;
@@ -182,7 +187,7 @@ export function addWall(parent, walls, spec) {
   const g = group(parent);
   g.userData.noBake = true;
   const wallMat = interior ? mat(DARK) : spec.material;
-  const w = { id, group: g, mid: new THREE.Vector3(), n: new THREE.Vector3(), interior, style: isSide(spec.style) ? spec.style : 'wall', openings: [], full: null, stub: null };
+  const w = { id, group: g, mid: new THREE.Vector3(), n: new THREE.Vector3(), interior, added: !!spec.added, material: wallMat, heart: [0, 0], style: isSide(spec.style) ? spec.style : 'wall', openings: [], full: null, stub: null };
   // Where the wall stands: from a [x, z] to b, the room on the side of `center`.
   function place({ a, b, top: t = () => H, center }) {
     const dx = b[0] - a[0], dz = b[1] - a[1], real = Math.hypot(dx, dz);
@@ -193,7 +198,7 @@ export function addWall(parent, walls, spec) {
     w.n.set(-dz, 0, dx).normalize(); // local +z of the wall
     side = -1;                       // which local z side is the room
     if (w.n.dot(w.mid.clone().sub(new THREE.Vector3(center[0], 1, center[1]))) < 0) { w.n.negate(); side = 1; }
-    w.mid.x += at[0]; w.mid.z += at[1];
+    w.mid.x += at[0]; w.mid.z += at[1]; w.heart = [center[0] + at[0], center[1] + at[1]];
     Object.assign(w, { a, dir: real ? [dx / real, dz / real] : [1, 0], len, top, side });
   }
   place(spec);
@@ -235,6 +240,7 @@ export function addWall(parent, walls, spec) {
   };
   // Stand somewhere else or be longer, shorter, higher. The wall is built again by the next setOpenings.
   w.reshape = (next) => { place(next); w.stale = true; };
+  w.remove = () => { g.traverse((o) => { if (o.isMesh && (o.userData.baked || o.geometry.type === 'ExtrudeGeometry')) o.geometry.dispose(); }); g.removeFromParent(); };
   build(spec.openings || []);
   walls.push(w);
   return g;

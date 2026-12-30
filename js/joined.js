@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { group, bakeStatic } from './kit.js';
 import { cutWalls } from './walls.js';
 import { buildWorld } from './world.js';
+import { drawLid, holeOf, riseOf } from './floors.js';
 
 export const SIDES = ['north', 'west', 'east', 'south'];
 const ACROSS = { north: 'south', south: 'north', west: 'east', east: 'west' };
@@ -31,6 +32,30 @@ export function createJoined(scene, world, load, others = []) {
   function sideOf(n, across) {
     const has = SIDES.filter((s) => n.room.wallById(s));
     return has.some((s) => !solid(n.room.wallById(s))) ? has.find((s) => solid(n.room.wallById(s))) || across : across;
+  }
+  /* the floors below, when this one is upstairs: the house one stands on, closed by a flat roof with the hole for the stairs */
+  let stack = [];
+  function holes(n) {
+    n.holder.updateMatrixWorld(true);
+    return [...n.room.items.values()].filter((it) => it.kind === 'stairs' && n.room.shown(it)).map((it) => {
+      const b = n.room.boxOf(it).applyMatrix4(it.body.matrixWorld).translate(n.holder.position.clone().negate());
+      return holeOf([b.min.x, b.max.x, b.min.z, b.max.z], n.room.turn(it));
+    });
+  }
+  async function standOn(ids) {
+    let y = 0;
+    for (const id of ids) {
+      const n = await build(id).catch((e) => { console.warn('floor below', e); return null; });
+      if (!n) break;
+      const { plan, size } = n.room, cut = holes(n), lid = group(n.root);
+      y += riseOf(plan, size);
+      drawLid(lid, plan, size, cut); bakeStatic(lid); lid.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      n.beam.visible = false;
+      n.holder.position.y = -y; n.holder.visible = true;
+      if (!stack.length) world.setHoles(cut);
+      stack.push(n);
+    }
+    if (stack.length) world.sink(y);
   }
   async function set(list) {
     const mine = ++turn;
@@ -101,7 +126,7 @@ export function createJoined(scene, world, load, others = []) {
   function plant() {
     if (trees) { trees.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); }); trees.removeFromParent(); trees = null; }
     if (!links.length) return world.setWild(null);
-    trees = group(world.root); trees.userData.noBake = true;
+    trees = group(world.root, 0, -world.low); trees.userData.noBake = true;
     const [w, l] = world.room.plan.extent(world.room.size), boxes = [new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(w, 2, l))];
     for (const { id } of links) boxes.push(areaOf(id));
     for (const o of others) if (o.visible) boxes.push(new THREE.Box3().setFromObject(o));
@@ -115,15 +140,16 @@ export function createJoined(scene, world, load, others = []) {
 
   const cam = new THREE.Vector3();
   return {
-    set, place,
+    set, place, standOn,
     links: () => links,
-    roots: () => links.map((l) => built.get(l.id).holder).filter((h) => h.visible),
-    at: (o) => { for (let p = o; p; p = p.parent) for (const l of links) if (built.get(l.id).holder === p) return l.id; return null; },
-    windows: () => [...built.values()].flatMap((n) => n?.windows || []),
+    roots: () => [...links.map((l) => built.get(l.id).holder).filter((h) => h.visible), ...stack.map((n) => n.holder)],
+    at: (o) => { for (let p = o; p; p = p.parent) { const n = stack.find((x) => x.holder === p); if (n) return n.id; if (p.userData.down) return stack[0]?.id || null; for (const l of links) if (built.get(l.id).holder === p) return l.id; } return null; },
+    stands: () => stack.length > 0,
+    windows: () => [...built.values(), ...stack].flatMap((n) => n?.windows || []),
     // which way the others lie, for the view of this place
     lean: () => links.reduce((v, l) => v.add(world.room.wallById(l.here).n), new THREE.Vector3()),
-    middle: (id) => areaOf(id).getCenter(new THREE.Vector3()).setY(0.3),
-    cut: (camera) => { for (const l of links) { const n = built.get(l.id); cutWalls(n.walls, { position: n.holder.worldToLocal(cam.copy(camera.position)).clone() });
+    middle: (id) => { const n = stack.find((x) => x.id === id); if (!n) return areaOf(id).getCenter(new THREE.Vector3()).setY(0.3); const [w, l] = n.room.plan.extent(n.room.size); return new THREE.Vector3(w / 2, n.holder.position.y + 0.8, l / 2); },
+    cut: (camera) => { for (const n of stack) for (const w of n.walls) { w.full.visible = true; w.stub.visible = false; } for (const l of links) { const n = built.get(l.id); cutWalls(n.walls, { position: n.holder.worldToLocal(cam.copy(camera.position)).clone() });
       const b = between.get(l.id);
       if (b) { const low = cam.copy(camera.position).sub(b.mine.mid).dot(b.mine.n) > 0; b.wall.full.visible = !low; b.wall.stub.visible = low; } } }, // the wall between: never in front of this room
   };
