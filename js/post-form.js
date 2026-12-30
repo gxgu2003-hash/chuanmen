@@ -125,7 +125,7 @@ function articleForm({ post, defaults = {}, onSaved, onCancel, state = null, tit
     h('div', { class: 'ad-danger' },
       !isNew && (state === 'mod') ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复成发布的版本'); onSaved && onSaved(null); } }, '放弃这次修改') : null,
       !isNew && state === 'del' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复'); onSaved && onSaved(null); } }, '撤销删除') : null,
-      !isNew && state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T`删除「${p.title}」？`)) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这篇') : null,
+      !isNew && state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T`删除「${p.title}」？7 天内能恢复。`)) { await deletePost(p.id); toast(isCloud() ? '删掉了，7 天内能在「最近删除」里恢复' : '已删除', 4000); onSaved && onSaved(null); } } }, '删除这篇') : null,
     ),
   );
 }

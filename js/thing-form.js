@@ -94,9 +94,9 @@ export function thingForm({ thing, defaults = {}, things = [], onSaved, onCancel
   async function remove() {
     const n = inside(t.id, things).length;
     if (n) { toast(T`它里面还有 ${n} 件东西，先把它们移到别处`); return; }
-    if (!confirm(T`把「${t.name || T('它')}」从世界里拿走？`)) return;
+    if (!confirm(T`删除「${t.name || T('它')}」？7 天内能恢复。`)) return;
     try { await deleteThing(t.id); } catch (e) { toast(T('没删掉：') + (e.message || e)); return; }
-    toast('拿走了');
+    toast(isCloud() ? '删掉了，7 天内能在「最近删除」里恢复' : '拿走了', 4000);
     onSaved && onSaved(null);
   }
 

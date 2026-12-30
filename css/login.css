@@ -90,3 +90,11 @@ a.nb-house:hover { border-color: var(--accent); }
 .sc-more { margin-left: 6px; opacity: .6; }
 .gate-acct { display: flex; align-items: center; gap: 10px; }
 .gate-acct .lang { border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); padding: 7px 14px; font: 13px var(--font-body); cursor: pointer; }
+/* 最近删除 (bin.js) */
+.bin { max-height: 50vh; overflow: auto; margin: 10px 0; }
+.bin h4 { margin: 14px 0 2px; font: 600 13px var(--font-body); color: var(--muted); }
+.bin-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.bin-row b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.bin-row small { color: var(--muted); }
+.bin-do { display: flex; flex: none; gap: 14px; }
+.lg-card .ad-del, .bin .ad-del { color: var(--danger); }

@@ -17,6 +17,8 @@ import { OBJECTS } from './objects.js';
 import { createPlanView } from './room-plan.js';
 import { createHandles } from './handles.js';
 import { tipBox } from './tips.js';
+import { WEEK } from './content.js';
+import { leftText } from './bin.js';
 import { lengthOf, firstPlace, pullEnd, MAX_INNER, SHORTEST } from './inner.js';
 import { T as THICK } from './walls.js';
 
@@ -45,7 +47,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const d = clone(draft), added = here().added || [], left = new Set(added.filter((a) => a.kind !== 'own').map((a) => a.id));
     const mine = keepOwn(added, plan.put, (on) => !left.has(on)); // what was made from photos is not thrown away
     if (area.id === 'home') for (const k of ['size', 'items', 'added', 'openings', 'sides', 'around', 'inner']) delete d[k]; else delete d[area.id];
-    if (mine.length) { if (area.id === 'home') d.added = mine; else d[area.id] = { added: mine }; }
+    const back = [...mine, ...added.filter((a) => a.kind !== 'own').map((a) => ({ ...a, off: true, gone: a.gone || Date.now() }))]; // what was added by hand waits in 最近删除
+    if (back.length) { if (area.id === 'home') d.added = back; else d[area.id] = { added: back }; }
     return d;
   }
   const same = (a, b) => plan.same(a, b), bounds = () => plan.bounds(room.size);
@@ -53,8 +56,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   const openings = () => room.openings; // as they stand now: the draft is always on show, and each one fits its wall
   const openingOf = (id) => openings().find((o) => o.id === id);
   const isOriginal = (id) => room.defaultOpenings.some((o) => o.id === id);
-  const innerWalls = () => here().inner || [], innerOf = (id) => innerWalls().find((i) => i.id === id); // walls inside the room (inner.js)
-  const patchInner = (id, patch, tag) => change(() => { own().inner = clone(innerWalls()).map((i) => (i.id === id ? { ...i, ...patch } : i)); }, tag);
+  const innerWalls = () => (here().inner || []).filter((i) => !i.gone), innerGone = () => (here().inner || []).filter((i) => i.gone), innerOf = (id) => innerWalls().find((i) => i.id === id); // walls inside the room (inner.js)
+  const patchInner = (id, patch, tag) => change(() => { own().inner = clone(here().inner || []).map((i) => (i.id === id ? { ...i, ...patch } : i)); }, tag);
   const wallName = (id) => plan.wallNames[id] || T`隔墙 ${innerWalls().findIndex((i) => i.id === id) + 1}`;
   const dirty = () => JSON.stringify(draft) !== saved;
 
@@ -106,6 +109,16 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     preview(asBuilt()); const move = room.measure(); preview(now);
     moveTo(it, move(size).items[it.id]);
   }
+  /* ---- deleting: a piece, a door or window, a pet. It stays in the layout, marked, for a week (content.js: WEEK), and waits below its list. ---- */
+  const waits = (x) => !x.gone || x.gone + WEEK > Date.now();
+  function tidy(d) { // before saving: what has waited long enough goes for good
+    for (const o of [d, d.garden, d.studio, d.office]) if (o) { if (o.added) o.added = o.added.filter(waits); if (o.inner) o.inner = o.inner.filter(waits); if (o.openings) o.openings = o.openings.filter((x) => waits(x) || room.defaultOpenings.some((q) => q.id === x.id)); }
+    if (d.pets) d.pets = d.pets.filter(waits);
+    return d;
+  }
+  const lately = (list) => [[list.filter((c) => c.dataset.gone), '最近删除', '点一下就恢复。到期自动永久删除。'], [list.filter((c) => !c.dataset.gone), '没放出来的', '点一下就放进来。']]
+    .flatMap(([l, title, hint]) => (l.length ? [h('h4', { class: 're-h' }, title), h('p', { class: 're-hint' }, hint), h('div', { class: 're-grid re-bin' }, l)] : []));
+  const backCard = (pic, name, x, fn) => h('div', { class: 're-card', 'data-gone': x.gone ? '1' : null }, h('button', { type: 'button', class: 're-pick', 'data-tap': '恢复一件东西', onclick: fn }, pic, h('span', {}, name), x.gone ? h('small', {}, leftText(x.gone)) : null));
   const patchItem = (it, patch, tag) => change(() => Object.assign(entry(it), patch), tag);
   function patchOpening(id, patch, tag) {
     const list = clone(openings()), i = list.findIndex((o) => o.id === id);
@@ -211,7 +224,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     }
     if (lengthOf(next) < SHORTEST) return;
     const was = hung(i.id);
-    own().inner = clone(innerWalls()).map((w) => (w.id === i.id ? next : w));
+    own().inner = clone(here().inner || []).map((w) => (w.id === i.id ? next : w));
     carry(was, i.id, next); show();
   }
   // What hangs on an inner wall goes with it: measured before, put back after.
@@ -226,7 +239,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function changeInner(id, patch, tag) { // from the numbers and buttons
     const next = { ...innerOf(id), ...patch }; next.a = inside(next.a); next.b = inside(next.b);
     if (lengthOf(next) < SHORTEST) return;
-    change(() => { const was = hung(id); own().inner = clone(innerWalls()).map((w) => (w.id === id ? next : w)); carry(was, id, next); }, tag);
+    change(() => { const was = hung(id); own().inner = clone(here().inner || []).map((w) => (w.id === id ? next : w)); carry(was, id, next); }, tag);
   }
 
   /* ---------------- touching the room ---------------- */
@@ -451,7 +464,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   function dropOrder() { order?.photos.forEach((p) => URL.revokeObjectURL(p.url)); order = null; }
   function startOrder(what, files) {
-    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own').length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件 AI 做的东西`, 4000);
+    if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own' && !a.gone).length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件 AI 做的东西`, 4000);
     dropOrder(); order = { what, photos: [], note: '', plan: null };
     addPhotos(files);
   }
@@ -534,12 +547,12 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
 
   /* ---------------- pets ---------------- */
-  const pets = () => draft.pets || usualPets();
+  const everyPet = () => draft.pets || usualPets(), pets = () => everyPet().filter((p) => !p.gone);
   const petOf = (id) => pets().find((p) => p.id === id);
-  const patchPet = (id, patch, tag) => change(() => { draft.pets = clone(pets()).map((p) => (p.id === id ? { ...p, ...patch } : p)); }, tag);
+  const patchPet = (id, patch, tag) => change(() => { draft.pets = clone(everyPet()).map((p) => (p.id === id ? { ...p, ...patch } : p)); }, tag);
   function addPet(p) {
     const id = newId('pet');
-    change(() => { draft.pets = [...clone(pets()), { id, ...p }]; });
+    change(() => { draft.pets = [...clone(everyPet()), { id, ...p }]; });
     tab = 'pet'; adding = false; petId = id; paint();
     toast('来了！保存以后它会在家里到处走', 4000);
   }
@@ -548,7 +561,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function petList() {
     const cards = pets().map((p) => card(picPet(p), petName(p), { onpick: () => { petId = p.id; paint(); } }));
     if (pets().length < MAX_PETS) cards.unshift(h('button', { type: 'button', class: 're-add', 'aria-label': '加一只宠物', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一只'));
-    return [h('p', { class: 're-hint' }, pets().length ? '点一只来改名字和样子。' : '还没有宠物。点 ＋ 选一只，或者拍照照着做。'), h('div', { class: 're-grid' }, cards)];
+    return [h('p', { class: 're-hint' }, pets().length ? '点一只来改名字和样子。' : '还没有宠物。点 ＋ 选一只，或者拍照照着做。'), h('div', { class: 're-grid' }, cards),
+      ...lately(everyPet().filter((p) => p.gone && waits(p)).map((p) => backCard(picPet(p), petName(p), p, () => { if (pets().length >= MAX_PETS) return toast(T`最多养 ${MAX_PETS} 只`, 4000); patchPet(p.id, { gone: undefined }); paint(); })))];
   }
   function petAddView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一只宠物')),
@@ -564,7 +578,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-content' }, h('label', { class: 're-field', style: { marginTop: '0' } }, h('span', {}, '名字'), name),
         h('div', { class: 're-pair', style: { marginTop: '10px' } }, shy(false, '亲人'), shy(true, '怕生')), h('p', { class: 're-hint' }, p.shy ? '客人摸它会吓跑，多来几次才熟。对你一直很好。' : '谁来都给摸。')),
       h('div', { class: 're-nums' }, row('大小', '%', 5, () => (P().scale || 1) * 100, (v) => patchPet(p.id, { scale: clamp(v / 100, 0.5, 2) }, p.id + 'scale'))),
-      h('div', { class: 're-row' }, btn('删掉', () => { change(() => { draft.pets = clone(pets()).filter((q) => q.id !== p.id); }); petId = ''; paint(); }, 'warn'))].filter(Boolean);
+      h('div', { class: 're-row' }, btn('删除', () => { patchPet(p.id, { gone: Date.now() }); petId = ''; paint(); }, 'warn'))].filter(Boolean);
   }
   function makingView() {
     return [h('div', { class: 're-making', role: 'status' }, making.url ? h('img', { src: making.url, alt: '' }) : null, h('b', {}, making.step === 'look' ? '正在写一段描述给你核对…' : making.what === 'pet' ? '正在捏它…' : '正在做这件东西…'), h('i', {}),
@@ -589,16 +603,25 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     room.root.updateMatrixWorld(true);
     const at = room.root.getWorldPosition(new THREE.Vector3()), taken = [...room.items.values()].filter((i) => i.cat === 'floor' && !i.parent && room.shown(i)).map((i) => room.boxOf(i).applyMatrix4(i.body.matrixWorld)).filter((b) => b.max.y - b.min.y > 0.05).map((b) => [b.min.x - at.x, b.max.x - at.x, b.min.z - at.z, b.max.z - at.z]);
     const { a, b } = firstPlace([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], taken);
-    change(() => { own().inner = [...clone(innerWalls()), { id, a, b }]; });
+    change(() => { own().inner = [...clone(here().inner || []), { id, a, b }]; });
     select({ type: 'wall', id }, true);
     toast('墙加好了。拖墙能挪，拖两头的圆点能改长短和方向', 5000);
   }
   function dropInner(id) { // its doors go with it; what hung there is put away
     const off = hung(id);
     sel = null;
-    change(() => { const o = own(); o.inner = clone(innerWalls()).filter((i) => i.id !== id); if (o.openings) o.openings = o.openings.filter((x) => x.wall !== id); for (const { it } of off) entry(it).off = true; });
+    change(() => { const o = own(); o.inner = clone(here().inner || []).map((i) => (i.id === id ? { ...i, gone: Date.now(), had: clone(openings().filter((x) => x.wall === id)), hung: off.map(({ it }) => it.id) } : i)); if (o.openings) o.openings = o.openings.filter((x) => x.wall !== id); for (const { it } of off) entry(it).off = true; });
     outline(); paint();
-    if (off.length) toast(T`那面墙上挂的 ${off.length} 件先收起来了，想要的时候再放出来`, 4500);
+    if (off.length) toast(T`那面墙上挂的 ${off.length} 件先取下来了，在「墙上的」最下面能放回去`, 4500);
+  }
+  function backInner({ gone, had = [], hung: hangs = [], ...i }) { // with its doors and windows and what hung on it
+    if (innerWalls().length >= MAX_INNER) return toast(T`最多加 ${MAX_INNER} 面墙`);
+    change(() => {
+      const o = own(); o.inner = [...clone(here().inner).filter((w) => w.id !== i.id), i];
+      if (had.length) o.openings = [...clone(openings()), ...had];
+      for (const id of hangs) { const it = itemOf(id), e = it && entry(it); if (e?.off && !e.gone) delete e.off; }
+    });
+    select({ type: 'wall', id: i.id }, true);
   }
   /* ---- floors (floors.js) ---- */
   function putStairs() { // against a wall, where it covers the least; it may be moved afterwards
@@ -629,7 +652,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     if (!stairsHere()) change(putStairs);
     busy = true; paintHead();
     let id = null;
-    try { await save(clone(draft)); saved = JSON.stringify(draft); await carryNotes(); id = await floors.add(); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); }
+    try { await save(tidy(clone(draft))); saved = JSON.stringify(draft); await carryNotes(); id = await floors.add(); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); }
     busy = false;
     if (!id) return paint();
     sessionStorage.setItem('cm-new', 'floor'); close(true); floors.go(id);
@@ -641,14 +664,14 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       isOut() && !up ? h('p', { class: 're-hint' }, '户外的场景上面不能加楼层。') : null,
       up ? h('div', { class: 're-title' }, h('b', {}, floors.name(up.id)), btn('去楼上', () => go(up.id))) : null,
       up && !stairsHere() ? h('button', { type: 'button', class: 're-add re-wide', onclick: () => { let id; change(() => { id = putStairs(); }); select({ type: 'item', id }, true); } }, h('b', {}, '＋'), '放一座楼梯') : null,
-      !up && !isOut() ? h('button', { type: 'button', class: 're-add re-wide', onclick: addFloor }, h('b', {}, '＋'), floors.put() ? T`放回「${floors.name(floors.put().id)}」` : '往上加一层') : null,
+      !up && !isOut() ? h('button', { type: 'button', class: 're-add re-wide', onclick: addFloor }, h('b', {}, '＋'), '往上加一层') : null,
       down ? h('div', { class: 're-title' }, h('b', {}, floors.name(down)), btn('去楼下', () => go(down))) : null,
-      h('p', { class: 're-hint' }, up ? '点房间里的楼梯就能上楼。不想要这一层，去楼上，点下面那排里它的名字，选「收起来」。' : isOut() ? null : '会自动放一座楼梯，楼上是一间一样大的空房间，随你布置。现在的改动会一起保存。')];
+      h('p', { class: 're-hint' }, up ? '点房间里的楼梯就能上楼。不想要这一层，去楼上，点下面那排里它的名字，选「删除这个场景」。' : isOut() ? null : '会自动放一座楼梯，楼上是一间一样大的空房间，随你布置。现在的改动会一起保存。')];
   }
   function innerList() {
     const cards = innerWalls().map((i) => card(picWall(i), wallName(i.id), { onpick: () => select({ type: 'wall', id: i.id }, true) }));
     cards.unshift(h('button', { type: 'button', class: 're-add', onclick: addInner }, h('b', {}, '＋'), '加一面墙'));
-    return [h('h4', { class: 're-h' }, '房间里的墙'), h('p', { class: 're-hint' }, '在屋子中间隔出小房间。挡住视线的时候，墙会自己变矮。'), h('div', { class: 're-grid' }, cards), floorView()].flat(3).filter(Boolean);
+    return [h('h4', { class: 're-h' }, '房间里的墙'), h('p', { class: 're-hint' }, '在屋子中间隔出小房间。挡住视线的时候，墙会自己变矮。'), h('div', { class: 're-grid' }, cards), lately(innerGone().filter(waits).map((i) => backCard(picWall(i), '隔墙', i, () => backInner(i)))), floorView()].flat(3).filter(Boolean);
   }
   function wallView(i0) {
     const id = i0.id, I = () => innerOf(id) || i0, mid = () => [(I().a[0] + I().b[0]) / 2, (I().a[1] + I().b[1]) / 2], angle = () => Math.atan2(I().b[1] - I().a[1], I().b[0] - I().a[0]);
@@ -660,19 +683,17 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-nums' }, row('长', 'cm', 5, () => lengthOf(I()) * 100, (v) => { const r = angle(), len = clamp(v / 100, SHORTEST, 9); changeInner(id, { b: [I().a[0] + Math.cos(r) * len, I().a[1] + Math.sin(r) * len] }, id + 'len'); }),
         row('左右', 'cm', 1, () => mid()[0] * 100, slide(0)), row('前后', 'cm', 1, () => mid()[1] * 100, slide(1)),
         row('转角', '°', 5, () => (Math.round((angle() / DEG) * 10) / 10 + 360) % 180, (v) => changeInner(id, from(mid(), v * DEG, lengthOf(I())), id + 'r'))),
-      h('div', { class: 're-row' }, i0.half ? null : btn('＋ 门', () => addOpening('door', id)), i0.half ? null : btn('＋ 窗', () => addOpening('window', id)), btn('转 90°', () => changeInner(id, from(mid(), angle() + Math.PI / 2, lengthOf(I())))), btn('删掉', () => dropInner(id), 'warn'))];
+      h('div', { class: 're-row' }, i0.half ? null : btn('＋ 门', () => addOpening('door', id)), i0.half ? null : btn('＋ 窗', () => addOpening('window', id)), btn('转 90°', () => changeInner(id, from(mid(), angle() + Math.PI / 2, lengthOf(I())))), btn('删除', () => dropInner(id), 'warn'))];
   }
-  function remove() {
-    if (sel.type === 'item' && itemOf(sel.id).kind === 'stairs' && floors?.above()) toast('楼梯拿走了。楼上还在，从下面那排场景能过去', 4500);
-    const { type, id } = sel, it = type === 'item' && itemOf(id), left = it ? [...room.items.values()].filter((i) => i.parent === it) : [];
+  function remove(what = sel) {
+    if (what.type === 'opening') { sel = null; patchOpening(what.id, { off: true, gone: Date.now() }); outline(); return paint(); }
+    if (what.type === 'item' && itemOf(what.id).kind === 'stairs' && floors?.above()) toast('楼梯拿走了。楼上还在，从下面那排场景能过去', 4500);
+    const it = itemOf(what.id), left = [...room.items.values()].filter((i) => i.parent === it && i.own); // what belongs to it goes and comes with it
     for (const i of left) i.group.getWorldPosition(i.drop = new THREE.Vector3());
     sel = null;
     change(() => {
-      if (type === 'opening') own().openings = clone(openings()).filter((o) => o.id !== id);
-      else {
-        own().added = own().added.filter((a) => a.id !== id);
-        for (const i of left) { const p = room.root.worldToLocal(i.drop), e = entry(i); Object.assign(e, { x: r3(p.x), y: r3(plan.ground(p.x, p.z)), z: r3(p.z), r: r3(room.turn(i)) }); delete e.on; } // what stood on it stands on the floor now
-      }
+      Object.assign(entry(it), { off: true, gone: Date.now() });
+      for (const i of left) { const p = room.root.worldToLocal(i.drop), e = entry(i); Object.assign(e, { x: r3(p.x), y: r3(plan.ground(p.x, p.z)), z: r3(p.z), r: r3(room.turn(i)) }); delete e.on; } // what stood on it stands on the floor now
     });
     outline(); paint();
   }
@@ -753,11 +774,11 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     body.scrollTop = 0;
   }
 
-  function card(pic, name, { off, onpick, ontoggle, opens = false, what = '放在房间里' }) {
-    return h('div', { class: 're-card' + (off ? ' off' : '') },
+  function card(pic, name, { onpick, ondelete, opens = false }) {
+    return h('div', { class: 're-card' },
       h('button', { type: 'button', class: 're-pick', 'data-tap': '选一件东西或款式', onclick: onpick }, pic, h('span', {}, name)),
       opens ? h('i', { class: 're-opens' }, '能点') : null,
-      ontoggle ? h('button', { type: 'button', 'data-tap': '开关一件东西', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': T`${name}：${what}`, onclick: ontoggle }) : null);
+      ondelete ? h('button', { type: 'button', class: 're-del', 'data-tap': '删除一件东西', 'aria-label': T`删除${name}`, onclick: ondelete }, '×') : null);
   }
   function openingName(o) {
     const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);
@@ -770,7 +791,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const gone = sideIds().filter((id) => next[id] !== 'wall' && sideOf(id) === 'wall'), hung = [...room.items.values()].filter((it) => it.cat === 'wall' && room.shown(it) && gone.includes(room.wallOf(it)?.id));
     change(() => { draft.sides = next; for (const it of hung) entry(it).off = true; });
     paint();
-    if (hung.length) toast(T`那面墙上挂的 ${hung.length} 件先收起来了，想要的时候再放出来`, 4500);
+    if (hung.length) toast(T`那面墙上挂的 ${hung.length} 件先取下来了，在「墙上的」最下面能放回去`, 4500);
   }
   const chips = (list, now, pick) => h('div', { class: 're-chips' }, list.map(([id, name]) => h('button', { type: 'button', class: id === now ? 'on' : '', 'aria-pressed': String(id === now), onclick: () => { if (id !== now) pick(id); } }, name)));
   function outsideView() {
@@ -808,28 +829,25 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const fits = (id) => (id === 'pet' ? area.id === 'home' : photo && (id === 'top' || (id === 'wall' && !plan.fixed)) ? true : id === 'house' || id === 'inner' ? !plan.fixed : id === 'place' ? !plan.fixed || area.id === 'garden' : id === 'window' ? !plan.fixed && walled() : id === 'door' ? !plan.fixed : id === 'floor' || [...room.items.values()].some((it) => it.cat === id));
     const tabs = h('div', {}, remakeBar(), h('div', { class: 're-tabs' }, TABS.filter(([id]) => fits(id)).map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; petId = ''; paint(); } }, name))));
     const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
-    let cards;
+    let cards, gone = [];
     if (tab === 'house') return [tabs, ...houseView()];
     if (tab === 'place') return [tabs, ...outsideView()];
     if (tab === 'inner') return [tabs, ...innerList()];
     if (tab === 'pet') return [tabs, ...petList()];
     if (tab === 'window' || tab === 'door') {
-      cards = openings().filter((o) => o.kind === tab && (sideOf(o.wall) === 'wall' || (tab === 'door' && sideOf(o.wall) !== 'none'))).map((o) => card(picOpening(o), openingName(o), {
-        off: o.off, onpick: () => { if (o.off && !patchOpening(o.id, { off: false })) return; select({ type: 'opening', id: o.id }, true); },
-        ontoggle: () => keep(() => patchOpening(o.id, { off: !o.off })),
+      const some = openings().filter((o) => o.kind === tab && (sideOf(o.wall) === 'wall' || (tab === 'door' && sideOf(o.wall) !== 'none')));
+      gone = some.filter((o) => o.off && waits(o)).map((o) => backCard(picOpening(o), openingName(o), o, () => { if (patchOpening(o.id, { off: false, gone: undefined })) select({ type: 'opening', id: o.id }, true); }));
+      cards = some.filter((o) => !o.off).map((o) => card(picOpening(o), openingName(o), {
+        onpick: () => select({ type: 'opening', id: o.id }, true), ondelete: () => keep(() => remove({ type: 'opening', id: o.id })),
       }));
       cards.unshift(h('button', { type: 'button', class: 're-add', onclick: () => addOpening(tab) }, h('b', {}, '＋'), tab === 'door' ? '加一扇门' : '加一扇窗'));
     } else {
-      cards = [...room.items.values()].filter((it) => it.cat === tab).map((it) => {
-        const off = room.pose(it, here()).off;
-        return card(picItem(it), it.name, {
-          off, opens: isOpenable(it), onpick: () => { if (off) patchItem(it, { off: false }); select({ type: 'item', id: it.id }, true); },
-          ontoggle: () => keep(() => patchItem(it, { off: !off })),
-        });
-      });
+      const some = [...room.items.values()].filter((it) => it.cat === tab), mark = (it) => (it.added ? here().added?.find((a) => a.id === it.id) : here().items?.[it.id]) || {}, isOff = (it) => room.pose(it, here()).off;
+      gone = some.filter((it) => isOff(it) && waits(mark(it))).map((it) => backCard(picItem(it), it.name, mark(it), () => { change(() => { for (let p = it; p; p = p.parent) if (p === it || room.pose(p, here()).off) { const e = entry(p); e.off = false; delete e.gone; } }); select({ type: 'item', id: it.id }, true); }));
+      cards = some.filter((it) => !isOff(it)).map((it) => card(picItem(it), it.name, { opens: isOpenable(it), onpick: () => select({ type: 'item', id: it.id }, true), ondelete: () => keep(() => remove({ type: 'item', id: it.id })) }));
       if (tab === 'floor' || photo) cards.unshift(h('button', { type: 'button', class: 're-add', onclick: () => { adding = true; paint(); } }, h('b', {}, '＋'), '加一件'));
     }
-    return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。开关决定放不放，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards),
+    return [tabs, h('p', { class: 're-hint' }, '点一件来改，或者直接点房间里的东西。点 × 删除，标着「能点」的可以打开。'), h('div', { class: 're-grid' }, cards), ...lately(gone),
       h('div', { class: 're-row' }, btn(T`${area.name}全部恢复原样`, () => { change(() => { draft = asBuilt(); }); checkSel(); paint(); toast('已恢复原样，可以撤销'); }))];
   }
   function houseView() {
@@ -945,7 +963,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-row' },
         it.cat === 'wall' ? null : btn('转 90°', () => patchItem(it, { r: P().r + Math.PI / 2 })),
         P().rx || P().rz ? btn('扶正', () => { patchItem(it, { rx: 0, rz: 0 }); paint(); }) : null,
-        it.added ? btn('删掉', remove, 'warn') : btn('收起来', () => { patchItem(it, { off: true }); select(null); }),
+        btn('删除', () => remove(), 'warn'),
         it.added ? null : btn('这件恢复原样', () => { change(() => { if (here().items) delete here().items[it.id]; originalPlace(it); }); paint(); })),
     ].filter(Boolean);
   }
@@ -967,7 +985,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-nums' }, [cm('沿墙位置', 'u'), win ? cm('离地', 'sill') : null, cm('宽', 'w'), cm('高', 'h')].filter(Boolean)),
       h('div', { class: 're-row' },
         win ? btn(o0.curtain ? '拿掉窗帘' : '挂上窗帘', () => { patchOpening(id, { curtain: !O().curtain }); paint(); }) : null,
-        isOriginal(id) ? btn('收起来', () => { patchOpening(id, { off: true }); select(null); }) : btn('删掉', remove, 'warn'),
+        btn('删除', () => remove(), 'warn'),
         isOriginal(id) ? btn('恢复原样', () => { const d = room.defaultOpenings.find((o) => o.id === id); if (patchOpening(id, { off: false, curtain: false, ...d, u: plan.shiftU(d.wall, d.u, plan.original, room.size) })) paint(); }) : null),
     ].filter(Boolean);
   }
@@ -1016,7 +1034,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   async function doSave() {
     if (busy) return;
     busy = true; paintHead();
-    try { await save(clone(draft)); }
+    try { await save(tidy(clone(draft))); }
     catch (e) { console.warn(e); busy = false; paintHead(); toast('没保存成功，检查一下网络再点一次保存', 5000); return; }
     saved = JSON.stringify(draft);
     let notesOk = true;

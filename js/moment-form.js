@@ -82,7 +82,7 @@ export function momentForm({ post, defaults = {}, onSaved, onCancel, state = nul
     !isNew ? h('div', { class: 'ad-danger' },
       state === 'mod' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复成发布的版本'); onSaved && onSaved(null); } }, '放弃这次修改') : null,
       state === 'del' ? h('button', { type: 'button', class: 'pn-link', onclick: () => { revertPost(p.id); toast('已恢复'); onSaved && onSaved(null); } }, '撤销删除') : null,
-      state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删除这一条？'))) { await deletePost(p.id); toast('已删除'); onSaved && onSaved(null); } } }, '删除这条') : null) : null,
+      state !== 'del' ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删除这一条？7 天内能恢复。'))) { await deletePost(p.id); toast(isCloud() ? '删掉了，7 天内能在「最近删除」里恢复' : '已删除', 4000); onSaved && onSaved(null); } } }, '删除这条') : null) : null,
   );
   paintBtn();
   return el;

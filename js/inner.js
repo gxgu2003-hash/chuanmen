@@ -9,7 +9,7 @@ export const lengthOf = (i) => Math.hypot(i.b[0] - i.a[0], i.b[1] - i.a[1]);
 // What a layout says about them, checked: somebody else wrote it.
 export function cleanInner(list, bounds) {
   const seen = new Set();
-  return (Array.isArray(list) ? list : []).filter((i) => i && /^in-[a-z0-9-]{1,24}$/.test(i.id) && !seen.has(i.id) && seen.add(i.id)).slice(0, MAX_INNER)
+  return (Array.isArray(list) ? list : []).filter((i) => i && !i.gone && /^in-[a-z0-9-]{1,24}$/.test(i.id) && !seen.has(i.id) && seen.add(i.id)).slice(0, MAX_INNER)
     .map((i) => ({ id: i.id, a: point(i.a, bounds), b: point(i.b, bounds), half: !!i.half })).filter((i) => i.a && i.b && lengthOf(i) >= SHORTEST - 0.001);
 }
 // The room changes size: every end goes with the wall it stands at. shift(x, z) → [dx, dz]. A straight wall stays straight.

@@ -29,12 +29,11 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-pick span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-pic { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
 .re-pic:not([src]) { visibility: hidden; }
-.re-card.off .re-pick { opacity: .38; }
-.re-switch { position: absolute; top: 0; right: 0; width: 44px; height: 34px; border: 0; background: none; cursor: pointer; }
-.re-switch::before { content: ''; position: absolute; top: 6px; right: 6px; width: 30px; height: 18px; border-radius: 99px; background: #c9c2b6; transition: background .15s; }
-.re-switch::after { content: ''; position: absolute; top: 8px; right: 20px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: right .15s; }
-.re-switch.on::before { background: var(--ok); }
-.re-switch.on::after { right: 8px; }
+.re-bin .re-pick { opacity: .6; }
+.re-bin .re-pick:hover { opacity: 1; }
+.re-bin small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.re-del { position: absolute; top: 0; right: 0; width: 36px; height: 34px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.re-del:hover { color: var(--danger); }
 .re-add { min-height: 88px; border: 1.5px dashed var(--muted); border-radius: var(--radius-sm); background: none; cursor: pointer; font-size: 13px; color: var(--ink); }
 
 .re-add.re-wide { width: 100%; min-height: 56px; margin: 6px 0 8px; }

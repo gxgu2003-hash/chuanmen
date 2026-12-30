@@ -179,8 +179,23 @@ export async function replaceHouse(scene, { house, room, open, at, old }) {
 async function remove(table, id) { ok(await sb.from(table).delete().eq('world', mine.world).eq('id', id)); changed('xw-' + table); }
 export async function savePost(p) { await write('posts', [doc(p)]); changed('xw-posts'); }
 export async function saveIdea(i) { await write('ideas', [doc(i)]); changed('xw-ideas'); }
-export const deletePost = (id) => remove('posts', id);
-export const deleteIdea = (id) => remove('ideas', id);
+// 最近删除 (bin.js). What is deleted waits as a topic called 'room:bin-…': like the arrangement of a scene that is on no list, the database gives it
+// to its owner only (schema.sql: site_open).
+const BIN = 'room:bin-', TABLES = { post: 'posts', thing: 'things', idea: 'ideas' };
+export async function toBin(kind, id) {
+  const table = TABLES[kind], row = ok(await sb.from(table).select(kind === 'thing' ? 'id, parent, data' : 'id, data').eq('world', mine.world).eq('id', id).maybeSingle());
+  if (row) await write('site', [{ id: `${BIN}${kind}-${id}`, data: { at: Date.now(), kind, row } }]); // kept first, then taken away
+  await remove(table, id);
+}
+export async function loadBin() {
+  const rows = ok(await sb.from('site').select('id, data').eq('world', mine.world).like('id', BIN + '%'));
+  return (await unfold(rows)).filter((r) => TABLES[r.data?.kind] && r.data.row).map((r) => ({ topic: r.id, kind: r.data.kind, at: r.data.at, row: r.data.row, data: r.data.row.data || {} })).sort((a, b) => b.at - a.at);
+}
+export async function restoreBin(b) { await write(TABLES[b.kind], [b.row]); await dropBin(b); changed('xw-' + TABLES[b.kind]); }
+export async function dropBin(b) { await dropRow('site', b.topic); }
+export async function dropRow(table, id) { ok(await sb.from(table).delete().eq('world', mine.world).eq('id', id)); }
+export async function dropComments(post) { for (const m of ['eq', 'like']) ok(await sb.from('notes').delete().eq('world', mine.world)[m]('scene', `post|${post}${m === 'like' ? '|%' : ''}`)); }
+export async function dropNotes(scenes) { if (scenes.length) ok(await sb.from('notes').delete().eq('world', mine.world).in('scene', scenes)); }
 export async function importAll({ posts = [], ideas = [], things = [], site, room }) {
   if (posts.length) await write('posts', posts.map(doc));
   if (ideas.length) await write('ideas', ideas.map(doc));
@@ -216,7 +231,6 @@ export async function loadThings() {
   return (await unfold(rows)).map((r) => ({ createdAt: r.created_at, ...r.data, id: r.id, world: here.id, in: r.parent }));
 }
 export async function saveThing({ id, world: _, in: parent, ...data }) { await write('things', [{ id, parent, data }]); changed('xw-things'); }
-export const deleteThing = (id) => remove('things', id);
 
 /* ---------- sticky notes and replies ---------- */
 // Refreshes can overlap; only the newest one may fill the cache, so an older, slower answer never undoes a change.

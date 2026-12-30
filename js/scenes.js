@@ -1,5 +1,5 @@
 // The scenes of a house: the row of buttons at the bottom. For the owner everything happens right there: the grey + at the end adds
-// a scene (setup.js: photos, words, by hand), and the scene they are in opens its own small settings (name, who may see it, put away).
+// a scene (setup.js: photos, words, by hand), and the scene they are in opens its own small settings (name, who may see it, delete).
 // The house itself, its garden and (in the cottage) the studio and the office are one page; every added scene is a page of its own.
 // What is private is kept back by the database (supabase/schema.sql: scene_open), not only left out here.
 import * as content from './content.js';
@@ -9,15 +9,14 @@ import { T, t } from './i18n.js';
 
 const leave = (url) => { document.getElementById('loading')?.classList.remove('done'); location.href = url; };
 
-// What can come (back) with one tap: scenes that were put away, and the ready-made garden. Shown under the ways to make a new one.
+// What can come with one tap: the ready-made places. Shown under the ways to make a new one. Deleted scenes come back from 最近删除 (bin.js).
 export function readyScenes(scenes) {
   const link = (text, next, url) => h('button', { type: 'button', class: 'pn-link', onclick: async (e) => {
     e.currentTarget.disabled = true;
     try { await content.saveScenes({ ...scenes, ...next }); leave(url); } catch (err) { console.warn(err); e.target.disabled = false; toast('没存上，再试一次', 4000); }
   } }, text);
-  return [...scenes.list.filter((s) => s.off).map((s) => link(T`放回「${s.name}」`, { list: scenes.list.map((x) => (x.id === s.id ? { ...x, off: false } : x)) }, content.sceneUrl(s.id))),
-    content.placesOf(scenes).includes('garden') ? null : link('要一个现成的菜园', content.bringBack(scenes, 'garden'), content.sceneUrl('', 'garden')),
-    ...['studio', 'office'].filter((p) => scenes.away?.includes(p)).map((p) => link(T`放回「${t('scene.' + p)}」`, content.bringBack(scenes, p), content.sceneUrl('', p)))].filter(Boolean);
+  return [content.placesOf(scenes).includes('garden') || scenes.goneAt.garden ? null : link('要一个现成的菜园', content.bringBack(scenes, 'garden'), content.sceneUrl('', 'garden')),
+    ...['studio', 'office'].filter((p) => scenes.away?.includes(p) && !scenes.goneAt[p]).map((p) => link(T`要一个现成的「${t('scene.' + p)}」`, content.bringBack(scenes, p), content.sceneUrl('', p)))].filter(Boolean);
 }
 
 // go(name): show a place of the house itself on this page. ok: false when the list could not be read, so it must not be changed.
@@ -43,10 +42,8 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
   }
 
   function add() {
-    if (scenes.list.length < content.MAX_SCENES) return leave(content.sceneUrl('new', '', 'setup'));
-    const back = readyScenes(scenes); // full: only what is already there can come back
-    if (!back.length) return toast(T`最多加 ${content.MAX_SCENES} 个场景`, 4000);
-    modal(h('h3', {}, '场景')).querySelector('.lg-card').append(h('p', { class: 'lg-msg' }, T`最多做 ${content.MAX_SCENES} 个新场景，已经满了。`), h('div', { class: 'gate-links' }, back));
+    if (content.sceneCount(scenes) < content.MAX_SCENES) return leave(content.sceneUrl('new', '', 'setup'));
+    toast(T`最多同时有 ${content.MAX_SCENES} 个新场景。先删掉一个不要的`, 5000);
   }
 
   function settings(id) {
@@ -68,10 +65,17 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
       note.textContent = shut ? T('只有你能看到，里面的内容和便签也一样。') : T('来串门的朋友都能看到。');
     }
     const name = own ? h('input', { class: 'pn-input', maxlength: 24, value: T(own.name), 'aria-label': '名字', onchange: () => { const v = name.value.trim(); if (v && v !== scenes.list.find((s) => s.id === id).name) save(change({ name: v })); else name.value = nameOf(id); } }) : null;
-    const away = own ? () => { if (confirm(T`把「${nameOf(id)}」收起来？里面的摆设都留着，点 ＋ 随时能放回来。`)) save(change({ off: true }), content.sceneUrl()); }
-      : builtIn ? () => { if (confirm(T`把「${nameOf(id)}」收起来？里面的东西都留着，点 ＋ 随时能放回来。`)) save(content.putAway(scenes, id), content.sceneUrl()); } : null;
+    async function del(e) {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        const n = await content.whatIsIn(id), inside = [n.posts ? T`${n.posts} 条帖子` : '', n.things ? T`${n.things} 件物品` : ''].filter(Boolean).join(T('、'));
+        if (!confirm([T`删除「${nameOf(id)}」？`, n.floors ? T('它上面的楼层会一起删掉。') : '', inside ? T`里面的 ${inside} 也会一起删掉。` : '', T('7 天内能在右上角头像的「最近删除」里恢复，过了就永久删除。')].filter(Boolean).join('\n'))) return void (b.disabled = false);
+        await content.deletePlace(id);
+        sessionStorage.setItem('cm-new', 'deleted'); leave(content.sceneUrl());
+      } catch (err) { console.warn(err); b.disabled = false; toast('没删掉，再试一次', 4000); }
+    }
     draw();
-    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note), away ? h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: away }, '收起来')) : '');
+    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note), own || builtIn ? h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个场景')) : '');
   }
   return { paint };
 }

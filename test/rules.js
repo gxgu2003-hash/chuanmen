@@ -33,7 +33,7 @@ for (const [t, id] of [['posts', 'd'], ['things', 'h']]) {
 await as(A, 'delete from site'); await as(A, 'delete from posts'); await as(A, 'delete from things');
 const site = (id, data = {}) => as(A, `insert into site (world, id, data) values ('${WA}', '${id}', $1) on conflict (world, id) do update set data = excluded.data`, [JSON.stringify(data)]);
 const sees = async (who, t) => (await as(who, `select id from ${t} where world = '${WA}' order by id`)).rows.map((x) => x.id).join(' ');
-for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'room:s0pen', 'house:sshut', 'room:sshut', 'scenes-private']) await site(id);
+for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'room:s0pen', 'house:sshut', 'room:sshut', 'room:bin-post-x', 'scenes-private']) await site(id);
 for (const [id, object] of [['p-home', 'books'], ['p-garden', 'garden'], ['p-gpiece', 'item-garden-bed-1'], ['p-studio', 'sewing'], ['p-open', 's0pen:books'], ['p-shut', 'sshut:item-ph-1'], ['p-none', null]]) await as(A, `insert into posts (world, id, data) values ('${WA}', '${id}', $1)`, [JSON.stringify({ object })]);
 for (const [id, parent] of [['t-1', 'books/2'], ['t-2', 't-1'], ['t-3', 'sshut:books/1'], ['t-4', 't-3'], ['t-5', 't-4'], ['t-6', 's0pen:bins/1'], ['t-7', 'garden']]) await as(A, `insert into things (world, id, parent, data) values ('${WA}', '${id}', '${parent}', '{}')`);
 for (const [id, scene] of [['m-home', 'home'], ['m-shut', 'sshut'], ['m-open', 's0pen'], ['m-garden', 'garden'], ['m-idea', 'idea|x']]) await db.query(`insert into notes (id, world, author, text, scene, published) values ($1, $2, $3, 'x', $4, true)`, [id, WA, C, scene]);
@@ -43,14 +43,14 @@ r = await sees(C, 'site'); check('site: open rows only', r === 'house house:s0pe
 r = await sees(C, 'posts'); check('posts: open scenes only', r === 'p-home p-none p-open p-studio', r);
 r = await sees(C, 'things'); check('things: open scenes only, however deep', r === 't-1 t-2 t-6', r);
 r = await sees(D, 'notes'); check('notes: open scenes only', r === 'm-home m-idea m-open', r); r = await sees(C, 'notes'); check('my own notes stay mine', r.split(' ').length === 5, r);
-r = await sees(A, 'site'); check('owner sees all rows', r.split(' ').length === 10, r); r = await sees(A, 'posts') + ' ' + await sees(A, 'things'); check('owner sees all posts and things', r.split(' ').length === 14, r);
+r = await sees(A, 'site'); check('owner sees all rows', r.split(' ').length === 11, r); r = await sees(A, 'posts') + ' ' + await sees(A, 'things'); check('owner sees all posts and things', r.split(' ').length === 14, r);
 await site('scenes', { hidden: ['home'], list: [] });
 r = await sees(C, 'site'); check('the house itself private', r === 'room-open scenes site', r); r = await sees(C, 'posts'); check('its posts too', r === 'p-garden p-gpiece p-studio', r);
 await site('scenes', { hidden: 'home', list: null }); r = await sees(C, 'site'); check('a broken list hides nothing it should not and breaks nothing', /site/.test(r), r);
 await as(A, 'delete from site'); await db.query('delete from notes');
 
 // comments under posts, and what somebody without an account sees with a link (function visit)
-await site('scenes', { hidden: ['garden'], list: [{ id: 's0pen', name: '开' }] }); for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'house:sshut', 'house:old-s0pen', 'scenes-private']) await site(id, { mark: id, pic: `media://${A}/${id.replace(':', '-')}.jpg` });
+await site('scenes', { hidden: ['garden'], list: [{ id: 's0pen', name: '开' }] }); for (const id of ['site', 'house', 'room', 'room-open', 'house:s0pen', 'house:sshut', 'house:old-s0pen', 'room:bin-post-x', 'scenes-private']) await site(id, { mark: id, pic: `media://${A}/${id.replace(':', '-')}.jpg` });
 await as(A, `insert into posts (world, id, data) values ('${WA}', 'p-draft', '{"object":"books","draft":true}')`); await as(A, `insert into things (world, id, parent, data) values ('${WA}', 't-hid', 'map', '{"hidden":true}')`);
 const say = (who, id, scene) => as(who, `insert into notes (id, world, text, scene) values ('${id}', '${WA}', 'hi', '${scene}')`);
 check('comment', !(await say(C, 'c1', 'post|p-home')).err && !(await say(C, 'c2', 'post|p-garden')).err && !(await say(C, 'c3', 'post|p-draft')).err && !(await say(A, 'c4', 'post|p-home|c1')).err && !(await say(C, 'c5', 'home')).err && !(await say(C, 'c6', 'idea|x')).err);

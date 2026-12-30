@@ -774,13 +774,12 @@ const editor = createRoomEditor({
   },
   floors: content.isCloud() ? {
     above: () => floors.above, below: () => floors.below, name: placeName,
-    put: () => scenes.list.find((s) => s.off && s.on === placeId) || null, // one that was put away
-    full: () => floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : scenes.list.length >= content.MAX_SCENES && !scenes.list.some((s) => s.off && s.on === placeId) ? '场景已经满了，先腾一个出来' : '',
+    full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.MAX_SCENES ? '场景已经满了，先删掉一个不要的' : ''),
     go: (id) => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); },
     add: async () => {
-      const all = await content.loadScenes(), old = all.list.find((s) => s.off && s.on === placeId), id = old?.id || 's' + Date.now().toString(36);
-      if (!old) { const { upstairs } = await import('./starter.js'); await content.saveOther(id, upstairs(world.room.size, house?.look)); }
-      const list = old ? all.list.map((s) => (s === old ? { ...s, off: false } : s)) : [...all.list, { id, name: ['二楼', '三楼'][floors.below.length], on: placeId }];
+      const all = await content.loadScenes(), id = 's' + Date.now().toString(36), { upstairs } = await import('./starter.js');
+      await content.saveOther(id, upstairs(world.room.size, house?.look));
+      const list = [...all.list, { id, name: ['二楼', '三楼'][floors.below.length], on: placeId }];
       await content.saveScenes({ ...all, list });
       return id;
     },
@@ -1074,10 +1073,11 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);
+  setTimeout(() => content.emptyBin().catch((e) => console.warn('bin', e)), 8000);
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
     sessionStorage.removeItem('cm-new');
-    toast(moved === 'floor' ? '新的一层搭好了，这里是空的，点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
+    toast(moved === 'deleted' ? '删掉了。7 天内能在右上角头像的「最近删除」里恢复' : moved === 'floor' ? '新的一层搭好了，这里是空的，点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }

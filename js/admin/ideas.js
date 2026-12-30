@@ -28,7 +28,7 @@ export async function render(root) {
       t, g,
       h('div', { class: 'pn-row' },
         h('button', { type: 'button', class: 'pn-btn', onclick: async () => { await saveIdea({ ...it, text: t.value.trim(), tags: splitTags(g.value) }); toast('已保存'); } }, '保存修改'),
-        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删掉这条想法？'))) { await deleteIdea(it.id); render(root); } } }, '删除')),
+        h('button', { type: 'button', class: 'pn-link ad-del', onclick: async () => { if (confirm(T('删掉这条想法？7 天内能恢复。'))) { await deleteIdea(it.id); render(root); } } }, '删除')),
       talkRow(it));
   };
   const talkRow = (it) => {

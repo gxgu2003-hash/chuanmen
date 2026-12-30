@@ -42,7 +42,7 @@ if (content.isMember() || content.isGuest()) {
   const adding = asked && new URLSearchParams(location.search).get('s') === 'new', mayBuild = content.isCloud() && content.canBeOwner();
   if (mayBuild && asked && !empty && (adding || content.sceneId())) { // one more scene, or an added one made again
     const id = content.sceneId();
-    if (!scenes || (adding && scenes.list.length >= content.MAX_SCENES)) location.replace(content.sceneUrl());
+    if (!scenes || (adding && content.sceneCount(scenes) >= content.MAX_SCENES)) location.replace(content.sceneUrl());
     else {
       atGate();
       const from = adding && content.placesOf(scenes).find((p) => p !== 'home' && p === new URLSearchParams(location.search).get('from')); // takes the place of the garden …

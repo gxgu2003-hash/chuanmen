@@ -214,7 +214,8 @@ export const MAX_SCENES = 6;
 export const sceneId = () => scene;
 export const useScene = (id) => { scene = id; };
 const inScene = (key, id) => (id ? `${key}:${id}` : key);
-// { garden, hidden: [ids that only I see], list: [{ id, name, off, on }] }. off: put away, can come back. on: an upper floor, and of which place. Visitors get the open ones only.
+// { garden, hidden: [ids that only I see], list: [{ id, name, off, gone, on }], goneAt: { garden: when } }. off: not there; gone (goneAt for the built-in places): deleted at
+// that time, and for a week in 最近删除. Off without a time: replaced by 让 AI 重新做, or put away before there was a bin; kept. on: an upper floor, and of which place. Visitors get the open ones only.
 export async function loadScenes() {
   if (scenesAhead) { const s = scenesAhead; scenesAhead = null; return s; }
   const all = cleanScenes(C ? await C.loadScenes() : readKey(KEYS.scenes, null));
@@ -224,15 +225,16 @@ export async function loadScenes() {
 let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
-const cleanScenes = (s) => ({ garden: !!s?.garden, away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
+const cleanScenes = (s) => ({ garden: !!s?.garden, goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
   links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
-const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: s.hidden.filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
+const shutPlaces = (s) => [...new Set([...s.hidden, ...Object.keys(s.goneAt || {})])]; // private, or deleted: nobody else sees what is there
+const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);
-  if (C) await C.saveScenes(s, openScenes(s), publicRoom(await C.loadRoom(''), s.hidden)); else writeKey(KEYS.scenes, s);
+  if (C) await C.saveScenes(s, openScenes(s), publicRoom(await C.loadRoom(''), shutPlaces(s))); else writeKey(KEYS.scenes, s);
   allScenes = s;
 }
 // The places of the house itself that whoever looks may see. The cottage has all four.
@@ -240,6 +242,65 @@ export const placesOf = (scenes) => (C && !C.world().admin ? ['home', ...(scenes
 // A built-in place (garden, studio, office) leaves the row of scenes, or returns to it. Nothing in it is changed.
 export const putAway = (s, place) => ({ ...s, garden: place === 'garden' ? false : s.garden, away: [...new Set([...(s.away || []), place])] });
 export const bringBack = (s, place) => ({ ...s, garden: place === 'garden' || s.garden, away: (s.away || []).filter((p) => p !== place) });
+/* ---------- 最近删除 (bin.js): a week to change one's mind ---------- */
+export const WEEK = 7 * 864e5;
+export const daysLeft = (at) => Math.max(0, Math.ceil((at + WEEK - Date.now()) / 864e5));
+export const sceneCount = (s) => s.list.filter((x) => !x.off).length;
+const deletedPlace = (id) => !!allScenes && (!!allScenes.goneAt[id] || allScenes.list.some((x) => x.id === id && x.off && x.gone));
+// Everything that can come back: [{ id, name, gone, builtIn, replaced }]
+export const deletedPlaces = (s) => [...s.list.filter((x) => x.off).map((x) => ({ id: x.id, name: x.name, gone: x.gone, replaced: !x.gone && !!x.from })),
+  ...(s.away || []).filter((p) => s.goneAt[p] || (C.world().admin && s.list.some((x) => x.from === p)) || s.list.some((x) => x.from === p)).map((p) => ({ id: p, gone: s.goneAt[p], builtIn: true, replaced: !s.goneAt[p] }))].filter((p) => !p.gone || p.gone + WEEK > Date.now());
+const floorsOn = (s, id) => { const up = s.list.find((x) => x.on === id && !x.off); return up ? [up.id, ...floorsOn({ ...s, list: s.list.filter((x) => x !== up) }, up.id)] : []; }; // what stands on it goes with it
+// How much is written in a place (and on the floors above it), for the question before it is deleted.
+export async function whatIsIn(id) {
+  const s = cleanScenes(await C.loadScenes()), ids = [id, ...floorsOn(s, id)], [posts, things] = await Promise.all([C.loadPosts(), C.loadThings()]), root = rootOf(things);
+  return { floors: ids.length - 1, posts: posts.filter((p) => ids.includes(placeOf(p.object))).length, things: things.filter((x) => ids.includes(placeOf(root(x.in)))).length };
+}
+const rootOf = (things) => { const up = new Map(things.map((x) => [x.id, x.in])), root = (p, n = 0) => (up.has(p) && n < 30 ? root(up.get(p), n + 1) : p); return root; };
+export async function deletePlace(id) {
+  const s = cleanScenes(await C.loadScenes()), now = Date.now(), base = s.list.find((x) => x.id === id)?.on, ids = [id, ...floorsOn(s, id)];
+  const next = FIXED.includes(id) ? { ...putAway(s, id), goneAt: { ...s.goneAt, [id]: now } } : s;
+  await saveScenes({ ...next, list: next.list.map((x) => (ids.includes(x.id) ? { ...x, off: true, gone: now } : x)) });
+  if (base) await stairs(base, false).catch((e) => console.warn('stairs', e));
+}
+export async function restorePlace(id) {
+  const s = cleanScenes(await C.loadScenes()), x = s.list.find((y) => y.id === id);
+  if (!x) { const { [id]: _, ...goneAt } = s.goneAt; return saveScenes({ ...bringBack(s, id), goneAt }); }
+  const ids = [id]; // the floors that went at the same moment come back together
+  for (let more = true; more;) { more = false; for (const y of s.list) if (y.off && y.gone && y.gone === x.gone && !ids.includes(y.id) && (ids.includes(y.on) || s.list.some((z) => ids.includes(z.id) && z.on === y.id))) { ids.push(y.id); more = true; } }
+  if (sceneCount(s) + ids.length > MAX_SCENES) throw new Error('full');
+  const taken = x.on && s.list.some((y) => y.on === x.on && !y.off); // another floor was built there meanwhile: it becomes a scene of its own
+  await saveScenes({ ...s, list: s.list.map((y) => { if (!ids.includes(y.id)) return y; const { off, gone, ...rest } = y; if (taken && y.on === x.on) delete rest.on; return rest; }) });
+  if (x.on && !taken) await stairs(x.on, true).catch((e) => console.warn('stairs', e));
+}
+async function stairs(place, on) { // they lead to the floor above: they go and come with it
+  const at = place === 'home' ? '' : place, room = await C.loadRoom(at), list = (room?.added || []).filter((a) => a.kind === 'stairs' && !a.gone);
+  if (!list.length || (on && list.some((a) => !a.off))) return;
+  for (const a of on ? list.slice(0, 1) : list) a.off = !on;
+  await C.saveRoom(room, at, at || !allScenes ? null : publicRoom(room, shutPlaces(allScenes)));
+}
+export async function loadBin() { return (await C.loadBin()).filter((b) => b.at + WEEK > Date.now()); }
+export const restoreBin = (b) => C.restoreBin(b);
+// What has waited a week goes for good: with a scene everything that is in it. Asked on the owner's page, and by the clock of the server.
+export async function emptyBin() {
+  if (!C || !isOwner()) return;
+  const rows = await C.loadBin(), all = cleanScenes(await C.loadScenes()), old = (at) => Number.isFinite(at) && at + WEEK < Date.now();
+  if (!rows.some((b) => old(b.at)) && !all.list.some((x) => old(x.gone)) && !Object.values(all.goneAt).some(old)) return;
+  const now = Date.parse((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('date') || '');
+  const due = (at) => Number.isFinite(now) && Number.isFinite(at) && at + WEEK < now;
+  for (const b of rows) if (due(b.at)) { if (b.kind === 'post') await C.dropComments(b.row.id); await C.dropBin(b); }
+  const ids = [...all.list.filter((x) => x.off && due(x.gone)).map((x) => x.id), ...Object.keys(all.goneAt).filter((p) => due(all.goneAt[p]))];
+  if (!ids.length) return;
+  const [posts, things] = await Promise.all([C.loadPosts(), C.loadThings()]), root = rootOf(things);
+  for (const p of posts) if (ids.includes(placeOf(p.object))) { await C.dropComments(p.id); await C.dropRow('posts', p.id); }
+  for (const x of things) if (ids.includes(placeOf(root(x.in)))) await C.dropRow('things', x.id);
+  await C.dropNotes(ids);
+  for (const id of ids) if (!FIXED.includes(id)) for (const k of ['house:', 'room:', 'house:old-', 'room:old-']) await C.dropRow('site', k + id);
+  const parts = ids.filter((id) => FIXED.includes(id));
+  if (parts.length) { const room = await C.loadRoom(''); if (room) { for (const p of parts) delete room[p]; await C.saveRoom(room, '', publicRoom(room, shutPlaces(all))); } }
+  const s = cleanScenes(await C.loadScenes()); // it may have changed meanwhile
+  await saveScenes({ ...s, list: s.list.filter((x) => !(x.off && ids.includes(x.id))), hidden: s.hidden.filter((x) => FIXED.includes(x) || !ids.includes(x)), links: s.links.filter((l) => !ids.includes(l.a) && !ids.includes(l.b)), goneAt: Object.fromEntries(Object.entries(s.goneAt).filter(([p]) => !ids.includes(p))) });
+}
 // Scenes that stand next to each other (joined.js): links = [{ a, as, b, bs, shift }], side `as` of a at side `bs` of b ('' = whichever
 // suits), shifted along a's side; { a, b, apart: true }: not joined. A place made instead of the garden is behind the house until told otherwise.
 const pair = (l, x, y) => (l.a === x && l.b === y) || (l.a === y && l.b === x);
@@ -295,7 +356,7 @@ export async function saveOther(id, { house, room }) {
   scene = id;
   try { await saveRoom(room); await saveHouse(house); } finally { scene = back; }
 }
-export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, allScenes.hidden)); writeKey(inScene(KEYS.room, scene), room); }
+export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, shutPlaces(allScenes))); writeKey(inScene(KEYS.room, scene), room); }
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more
 export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } const h = C ? await C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); return h?.cottage ? null : h; }
@@ -313,7 +374,7 @@ const isCottage = (house) => !house || house.cottage === true;
 const swapHouse = (house, room, before) => {
   if (!isOwner()) throw new Error('not the owner');
   const old = { house: { house: before.house || COTTAGE }, room: { room: before.room || {} } };
-  if (C) return C.replaceHouse(scene, { house, room, open: scene || !allScenes ? null : publicRoom(room, allScenes.hidden), at: OLD(), old });
+  if (C) return C.replaceHouse(scene, { house, room, open: scene || !allScenes ? null : publicRoom(room, shutPlaces(allScenes)), at: OLD(), old });
   writeKey(inScene(KEYS.house, scene), isCottage(house) ? null : house); writeKey(inScene(KEYS.room, scene), room); writeKey(inScene(KEYS.house, OLD()), old.house); writeKey(inScene(KEYS.room, OLD()), old.room);
 };
 const loadOld = async () => { const [a, b] = C ? await Promise.all([C.loadHouse(OLD()), C.loadRoom(OLD())]) : [readKey(inScene(KEYS.house, OLD()), null), readKey(inScene(KEYS.room, OLD()), null)]; return a?.house ? { house: a.house, room: b?.room || {} } : null; };
@@ -336,13 +397,13 @@ export function hasLocalSite() { return !C && readKey(KEYS.site, null) != null; 
 
 /* ------------------------------------------------------------------ posts */
 export async function loadPosts() {
-  if (C) return (await C.loadPosts()).filter((p) => !p.draft && (!preview() || isOpen(placeOf(p.object)))).map((p) => ({ ...p, object: seen(p.object) })).sort(byDateDesc);
+  if (C) return (await C.loadPosts()).filter((p) => !p.draft && !deletedPlace(placeOf(p.object)) && (!preview() || isOpen(placeOf(p.object)))).map((p) => ({ ...p, object: seen(p.object) })).sort(byDateDesc);
   const base = await getJSON('content/posts.json', []);
   return mergeById(base, readLocal(KEYS.posts)).filter((p) => !p.draft).sort(byDateDesc);
 }
 
 export async function loadAllPostsForAdmin() {
-  if (C) return { base: await C.loadPosts(), local: [] };
+  if (C) return { base: (await C.loadPosts()).filter((p) => !deletedPlace(placeOf(p.object))), local: [] };
   const base = await getJSON('content/posts.json', []);
   return { base, local: readLocal(KEYS.posts) };
 }
@@ -356,7 +417,7 @@ export async function savePost(post) {
 }
 
 export async function deletePost(id) {
-  if (C) return C.deletePost(id);
+  if (C) return C.toBin('post', id);
   const local = readLocal(KEYS.posts).filter((p) => p.id !== id);
   local.push({ id, _deleted: true, _savedAt: Date.now() });
   writeLocal(local, KEYS.posts);
@@ -377,7 +438,7 @@ export async function loadThings() {
   if (C) {
     try { 
       let list = await C.loadThings(); thingsProblem = '';
-      if (preview()) { const up = new Map(list.map((t) => [t.id, t.in])), root = (p, n = 0) => (up.has(p) && n < 30 ? root(up.get(p), n + 1) : p); list = list.filter((t) => isOpen(placeOf(root(t.in)))); }
+      { const root = rootOf(list), all = list; list = all.filter((t) => { const at = placeOf(root(t.in)); return !deletedPlace(at) && (!preview() || isOpen(at)); }); }
       return list.filter((t) => isOwner() || !t.hidden).map((t) => ({ ...t, in: seen(t.in) }));
     }
     catch (e) { thingsProblem = /things|relation|schema|PGRST/i.test(e.message || '') ? 'no-table' : (e.message || 'error'); return []; }
@@ -391,7 +452,7 @@ export async function saveThing(thing) {
   writeLocal([...readLocal(KEYS.things).filter((x) => x.id !== t.id), t], KEYS.things);
 }
 export async function deleteThing(id) {
-  if (C) return C.deleteThing(id);
+  if (C) return C.toBin('thing', id);
   writeLocal(readLocal(KEYS.things).filter((x) => x.id !== id), KEYS.things);
 }
 
@@ -412,7 +473,7 @@ export async function saveIdea(idea) {
   writeLocal(local, KEYS.ideas);
 }
 export async function deleteIdea(id) {
-  if (C) return C.deleteIdea(id);
+  if (C) return C.toBin('idea', id);
   const local = readLocal(KEYS.ideas).filter((p) => p.id !== id);
   local.push({ id, _deleted: true });
   writeLocal(local, KEYS.ideas);

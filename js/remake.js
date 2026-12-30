@@ -17,7 +17,7 @@ export function createRemake({ here, scenes, ready }) {
   async function way(area) {
     if (builtIn(area)) {
       const made = scenes.list.find((s) => s.off && s.from === area);
-      return made ? async () => { await content.saveScenes({ ...content.putAway(scenes, area), list: scenes.list.map((s) => (s === made ? { ...s, off: false } : s)) }); return content.sceneUrl(made.id); } : null;
+      return made ? async () => { await content.saveScenes({ ...content.putAway(scenes, area), list: scenes.list.map((s) => (s === made ? { ...s, off: false, gone: undefined } : s)) }); return content.sceneUrl(made.id); } : null;
     }
     if (await content.hasOld()) return async () => { await content.swapOld(); return content.sceneUrl(here); };
     const from = scenes.list.find((s) => s.id === here)?.from;
@@ -26,13 +26,13 @@ export function createRemake({ here, scenes, ready }) {
   const known = {}; // asked once per place
   function begin(area) {
     if (!saved()) return;
-    if (builtIn(area) && scenes.list.length >= content.MAX_SCENES) return toast('场景已经满了，先腾一个出来', 4000);
+    if (builtIn(area) && content.sceneCount(scenes) >= content.MAX_SCENES) return toast('场景已经满了，先删掉一个不要的', 4000);
     const name = here ? scenes.list.find((s) => s.id === here)?.name || '场景' : t('scene.' + area);
     const url = builtIn(area) ? content.sceneUrl('new', '', 'setup') + '&from=' + area : content.sceneUrl(here, '', 'setup');
     const box = modal(h('h3', {}, `${name} · `, '让 AI 重新做'));
     box.querySelector('.lg-card').append(
       h('p', { class: 'lg-msg' }, '上传照片，AI 照着真实的样子重新搭；也可以用文字说你想要什么样。'),
-      h('p', { class: 'lg-msg' }, builtIn(area) ? '搭好以后，新的会代替它，原来的先收起来。写过的内容都留着，不喜欢就点「撤回」。' : '你写的内容、照片和便签都留着。现在的样子也会存一份，不喜欢就点「撤回」。'),
+      h('p', { class: 'lg-msg' }, builtIn(area) ? '搭好以后，新的会代替它，原来的留着。写过的内容都留着，不喜欢就点「撤回」。' : '你写的内容、照片和便签都留着。现在的样子也会存一份，不喜欢就点「撤回」。'),
       h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => leave(url) }, '开始')));
   }
   // The row of buttons for one place.

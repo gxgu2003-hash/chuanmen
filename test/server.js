@@ -41,6 +41,7 @@ function where(q) {
     if (['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'].includes(k)) continue;
     if (v.startsWith('eq.')) { p.push(v.slice(3)); w.push(`${id(k)}::text = $${p.length}`); }
     else if (v.startsWith('in.(')) { p.push(v.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, ''))); w.push(`${id(k)}::text = any($${p.length})`); }
+    else if (v.startsWith('like.')) { p.push(v.slice(5).replaceAll('*', '%')); w.push(`${id(k)}::text like $${p.length}`); }
     else throw Error('filter ' + v);
   }
   return [w.length ? ' where ' + w.join(' and ') : '', p];
@@ -156,6 +157,6 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
   if (!(await f.exists())) return new Response('', { status: 404 });
   const headers = { 'content-type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' };
   if (file === '/js/config.js') return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });
-  return new Response(f, { headers });
+  return new Response(f, { headers: { ...headers, date: new Date().toUTCString() } }); // as the real host: content.js, emptyBin
 } });
 console.log('ready ' + origin);

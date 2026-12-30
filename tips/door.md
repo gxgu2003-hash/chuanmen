@@ -49,12 +49,12 @@
   Under “Walls and floors” you can divide the room, or build another floor on top.
 - 「环境」里能把窗外换成雪山、森林、海边或者城市。
   Under “Surroundings” you can put mountains, a forest, the sea or a city outside.
-- 场景名字旁边的「⋯」可以改名、设成私密，或者先收起来。
-  The “⋯” beside a scene's name lets you rename it, make it private or put it away.
+- 场景名字旁边的「⋯」可以改名、设成私密，或者删除。
+  The “⋯” beside a scene's name lets you rename it, make it private or delete it.
 - 不想让人看的房间设成私密就好，别的房间照样能逛。
   Make a room private and nobody sees it. The other rooms stay open.
-- 收起来的家具不会丢，想要的时候再放出来。
-  Furniture you put away is not lost. Bring it back whenever you like.
+- 删错了别慌，东西会在「最近删除」里等你 7 天。
+  Deleted the wrong thing? It waits for you in “Recently deleted” for 7 days.
 - 「分享这个场景」会把人直接带到你正看着的这一间，没有账号也能逛。
   “Share this scene” takes people straight to the room you are looking at, no account needed.
 - 底部的「＋」能加新场景，阳台、院子、书房都行。

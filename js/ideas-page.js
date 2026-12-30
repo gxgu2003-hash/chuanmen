@@ -70,7 +70,7 @@ function openCard(idea) {
     h('div', { class: 'ip-row' },
       h('button', { type: 'button', class: 'ip-btn', onclick: () => openCard(ideas[Math.floor(Math.random() * ideas.length)]) }, L('再看一颗 ✦', 'Another star ✦')),
       owner ? h('button', { type: 'button', class: 'ip-btn', onclick: () => editCard(idea) }, '编辑') : null,
-      owner ? h('button', { type: 'button', class: 'ip-link', onclick: async () => { if (confirm(T('删掉这个想法？'))) { await content.deleteIdea(idea.id); card.hidden = true; start(); } } }, '删除') : null),
+      owner ? h('button', { type: 'button', class: 'ip-link', onclick: async () => { if (confirm(T('删掉这个想法？7 天内能恢复。'))) { await content.deleteIdea(idea.id); card.hidden = true; start(); } } }, '删除') : null),
     h('div', { class: 'ip-talk' }, ideaTalk(idea)),
   ));
 }
