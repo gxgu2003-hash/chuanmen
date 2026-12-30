@@ -215,7 +215,7 @@ Bun.serve({ port, hostname: 'localhost', websocket, async fetch(req, server) {
     if (pathname === '/functions/v1/read-room') return req.method === 'OPTIONS' ? new Response('ok') : await functions(req);
     for (const [at, run] of [['/auth/v1/', auth], ['/rest/v1/', rest], ['/storage/v1/', storage]]) if (pathname.startsWith(at)) return await run(req, decodeURIComponent(pathname.slice(at.length)), q);
   } catch (e) { console.error(req.method, req.url, e.message); return json({ message: e.message }, 500); }
-  const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname, f = Bun.file(root + file);
+  const file = (pathname.endsWith('/') ? pathname + 'index.html' : pathname).replace(/^\/trial\/v\d+\//, '/'), f = Bun.file(root + file);
   if (!(await f.exists())) return new Response('', { status: 404 });
   const headers = { 'content-type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' };
   if (file.endsWith('/js/config.js')) return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });

@@ -6,6 +6,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { modal } from './login.js';
 import { T, t } from './i18n.js';
+import { whoCan } from './who.js';
 
 const leave = (url) => { document.getElementById('loading')?.classList.remove('done'); location.href = url; };
 
@@ -29,9 +30,9 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
   function paint(view = now, isOwner = owner) {
     now = here || view; owner = isOwner;
     const btn = (id, open) => {
-      const on = id === now, shut = owner && scenes.hidden.includes(id);
+      const on = id === now, shut = owner ? content.levelOf(scenes, id) : 'all';
       return h('button', { type: 'button', class: on ? 'on' : '', 'data-scene': id, 'data-tap': on ? '改名字、设置谁能看' : '换场景', 'aria-current': on ? 'true' : null, title: on && mayEdit() ? '改名字、设置谁能看' : null, onclick: () => (on && mayEdit() ? settings(id) : open()) },
-        nameOf(id), shut ? h('span', { class: 'sc-lock', title: '只有我能看' }, ' 🔒') : null, on && mayEdit() ? h('span', { class: 'sc-more', 'aria-hidden': 'true' }, '⋯') : null);
+        nameOf(id), shut === 'all' ? null : h('span', { class: 'sc-lock', title: shut === 'me' ? '只有我能看' : '仅朋友可见' }, shut === 'me' ? ' 🔒' : ' 👥'), on && mayEdit() ? h('span', { class: 'sc-more', 'aria-hidden': 'true' }, '⋯') : null);
     };
     const all = [...content.placesOf(scenes).map((p) => btn(p, () => (!here ? go(p) : near(p) || leave(content.sceneUrl('', p === 'home' ? '' : p))))),
       ...scenes.list.filter((s) => !s.off).map((s) => btn(s.id, () => (s.id === here ? go('home') : near(s.id) || leave(content.sceneUrl(s.id)))))], count = all.length;
@@ -50,7 +51,7 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
 
   function settings(id) {
     const own = scenes.list.find((s) => s.id === id), builtIn = !own && id !== 'home';
-    const box = modal(h('h3', {}, nameOf(id))), title = box.querySelector('h3'), who = h('div', { class: 'su-chips', role: 'group', 'aria-label': '谁能看' }), note = h('p', { class: 'gate-small' });
+    const box = modal(h('h3', {}, nameOf(id))), title = box.querySelector('h3');
     let busy = false;
     async function save(more, url = null) {
       if (busy) return;
@@ -60,12 +61,8 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
       busy = false;
     }
     const change = (more) => ({ list: scenes.list.map((s) => (s.id === id ? { ...s, ...more } : s)) });
-    function draw() {
-      const shut = scenes.hidden.includes(id);
-      title.textContent = T(nameOf(id));
-      who.replaceChildren(...[[false, '公开'], [true, '🔒 私密']].map(([v, text]) => h('button', { type: 'button', class: 'su-chip' + (shut === v ? ' on' : ''), 'aria-pressed': String(shut === v), onclick: () => { if (shut !== v) save({ hidden: v ? [...scenes.hidden, id] : scenes.hidden.filter((x) => x !== id) }); } }, text)));
-      note.textContent = shut ? T('只有你能看到，里面的内容和便签也一样。') : T('来串门的朋友都能看到。');
-    }
+    const draw = () => { title.textContent = T(nameOf(id)); };
+    const who = whoCan({ level: () => content.levelOf(scenes, id), set: (level) => save(content.withLevel(scenes, id, level)), note: (level) => (level === 'me' ? T('只有你能看到，里面的内容和便签也一样。') : T('来串门的人都能看到。')) });
     const name = own ? h('input', { class: 'pn-input', maxlength: 24, value: T(own.name), 'aria-label': '名字', onchange: () => { const v = name.value.trim(); if (v && v !== scenes.list.find((s) => s.id === id).name) save(change({ name: v })); else name.value = nameOf(id); } }) : null;
     async function del(e) {
       const b = e.currentTarget; b.disabled = true;
@@ -83,7 +80,7 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     const shots = mayEdit() ? h('label', { class: 'sc-cap' }, h('span', {}, '客人可以拍照'), h('input', { type: 'checkbox', checked: !scenes.noPhotos, onchange: (e) => save({ noPhotos: !e.target.checked }) })) : null;
     draw();
     const plan = mayEdit() ? map?.() : null;
-    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note, plan, cap ? h('label', { class: 'sc-cap' }, h('span', {}, '同时最多几位客人'), cap) : null, cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null, shots), own || builtIn ? h('div', { class: 'gate-links' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个房间')) : '');
+    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, plan, cap ? h('label', { class: 'sc-cap' }, h('span', {}, '同时最多几位客人'), cap) : null, cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null, shots), own || builtIn ? h('div', { class: 'gate-links' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个房间')) : '');
   }
   return { paint };
 }

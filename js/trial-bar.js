@@ -11,7 +11,7 @@ export async function mountTrialBar(admin) {
     const box = h('div', { class: 'tb-back', onclick: (e) => { if (e.target === box) close(); } }, h('div', { class: 'tb-card', role: 'dialog', 'aria-modal': 'true' },
       h('button', { type: 'button', class: 'tb-x', 'aria-label': '关闭', onclick: close }, '×'),
       h('h3', {}, '这是试用版'),
-      h('p', {}, '家和帖子都是真的，但你在这里改的东西只留在这个浏览器里，不会动到正式的家。用 AI 会算进真的额度。'),
+      h('p', {}, '家和帖子都是真的，放心改，正式的家先不动。你在这里改的会替你存好，等这一版正式上线，自动搬过去。用 AI 会算进真的额度。'),
       about.news?.length ? h('div', {}, h('b', {}, '这次看什么'), h('ul', {}, ...about.news.map((x) => h('li', {}, isEn ? x.en : x.zh)))) : null,
       h('div', { class: 'tb-row' },
         h('a', { class: 'pn-btn', href: real() }, '看正式版'),
@@ -23,5 +23,5 @@ export async function mountTrialBar(admin) {
     if (go && pr) fetch(`https://api.github.com/repos/${pr[1].replace(/pull$/, 'pulls')}/${pr[2]}`).then((r) => r.json()).then((r) => { if (r.merged) { go.replaceWith(h('a', { class: 'pn-btn pn-btn--main', href: real() }, '已经发布过了，去正式版')); box.querySelector('small')?.remove(); } }, () => {});
   }
   document.body.append(h('button', { type: 'button', class: 'tb-sign', onclick: open }, '试用版'));
-  if (!sessionStorage.getItem('cm-trial-said')) { sessionStorage.setItem('cm-trial-said', '1'); setTimeout(() => toast('这是试用版，随便改，不会动到正式的家', 5000), 3500); }
+  if (!sessionStorage.getItem('cm-trial-said')) { sessionStorage.setItem('cm-trial-said', '1'); setTimeout(() => toast('这是试用版，放心改。等正式上线，你改的会自动搬过去', 5000), 3500); }
 }

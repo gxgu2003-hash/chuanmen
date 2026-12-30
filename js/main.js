@@ -41,6 +41,7 @@ import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './f
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createSceneMap } from './scene-map.js';
+import { whoCan } from './who.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
@@ -113,7 +114,12 @@ $('#nav-mind').href = document.querySelector('#invite .invite-go').href = conten
 
 /* ---------------- renderer + camera ---------------- */
 const host = $('#scene');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { // say so, instead of a door that never opens
+    $('#loading .loading-box').replaceChildren(h('p', {}, '这个浏览器现在画不出 3D 画面。关掉别的标签页，把浏览器重新打开再试；还不行的话换一个浏览器，或者在浏览器设置里打开「硬件加速」。'), h('button', { type: 'button', class: 'pn-btn', onclick: () => location.reload() }, '再试一次'));
+    throw e;
+  }
+})();
 // Sharp on phones (their screens are 2–3× dense); capped at 2 so it stays smooth.
 const MAX_DPR = Math.min(devicePixelRatio || 1, 2);
 renderer.setPixelRatio(MAX_DPR);
@@ -271,6 +277,9 @@ scene.add(avatar.group);
 /* ---------------- panel ---------------- */
 let returnPose = null;
 const panel = createPanel({
+  shut: (id) => content.isShut(scenes, id),
+  who: (id) => (owner() && content.isCloud() && ['posts', 'things', 'collection', 'calendar'].includes(OBJECTS[id]?.kind) ? whoCan({ level: () => content.thingLevel(scenes, id),
+    set: async (level) => { const all = content.withThingLevel(scenes, id, level); await content.saveScenes(all); Object.assign(scenes, all); }, note: () => '' }) : null),
   findHotspot: groupOf,
   data,
   reload,
@@ -1026,7 +1035,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
   if (want && !content.isCloud() && !confirm(T('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）'))) return;
   content.setOwner(want);
-  if (visiting || scenes.hidden.length || scenes.list.length) return location.reload(); // what can be seen is different
+  if (visiting || scenes.hidden.length || scenes.only || scenes.list.length) return location.reload(); // what can be seen is different
   finder.clear();
   paintMode();
   await reload();
@@ -1176,6 +1185,16 @@ window.__xw = {
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };
 
+/* ---------------- what I changed in the trial version (carry.js) ---------------- */
+function sayFromTrial() {
+  const c = content.fromTheTrial(); if (!c) return;
+  if (!c.doubt.length) return void (c.done && toast('你在试用版里改的，都搬过来了', 6000));
+  const nameOf = (d) => { const id = d.key.split('|')[1] || '', [k, at] = id.split(':'), x = d.row || d.now || {}; return d.table === 'site' ? (['room', 'house'].includes(k) && (!at || scenes.list.some((s) => s.id === at)) ? T`「${placeName(at || 'home')}」的布置` : k === 'scenes-private' ? T('房间的名字和谁能看') : k === 'site' ? T('名片和状态') : T('一些小设置')) : d.table === 'posts' ? T`帖子「${labelOf(x.data || {}) || ''}」` : T('一些小东西'); };
+  const pick = (trial) => async (e) => { for (const b of e.currentTarget.parentElement.children) b.disabled = true; try { await content.useFromTrial(trial); location.reload(); } catch (err) { console.warn(err); toast('没存上，再试一次', 4000); for (const b of e.target.parentElement?.children || []) b.disabled = false; } };
+  modal(h('h3', {}, '用哪一份？'), h('p', {}, '这几样你在试用版和正式版都改过：'), h('ul', {}, [...new Set(c.doubt.map(nameOf))].map((x) => h('li', {}, x))),
+    h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: pick(true) }, '用试用版的'), h('button', { type: 'button', class: 'pn-btn', onclick: pick(false) }, '留正式版的')), h('p', { class: 'gate-small' }, '没选的那份也替你存着，不会丢。'));
+}
+
 /* ---------------- boot ---------------- */
 // Open what an address points at: ?p= a post, ?i= an idea, ?n= a sticky note, ?b= a booking; c= which comment. false: it points at nothing here.
 function arriveAt(href) {
@@ -1220,13 +1239,13 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     tick(true);
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
-  const shut = !!scenes.hidden.includes(placeId) || closed;
+  const shut = (scenes.hidden.includes(placeId) && !scenes.friends?.includes(placeId)) || closed;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
     look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null });
   window.__xw.people = people; lookForPresents();
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
-  setTimeout(tellAnswers, 4000);
+  setTimeout(tellAnswers, 4000); setTimeout(sayFromTrial, 1200);
   setTimeout(() => content.emptyBin().catch((e) => console.warn('bin', e)), 8000);
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
