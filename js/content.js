@@ -77,6 +77,7 @@ export async function want(what) { return cloud().want(what); }
 export async function loadNumbers() { return cloud().numbers(); }
 export async function sendTaps(list) { return cloud().sendTaps(list); }
 export async function tapsReport() { return cloud().tapsReport(); }
+export async function setAiCap(id, dollars) { return cloud().setAiCap(id, dollars); }
 export async function setMemberInvites(n) { return cloud().setMemberInvites(n); }
 function cloud() { if (!C) throw new Error('no cloud'); return C; }
 //

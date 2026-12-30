@@ -105,6 +105,7 @@ export async function want(what) { ok(await sb.from('wants').upsert({ what }, { 
 export async function numbers() { return ok(await sb.rpc('numbers')); }
 export async function sendTaps(list) { ok(await sb.rpc('tapped', { list })); }
 export async function tapsReport() { return ok(await sb.rpc('taps_report')); }
+export async function setAiCap(p, dollars) { return Number(ok(await sb.rpc('set_ai_cap', { p, dollars }))); }
 export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
 /* ---------- owner of the house on show ---------- */

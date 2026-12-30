@@ -122,7 +122,7 @@ for (const u of [C, D, X, null]) check('numbers: admin only', !!(await as(u, 'se
 await db.query(`insert into visits (world, person, day) select $1, $2, (now() at time zone 'utc')::date + d from unnest(array[7, 25]) d`, [WA, D]);
 r = (await as(A, 'select numbers() v')).rows?.[0].v; const line = (n) => r?.people.find((p) => p.name === n);
 check('numbers: visits', line('小友')?.houses === 1 && line('小友').visits === 1 && line('小友').days === 1 && line('小友').subscribe && !line('小友').back1, line('小友')); check('numbers: came back', line('丁')?.back1 && line('丁').back4 && !line('丁').subscribe, line('丁'));
-check('numbers: the rest', r.people.length === 3 && r.people[0].admin && r.people[0].brought === 2 && r.people[0].guests === 3 && r.days.length === 28 && r.days[0].joined === 3 && r.days[0].visits === 1, r); check('numbers: no words, no ids', !JSON.stringify(r).includes('天窗') && !JSON.stringify(r).includes(C) && !JSON.stringify(r).includes('@'));
+check('numbers: the rest', r.people.length === 3 && r.people[0].admin && r.people[0].brought === 2 && r.people[0].guests === 3 && r.days.length === 28 && r.days[0].joined === 3 && r.days[0].visits === 1, r); check('numbers: no words, no mail', !JSON.stringify(r).includes('天窗') && !JSON.stringify(r).includes('@'));
 // which buttons are used
 const tap = (who, list) => as(who, 'select tapped($1)', [JSON.stringify(list)]);
 await tap(C, [{ area: '主人栏', name: '预约', taps: 0 }, { area: '主人栏', name: '发布台', taps: 3 }]); await tap(C, [{ area: '主人栏', name: '发布台', taps: 2 }]); await tap(D, [{ area: '主人栏', name: '预约', taps: 0 }]); await tap(A, [{ area: '主人栏', name: '预约', taps: 9 }]); await tap(X, [{ area: '主人栏', name: '预约', taps: 9 }]);
@@ -153,6 +153,11 @@ await db.query(`insert into ai_usage values ($1, '2020-01-01', 2000000)`, [C]); 
 check('no negative take', !!(await as(S, 'select ai_take($1, -5)', [C])).err);
 for (const u of [A, C, X, null]) check('members cannot touch the books', !!(await as(u, `select ai_take('${C}', 1)`)).err && !!(await as(u, `select ai_settle('${C}', '${new Date().toISOString().slice(0, 10)}', -1)`)).err && !!(await as(u, 'select * from ai_usage')).err && !!(await as(u, `update ai_usage set used = 0`)).err);
 check('no code: no allowance', !(await left(X)));
+for (const u of [C, D, X, null]) check('limits: admin only', !!(await as(u, `select set_ai_cap('${C}', 50)`)).err && !!(await as(u, `select ai_cap_of('${C}')`)).err && !!(await as(u, 'select * from ai_caps')).err && !!(await as(u, `insert into ai_caps values ('${C}', 9)`)).err);
+check('limits: more for one', (await as(A, `select set_ai_cap('${C}', 5) v`)).rows?.[0].v === 5000000 && (await left(C)).cap === 5000000 && (await left(D)).cap === 2000000); check('limits: they can use it', !!(await take(C, 4900000)) && !(await take(C, 200000)));
+r = (await as(A, 'select numbers() v')).rows[0].v.people.find((p) => p.id === C); check('limits: the admin sees it', r.cap === 5000000 && r.ai_now === 4900000, r);
+await as(A, `select set_ai_cap('${C}', 1)`); check('limits: less stops at once', !(await take(C, 1)) && (await left(C)).cap === 1000000); await as(A, `select set_ai_cap('${C}', null)`); check('limits: the usual one again', (await left(C)).cap === 2000000);
+await as(A, `select set_ai_cap('${C}', 1e9)`); check('limits: never above 100', (await left(C)).cap === 100000000); await as(A, `select set_ai_cap('${C}', null)`); await db.query('delete from ai_usage where member = $1 and used > 4000000', [C]);
 const next = (await as(A, 'select new_invite() c')).rows?.[0].c; check('new code', next && next !== code); check('old code dead', !!(await as(X, `select join_village('${code}', 'x')`)).err);
 // members bring friends only when the admin allows it
 const mine = async (u) => (await as(u, 'select my_invite() v')).rows?.[0].v, E = '00000000-0000-4000-8000-000000000005'; await db.query(`insert into auth.users (id, email) values ($1, '5@x.test')`, [E]);

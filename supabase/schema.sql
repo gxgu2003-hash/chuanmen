@@ -302,7 +302,8 @@ language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.is_admin() then raise exception 'admin only'; end if;
   return jsonb_build_object('today', (now() at time zone 'utc')::date, 'cap', public.ai_cap(), 'member_invites', (select value from public.settings where key = 'member_invites'),
-    'people', (select coalesce(jsonb_agg(jsonb_build_object('name', m.name, 'admin', m.is_admin, 'joined', j.d,
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'name', m.name, 'admin', m.is_admin, 'joined', j.d, 'cap', public.ai_cap_of(m.user_id),
+        'ai_now', (select coalesce(sum(a.used), 0) from public.ai_usage a where a.member = m.user_id and a.month = date_trunc('month', now() at time zone 'utc')::date),
         'house', m.is_admin or exists (select 1 from public.site s where s.world = w.id and s.id = 'house'),
         'stories', (select count(*) from public.posts p where p.world = w.id and p.data -> 'draft' is distinct from 'true'::jsonb) + (select count(*) from public.things t where t.world = w.id and coalesce(t.data ->> 'text', '') <> ''),
         'houses', (select count(distinct v.world) from public.visits v where v.person = m.user_id and v.world <> w.id),
@@ -535,10 +536,24 @@ create table if not exists public.ai_usage (
   used bigint not null default 0 check (used >= 0), primary key (member, month));
 alter table public.ai_usage enable row level security;
 revoke all on public.ai_usage from anon, authenticated;
-create or replace function public.ai_cap() returns bigint language sql immutable set search_path = '' as $$ select 2000000::bigint $$; -- 2 dollars
+create or replace function public.ai_cap() returns bigint language sql immutable set search_path = '' as $$ select 2000000::bigint $$; -- 2 dollars, for everybody the admin gave no other limit
+create table if not exists public.ai_caps (member uuid primary key references public.members (user_id) on delete cascade, cap bigint not null check (cap between 0 and 100000000));
+alter table public.ai_caps enable row level security;
+revoke all on public.ai_caps from anon, authenticated;
+create or replace function public.ai_cap_of(p uuid) returns bigint
+language sql stable security definer set search_path = '' as $$ select coalesce((select cap from public.ai_caps where member = p), public.ai_cap()) $$;
+-- The admin sets the limit of one person, in dollars a month; null: the usual one again.
+create or replace function public.set_ai_cap(p uuid, dollars numeric) returns bigint
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  if dollars is null then delete from public.ai_caps where member = p;
+  else insert into public.ai_caps values (p, round(least(greatest(dollars, 0), 100) * 1000000)) on conflict (member) do update set cap = excluded.cap; end if;
+  return public.ai_cap_of(p);
+end $$;
 create or replace function public.ai_left() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('cap', public.ai_cap(), 'used', coalesce((select used from public.ai_usage where member = auth.uid() and month = date_trunc('month', now() at time zone 'utc')::date), 0))
+  select jsonb_build_object('cap', public.ai_cap_of(auth.uid()), 'used', coalesce((select used from public.ai_usage where member = auth.uid() and month = date_trunc('month', now() at time zone 'utc')::date), 0))
   where public.is_member()
 $$;
 create or replace function public.ai_take(p_member uuid, p_amount bigint) returns date
@@ -547,15 +562,15 @@ declare m date := date_trunc('month', now() at time zone 'utc')::date; got date;
 begin
   if p_amount is null or p_amount <= 0 then raise exception 'bad amount'; end if;
   insert into public.ai_usage (member, month) values (p_member, m) on conflict do nothing;
-  update public.ai_usage set used = used + p_amount where member = p_member and month = m and used + p_amount <= public.ai_cap() returning month into got;
+  update public.ai_usage set used = used + p_amount where member = p_member and month = m and used + p_amount <= public.ai_cap_of(p_member) returning month into got;
   return got;
 end $$;
 create or replace function public.ai_settle(p_member uuid, p_month date, p_change bigint) returns void
 language sql security definer set search_path = '' as $$
   update public.ai_usage set used = greatest(used + p_change, 0) where member = p_member and month = p_month
 $$;
-revoke execute on function public.ai_cap(), public.ai_left(), public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) from public, anon, authenticated;
-grant execute on function public.ai_left() to authenticated;
+revoke execute on function public.ai_cap(), public.ai_cap_of(uuid), public.set_ai_cap(uuid, numeric), public.ai_left(), public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) from public, anon, authenticated;
+grant execute on function public.ai_left(), public.set_ai_cap(uuid, numeric) to authenticated;
 grant execute on function public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) to service_role;
 
 -- ---------- people who are here at the same time (js/live.js) ----------

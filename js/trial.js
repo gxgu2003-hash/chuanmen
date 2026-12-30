@@ -110,7 +110,7 @@ export async function trialClient(sb) {
     from: (table) => { const q = new Ask(sb, table), run = q.run.bind(q); q.run = async () => { await who(); return run(); }; return q; },
     async rpc(name, args) {
       if (name in quiet) return { data: quiet[name], error: null };
-      if (['join_village', 'new_invite', 'set_member_invites'].includes(name)) return refuse('trial');
+      if (['join_village', 'new_invite', 'set_member_invites', 'set_ai_cap'].includes(name)) return refuse('trial');
       if (name === 'bump_counter') {
         await who();
         const row = (await new Ask(sb, 'counters').eq('world', args.w).eq('key', args.k).maybeSingle()).data, value = Number(row?.value || 0) + 1;

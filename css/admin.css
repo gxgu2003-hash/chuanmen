@@ -131,6 +131,9 @@
 .nm-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
 .nm-goal.ok .nm-bar i { background: #4f9a5b; }
 .nm-may { width: auto; }
+.nm-ai { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.nm-ai b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nm-ai .muted { font-size: 13px; }
+.nm-ai label { display: flex; align-items: center; gap: 4px; } .nm-cap { width: 84px; text-align: right; }
 .nm-kind { margin: 10px 0; }
 .nm-kind summary { cursor: pointer; padding: 8px 0; line-height: 1.5; }
 .nm-table { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
