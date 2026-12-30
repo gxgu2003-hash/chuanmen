@@ -40,7 +40,15 @@ export function sharePost(post, title) {
   if (content.closedPlace(post)) return toast('这条在私密的场景里，别人打不开。先在下面那一排把场景设成公开', 6000);
   return send(content.shareUrl(post), title || T`${content.ownerName()}的家`, '链接复制好了。谁点开都会直接看到这条，关掉还能在你家逛');
 }
+// The link to my house brings my own invitation along while I have places left, so whoever opens it can also sign up. Asked for beforehand: a
+// browser only copies or shares right after the tap.
+let mine = null;
+export const readyShare = () => content.invite().then((i) => { mine = i?.uses_left > 0 ? i : null; }).catch((e) => console.warn('invite', e));
 export function shareHouse() {
   if (!content.anyOpen()) return toast('你的场景现在都是私密的，别人进来什么也看不到。先在下面那一排把一个设成公开', 6000);
-  return send(content.shareUrl(), T`${content.ownerName()}的家`, '链接复制好了。没有账号的人也能进来逛公开的场景');
+  const url = new URL(content.shareUrl());
+  if (mine) url.searchParams.set('code', mine.code);
+  const done = send(url.href, T`${content.ownerName()}的家`, mine ? T`链接复制好了。不用账号就能逛，也能用它注册，还能注册 ${mine.uses_left} 位` : '链接复制好了。没有账号的人也能进来逛公开的场景');
+  readyShare(); // somebody may have signed up meanwhile
+  return done;
 }

@@ -323,6 +323,7 @@ export const EN = {
   '这个月 {}，一共 {}。第一轮最多花 ${}，每人每月上限 {}。': '{} this month, {} in all. At most ${} in the first round; {} per person and month.',
   '这样不花串门的 AI 额度。搭得不满意，让你的 AI 改了再贴一次。': 'This does not use your AI allowance here. Not happy with it? Let your AI change it and paste again.',
   '这里没有反馈。': 'No feedback here.',
+  '链接复制好了。不用账号就能逛，也能用它注册，还能注册 {} 位': 'Link copied. Anybody can look around without an account, or use it to sign up. {} places left',
   '邀请名额用完了': 'No invitations left',
   '（你）': ' (you)',
   '楼梯': 'Stairs', '木楼梯': 'Wooden stairs', '白楼梯': 'White stairs', '旋转楼梯': 'Spiral stairs', '点一下上楼': 'Tap to go upstairs', '点一下下楼': 'Tap to go downstairs',
