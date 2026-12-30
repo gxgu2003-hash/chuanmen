@@ -1,0 +1,8 @@
+/* little tips while one waits (js/tips.js) */
+.wait-tip { display: grid; justify-items: center; gap: 6px; width: min(340px, 100%); min-height: 92px; align-content: start; margin: 0 auto; padding: 8px 6px; border: 0; background: none; color: inherit; font: 400 15px/1.65 var(--font-body); text-align: center; text-wrap: balance; cursor: pointer; }
+.wait-tip[hidden] { display: none; }
+.wait-tip small { padding: 2px 10px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); font-size: 12px; font-weight: 600; }
+.wait-tip span { animation: wait-tip .5s ease both; }
+.wait-page { display: grid; justify-items: center; padding: 12vh 20px 0; animation: wait-tip .4s ease .5s both; }
+@keyframes wait-tip { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wait-tip span, .wait-page { animation: none; } }
