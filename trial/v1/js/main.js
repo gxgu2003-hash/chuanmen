@@ -1,0 +1,1087 @@
+// Main page: renderer, camera, light by time of day, hover/click, the little me, cats, thoughts, notes,
+// visitor/owner mode, language. Small visitor interactions (petting, waving, watering) live in play.js.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as content from './content.js';
+import { OBJECTS, registerRoom, registerHouse, registerScenes } from './objects.js';
+import { buildWorld } from './world.js';
+import { buildStudio, STUDIO_ORIGIN } from './studio.js';
+import { buildOffice, OFFICE_ORIGIN } from './office.js';
+import { ORIGINAL, housePlan } from './house.js';
+import { createPanel } from './ui.js';
+import { createAvatar } from './avatar.js';
+import { createPlay } from './play.js';
+import { T, t as tr, applyDom, isEn, setLang, field, autoText, learn } from './i18n.js';
+import { objName, objHint } from './objects.js';
+import { bakeStatic } from './kit.js';
+import { esc } from './dom.js';
+import { showNeighbours } from './neighbours.js';
+import { localNow, activityAt, AT_DESK } from './schedule.js';
+import { createJoined } from './joined.js';
+import { MAX_FLOORS } from './floors.js';
+import { tapped } from './clicks.js';
+import { cutWalls } from './walls.js';
+import { mountAccount } from './account.js';
+import { mountInbox } from './inbox.js';
+import { lookFor } from './comments.js';
+import { mountGuest, welcomeGuest, shareScene, readyShare } from './guest.js';
+import { createThings3D } from './things-3d.js';
+import { placeInfo } from './things.js';
+import * as unlock from './unlock.js';
+import { createNoteFinder } from './find-note.js';
+import { createRoomEditor } from './room-editor.js';
+import { createTalkCard } from './idea-talk.js';
+import { PETS, COTTAGE } from './pets.js';
+import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
+import { labelOf, textOf } from './post-model.js';
+import { createSceneBar } from './scenes.js';
+import { createRemake } from './remake.js';
+import { showAvatarSetup } from './avatar-setup.js';
+import { createDusk, createArrival, lightAt } from './dusk.js';
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function toast(msg, ms = 2600) {
+  const el = $('#toast');
+  el.textContent = T(msg); el.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms);
+}
+
+/* ---------------- data + mode ---------------- */
+// posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
+const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
+let play = null; // game layer (play.js), created at boot
+const owner = () => content.isOwner();
+const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
+document.getElementById('lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
+async function reload() {
+  const [s, p, i, th, room] = await Promise.all([content.loadSite(), content.loadPosts(), content.loadIdeas(), content.loadThings(),
+    content.loadRoom().catch((e) => { console.warn('room', e); return data.room; })]);
+  const { open, locked } = unlock.split(p, s, { owner: owner() });
+  Object.assign(data, { site: s, allPosts: p, posts: open, lockedPosts: locked, ideas: i, things: th });
+  if (things3d) things3d.update(th);
+  avatar.setLook(s.look);
+  data.room = room;
+  if (!editor.isOpen()) showRoom(room);
+  learnNames();
+}
+// Names and titles in the language this reader does not read: once translated, every list, tooltip and button shows them (i18n.js: learn).
+function learnNames() {
+  const { site, allPosts, things, room } = data;
+  learn([site.title, site.bio, ...allPosts.flatMap((p) => [labelOf(p), textOf(p).text.slice(0, 60), ...(p.tags || [])]), ...things.map((t) => t.name), ...Object.values(room?.content || {}).flatMap((c) => [c?.name, c?.hint]),
+    ...(room?.added || []).map((a) => a?.name), ...scenes.list.map((s) => s.name)]).then((news) => { if (news) sceneBar.paint(); }).catch(() => {});
+}
+// A visitor earned an earlier story (a return visit, a note they left …): tell them, and show it on the scroll.
+function storyEvent(type, text = '') {
+  const p = unlock.trigger(type, { posts: data.allPosts, site: data.site, text });
+  if (!p) return;
+  const { open, locked } = unlock.split(data.allPosts, data.site, { owner: owner() });
+  Object.assign(data, { posts: open, lockedPosts: locked });
+  setTimeout(() => toast(tr('story.unlocked'), 5000), type === 'visit' ? 2500 : 3800);
+}
+
+// Whose house this is, and the way to the others.
+$('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
+$('#nav-visit').hidden = !content.isCloud() || content.isGuest();
+$('#nav-visit').addEventListener('click', showNeighbours);
+if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
+else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
+function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
+if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
+// Somebody who came with an invitation looks around here first; their own house is one tap away.
+if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
+$('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
+
+/* ---------------- renderer + camera ---------------- */
+const host = $('#scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+// Sharp on phones (their screens are 2–3× dense); capped at 2 so it stays smooth.
+const MAX_DPR = Math.min(devicePixelRatio || 1, 2);
+renderer.setPixelRatio(MAX_DPR);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 140);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 2.5; controls.maxDistance = 24;
+controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.32;
+controls.screenSpacePanning = false;
+
+const VIEWS = {
+  home:   { target: [1.8, 0.75, 3.2], offset: [7.6, 6.5, 8.5] },
+  garden: { target: [1.9, -0.1, 9.2], offset: [4.6, 5.6, 6.4] },
+  studio: { target: [STUDIO_ORIGIN.x + 2.3, 0.6, STUDIO_ORIGIN.z + 2.0], offset: [5.4, 7.4, 7.0] },
+  office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
+};
+let houseSize = null; // set in showRoom
+function viewPose(name) {
+  const v = VIEWS[name], s = houseSize;
+  const t = new THREE.Vector3(...v.target);
+  let narrow = innerWidth / innerHeight < 0.8 ? 1.45 : 1;
+  if (s) {
+    const [w0, l0] = housePlan.extent(ORIGINAL), [w, l] = world.room.plan.extent(s);
+    if (name === 'home') { // a bigger house is seen from further away, a single room from nearer
+      t.x += (w - w0) / 2; t.z += (l - l0) / 2;
+      narrow *= Math.max(world.own ? 0.6 : 1, w / w0, l / l0);
+    }
+    if (name === 'home' && near.links().length) { t.addScaledVector(near.lean(), 1.7); narrow *= 1.3; } // the place next door is in the picture too
+    if (name === 'home' && near.stands()) { t.y -= 0.7; narrow *= 1.2; } // upstairs: a little of the house below
+    if (name === 'garden') t.z += l - l0;
+  }
+  if (name === 'studio' && studio) {
+    const a = studio.room.size, o = studio.room.plan.original;
+    t.x += (a.w - o.w) / 2; t.z += (a.d - o.d) / 2; narrow *= Math.max(1, a.w / o.w, a.d / o.d);
+  }
+  return { target: t, pos: t.clone().add(new THREE.Vector3(...v.offset).multiplyScalar(narrow)) };
+}
+const askedView = new URLSearchParams(location.search).get('v');
+let currentView = 'home', studio = null; // the studio is built below
+{ const p = viewPose('home'); camera.position.copy(p.pos); controls.target.copy(p.target); }
+
+let fly = null;
+function flyTo(target, pos, ms = 900, done) {
+  arrival?.stop();
+  fly = { t0: performance.now(), ms, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target.clone(), toP: pos.clone(), done };
+  controls.enabled = false;
+}
+function stepFly(now) {
+  if (!fly) return;
+  const k = ease(clamp((now - fly.t0) / fly.ms, 0, 1));
+  controls.target.lerpVectors(fly.fromT, fly.toT, k);
+  camera.position.lerpVectors(fly.fromP, fly.toP, k);
+  if (k >= 1) { const d = fly.done; fly = null; controls.enabled = true; d && d(); }
+}
+
+/* ---------------- lights ---------------- */
+const dusk = createDusk(scene, () => new THREE.Vector3(2.2, 0, 3)); // sky, haze, fireflies (dusk.js)
+const hemi = new THREE.HemisphereLight('#fff6e6', '#7d6a58', 1.6); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff0d8', 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 0.5, far: 44 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+/* ---------------- world: home + garden, studio, office ---------------- */
+// Which house stands here. Never guess: with the wrong house on show, saving the room would mix the two up.
+async function surely(load) {
+  for (let i = 0; ; i++) {
+    try { return await load(); } catch (e) {
+      console.warn('house', e);
+      if (i === 1) toast('网络不太好，正在再试…', 6000);
+      await new Promise((r) => setTimeout(r, Math.min(8000, 800 * 2 ** i)));
+    }
+  }
+}
+const scenes = await surely(content.loadScenes), house = await surely(content.loadHouse);
+const extra = content.sceneId();                              // one of the added scenes, or '' for the house itself
+const homePlaces = content.placesOf(scenes), places = extra ? ['home'] : homePlaces; // what this page can show
+const closed = !extra && !places.includes('home');            // the house itself is private; its garden or studio is not
+const hasScene = (id) => places.includes(id);
+registerScenes(extra, await Promise.all([{ id: '', name: tr('scene.home') }, ...scenes.list].map(async (s) => ({ ...s, room: s.id === extra ? null : await content.loadRoom(s.id).catch(() => null) }))), homePlaces);
+registerHouse({ ...house, scenes: places });
+const world = buildWorld(scene, { posts: [], house, yard: hasScene('garden'), closed });
+studio = buildStudio(scene);
+const office = buildOffice(scene);
+studio.root.visible = hasScene('studio'); office.root.visible = hasScene('office');
+const placeId = extra || 'home', near = createJoined(scene, world, content.loadPlace, [studio.root, office.root]);
+const areas = [world, studio, office];
+const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
+function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
+const opens = (it) => it.room.objectOf(it); // the object a piece opens, or null
+const allPieces = () => rooms.flatMap((r) => [...r.items.values()]);
+const allWalls = () => areas.flatMap((a) => a.walls); // walls inside a room come and go
+const floors = content.floorsOf(scenes, placeId); // the floors under this one, and the one on top (floors.js)
+const hotspots = areas.flatMap((a) => a.hotspots);
+const spots = Object.assign({}, ...areas.map((a) => a.spots));
+const things3d = createThings3D(Object.assign({}, ...areas.map((a) => a.slots || {})));
+const anim = areas.flatMap((a) => a.anim);
+const windows = areas.flatMap((a) => a.windows);
+const lampLights = world.lamps.map((l) => { // only the house lamps: every point light costs on every pixel
+  const p = new THREE.PointLight(l.color, 0, 4.5, 2);
+  p.position.copy(l.pos); p.userData.power = l.power; p.userData.lamp = l; scene.add(p);
+  return p;
+});
+
+const hsById = new Map();
+for (const h of hotspots) {
+  if (!hsById.has(h.id) || h.group.userData.primary) hsById.set(h.id, h.group);
+  h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; });
+}
+// What opens can be changed in 编辑房间 (room.js: objectOf). For one object: every group on show that opens it, the main one first.
+function groupsOf(id) {
+  const out = [], pieces = allPieces();
+  for (const h of hotspots) {
+    if (h.id !== id) continue;
+    const it = pieceOf(h.group);
+    if (h.group.userData.holder ? !pieces.some((p) => p.hs === id && opens(p) === id) : it ? opens(it) !== id : world.room.isClosed(id)) continue;
+    if (h.group === hsById.get(id)) out.unshift(h.group); else out.push(h.group);
+  }
+  for (const it of pieces) if (!it.hs && opens(it) === id) out.push(it.body);
+  return out;
+}
+const groupOf = (id) => groupsOf(id)[0] || hsById.get(id) || null;
+function objectAt(mesh) { // the object a mesh opens, or null
+  const it = pieceOf(mesh);
+  if (it) return opens(it);
+  const id = mesh.userData.hs;
+  return id && !world.room.isClosed(id) ? id : null;
+}
+// merge everything that never moves or gets clicked into a few big meshes (much less work per frame)
+for (const a of areas) bakeStatic(a.root);
+for (const r of rooms) r.bake(); // each piece of furniture on its own, so it can still be moved
+for (const h of hotspots) bakeStatic(h.group);          // inside each clickable thing too (moving parts are marked noBake)
+for (const w of allWalls()) { bakeStatic(w.full); bakeStatic(w.stub); }
+for (const h of hotspots) h.group.traverse((o) => { if (o.isMesh) o.userData.hs = h.id; }); // merged meshes need their tag too
+// tiny things do not need to cast shadows (each shadow caster is drawn a second time)
+for (const a of areas) a.root.traverse((o) => {
+  if (!o.isMesh || !o.castShadow) return;
+  if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+  if (o.geometry.boundingSphere.radius * o.getWorldScale(new THREE.Vector3()).x < 0.12) o.castShadow = false;
+});
+// hover/click only needs to test things you can actually interact with
+const clickables = [];
+for (const a of areas) a.root.traverse((o) => { if (o.userData.hotspot || o.userData.play) clickables.push(o); });
+
+/* ---------------- the little me ---------------- */
+const avatar = createAvatar();
+scene.add(avatar.group);
+
+/* ---------------- panel ---------------- */
+let returnPose = null;
+const panel = createPanel({
+  findHotspot: groupOf,
+  data,
+  reload,
+  extraCtx: () => ({ startPlacing, lockedPosts: data.lockedPosts }),
+  onClose: () => { if (returnPose) { flyTo(returnPose.target, returnPose.pos, 700); returnPose = null; } },
+});
+
+function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
+  const g = groupOf(id);
+  if (!g || !visibleChain(g)) return open(); // put away (编辑房间): its stories still open
+  const box = new THREE.Box3().setFromObject(g);
+  if (box.isEmpty()) return open();
+  const c = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()).length();
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const dist = clamp(size * 2.2, 1.6, 5);
+  returnPose = returnPose || { target: controls.target.clone(), pos: camera.position.clone() };
+  bounce(g);
+  flyTo(c, c.clone().add(dir.multiplyScalar(dist)), 650, open);
+}
+
+const bounces = [];
+function bounce(g) { bounces.push({ g, t0: performance.now(), s: g.scale.clone() }); }
+function stepBounces(now) {
+  for (let i = bounces.length - 1; i >= 0; i--) {
+    const b = bounces[i], k = (now - b.t0) / 450;
+    if (k >= 1) { b.g.scale.copy(b.s); bounces.splice(i, 1); continue; }
+    const s = 1 + Math.sin(k * Math.PI) * 0.12 * (1 - k);
+    b.g.scale.set(b.s.x * s, b.s.y * (1 + (s - 1) * 1.3), b.s.z * s);
+  }
+}
+
+/* ---------------- hover / click ---------------- */
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+let pointer = null, hovered = null, downAt = null, needHover = false;
+const tip = $('#tip');
+
+function visibleChain(o) { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; }
+function pick(clientX, clientY, roots, accept = () => true) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects(roots, true);
+  return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
+}
+let openedPieces = []; // plain furniture I made clickable
+const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
+
+function highlight(id, on) {
+  for (const g of groupsOf(id)) {
+    g.traverse((o) => {
+      if (!o.isMesh || o.userData.screen || !o.material.emissive) return;
+      if (!o.userData.ownMat) { o.material = o.material.clone(); o.userData.ownMat = true; o.userData.em0 = o.material.emissive.getHex(); o.userData.ei0 = o.material.emissiveIntensity; }
+      o.material.emissive.setHex(on ? 0xffa64d : o.userData.em0);
+      o.material.emissiveIntensity = on ? 0.32 : o.userData.ei0;
+    });
+  }
+}
+
+function hoverTarget(hit) {
+  if (!hit) return null;
+  const o = hit.object;
+  if (o.userData.thing) { // a photo card on a shelf
+    const it = pieceOf(o);
+    return it && !opens(it) ? null : { kind: 'thing', id: o.userData.thing };
+  }
+  const id = objectAt(o);
+  if (id) return { kind: 'hs', id };
+  for (let n = o; n; n = n.parent) {
+    if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
+    if (n.userData.note) return { kind: 'note', id: n.userData.note };
+    if (n.userData.play) return { kind: 'play', id: n.userData.play };
+    if (n === avatar.group) return { kind: 'me' };
+  }
+  return null;
+}
+
+// The place next door, when it is what one sees there.
+function nextDoor(x, y) {
+  if (!near.roots().length && !floors.above) return null;
+  const o = pick(x, y, [world.root, studio.root, office.root, ...near.roots()])?.object;
+  if (o && floors.above && world.room.pieceOf(o)?.kind === 'stairs') return { kind: 'next', id: floors.above.id, how: '点一下上楼' };
+  const id = near.at(o);
+  return id && { kind: 'next', id, how: floors.below.includes(id) ? '点一下下楼' : '' };
+}
+const placeName = (id) => scenes.list.find((s) => s.id === id)?.name || tr('scene.' + id);
+function goNext(id) {
+  const leave = () => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); };
+  const to = floors.above?.id === id ? controls.target.clone().setY(world.room.plan.bounds(world.room.size).h) : near.middle(id);
+  flyTo(to, camera.position.clone().add(to).sub(controls.target), 600, leave);
+}
+function updateHover() {
+  if (!pointer || fly || panel.isOpen() || placing || editor.isOpen()) { setHover(null); return; }
+  setHover(pickTarget(pointer.x, pointer.y) || nextDoor(pointer.x, pointer.y));
+}
+function setHover(t) {
+  const key = t ? t.kind + (t.id ?? t.i ?? '') : null;
+  if (key === (hovered && hovered.key)) { if (t) placeTip(); return; }
+  if (hovered && hovered.kind === 'hs') highlight(hovered.id, false);
+  hovered = t ? { ...t, key } : null;
+  document.body.classList.toggle('hovering', !!t);
+  if (!t) { tip.hidden = true; return; }
+  if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
+  if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
+  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
+  if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
+  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
+  tip.hidden = matchMedia('(hover: none)').matches;
+  placeTip();
+}
+function placeTip() { if (pointer) { tip.style.left = pointer.x + 'px'; tip.style.top = pointer.y + 'px'; } }
+
+renderer.domElement.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; needHover = true; if (placing) movePlacing(e); });
+renderer.domElement.addEventListener('pointerleave', () => { pointer = null; setHover(null); });
+renderer.domElement.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 6) return;
+  downAt = null;
+  if (editor.isOpen()) return editor.tap(e);
+  if (placing) return confirmPlacing(e);
+  const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
+  if (!t) return;
+  if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
+  if (t.kind === 'next') goNext(t.id);
+  if (t.kind === 'hs') focusAndOpen(t.id);
+  if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
+  if (t.kind === 'cat') reactCat(t.i);
+  if (t.kind === 'note') openNote(t.id);
+  if (t.kind === 'play' && t.id === 'water') play.water();
+  if (t.kind === 'me') { play.wave(); sayHi(); }
+});
+
+/* ---------------- wall cutaway ---------------- */
+let arrival = null; // the way in (dusk.js), set at boot
+const updateWalls = () => { cutWalls(allWalls(), camera); near.cut(camera); };
+
+/* ---------------- time of day ---------------- */
+let preview = null; // { minutes, weekday } while scrubbing the clock
+function nowLocal() {
+  if (preview) return { minutes: preview.minutes, weekday: preview.weekday, hour: preview.minutes / 60 };
+  return localNow(data.site.timezone || 'America/Los_Angeles');
+}
+function applyTime(h) {
+  const l = lightAt(h), night = l.night;
+  const sky = $('#sky');
+  sky.style.setProperty('--sky-top', '#' + l.top.getHexString());
+  sky.style.setProperty('--sky-bottom', '#' + l.low.getHexString());
+  hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below);
+  sun.intensity = l.strong; sun.color.copy(l.sun);
+  dusk.set(l, world.around() !== 'grass');
+  const ang = ((h - 6) / 12) * Math.PI;
+  const t = controls.target;
+  sun.position.set(t.x - Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, t.z - 5);
+  if (night > 0.6) sun.position.set(t.x + 5, 10, t.z - 6);
+  sun.target.position.copy(t);
+  for (const l of lampLights) l.intensity = l.userData.lamp.off ? 0 : l.userData.power * 4.5 * night;
+  for (const w of [...windows, ...near.windows()]) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
+  for (const b of world.bulbs) b.material.emissiveIntensity = 1.4 * night;
+  document.body.classList.toggle('night', night > 0.5);
+}
+
+/* ---------------- where the little me is ---------------- */
+let currentAct = { id: 'desk', label: '' };
+function placeMe() {
+  const { minutes, weekday } = nowLocal();
+  let act = activityAt(minutes, weekday);
+  const put = act.spot === 'garden' ? 'garden' : act.scene;
+  if ((put !== 'home' && !hasScene(put)) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
+  currentAct = act;
+  const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
+  const spot = away ? null : spots[act.spot];
+  avatar.group.visible = !!spot && !editor.isOpen();
+  world.guitarMesh.visible = act.id !== 'guitar';
+  if (spot) {
+    avatar.group.position.copy(spot.pos);
+    avatar.group.rotation.y = spot.rotY || 0;
+    if (avatar.pose !== spot.pose) avatar.setPose(spot.pose);
+  }
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0'), mm = String(minutes % 60).padStart(2, '0');
+  // what the owner is doing in a private place is private too
+  $('#status-text').textContent = !owner() && !homePlaces.includes(sceneOfAct()) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), tr('act.' + act.id))}`;
+}
+function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
+$('#status').addEventListener('click', () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); });
+
+/* ---------------- thought bubbles: how often is set in the 发布台 (content.js thoughtTimes) ---------------- */
+const THOUGHT_STAYS = 10000;
+const thoughtGap = () => (content.thoughtTimes(data.site).every || Infinity) * 60000;
+const bubble = $('#thought');
+let bubbleIdea = null, bubbleUntil = 0, nextBubble = Infinity, // set at boot
+  bubbleMode = '';
+function bubbleText(text, more) {
+  bubble.textContent = text;
+  const m = document.createElement('small'); m.className = 'th-talk'; m.textContent = more;
+  bubble.append(m);
+}
+function showThought() {
+  if (!avatar.group.visible || !data.ideas.length) return;
+  const others = data.ideas.filter((i) => i.id !== bubbleIdea?.id); // not the same one twice in a row
+  bubbleIdea = (others.length ? others : data.ideas)[Math.floor(Math.random() * (others.length || data.ideas.length))];
+  const t = field(bubbleIdea, 'text').text;
+  const short = (s) => (s.length > (isEn ? 40 : 18) ? s.slice(0, isEn ? 40 : 18) + '…' : s);
+  bubbleMode = 'peek';
+  bubble.classList.remove('open');
+  const icon = currentAct.id === 'sleep' ? '💤 ' : '💭 ';
+  bubbleText(icon + short(t), tr('thought.open'));
+  if (!field(bubbleIdea, 'text').mine) autoText(t).then((o) => { if (o && bubbleMode === 'peek') bubbleText(icon + short(o), tr('thought.open')); });
+  bubble.hidden = false;
+  bubbleUntil = performance.now() + THOUGHT_STAYS;
+  avatar.look(THOUGHT_STAYS);
+}
+function sayHi() {
+  bubbleMode = 'hi';
+  bubble.classList.remove('open');
+  bubble.innerHTML = currentAct.id === 'sleep' ? tr('hi.sleep') : tr('hi')[Math.floor(Math.random() * 3)];
+  bubble.hidden = false;
+  bubbleUntil = performance.now() + 2600;
+}
+bubble.addEventListener('click', () => {
+  if (!['peek', 'answer'].includes(bubbleMode) || !bubbleIdea) return;
+  bubble.hidden = true;
+  openTalk(bubbleIdea);
+});
+// The whole thought, and the conversation about it.
+const talk = createTalkCard({ onClose: () => paintDoor(true) });
+const openTalk = (idea) => talk.open(idea);
+// The way into my inner world (ideas.html). It is in the top bar for me, and for a visitor once I have answered ten of
+// their replies (content.js innerDoor); the first time, a card tells them.
+async function paintDoor(invite = false) {
+  const door = await content.innerDoor().catch((e) => { console.warn('door', e); return { open: owner() }; });
+  $('#nav-mind').hidden = !door.open;
+  if (!invite || !door.open || owner() || content.wasInvited() || panel.isOpen() || talk.isOpen() || placing) return;
+  content.setInvited();
+  $('#invite').hidden = false;
+}
+$('#invite [data-no]').addEventListener('click', () => { $('#invite').hidden = true; });
+// A visitor whose reply I answered: she tells them.
+async function tellAnswers() {
+  if (owner() || !avatar.group.visible || panel.isOpen() || talk.isOpen()) return;
+  const [a] = await content.newAnswers().catch(() => []);
+  const idea = a && data.ideas.find((i) => i.id === a.ideaId);
+  if (!idea) return paintDoor(true);
+  bubbleIdea = idea; bubbleMode = 'answer';
+  bubble.classList.remove('open');
+  bubbleText('💬 ' + tr('thought.answered'), tr('thought.see'));
+  bubble.hidden = false;
+  bubbleUntil = performance.now() + 20000;
+  nextBubble = Math.max(nextBubble, bubbleUntil + 15000);
+}
+function stepBubble(now) {
+  const busy = panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing;
+  if (now > nextBubble) {
+    if (busy) nextBubble = now + 4000; // wait until they are back in the room
+    else { nextBubble = now + thoughtGap(); if (bubble.hidden) showThought(); }
+  }
+  if (bubble.hidden || busy || !avatar.group.visible) { cue.hidden = true; if (busy || !avatar.group.visible) bubble.hidden = true; return; }
+  const p = avatar.headPos().project(camera), behind = p.z > 1;
+  const x = ((p.x + 1) / 2) * innerWidth, y = ((1 - p.y) / 2) * innerHeight;
+  const away = behind || x < 10 || x > innerWidth - 10 || y < 60 || y > innerHeight - 20;
+  if (away && bubbleMode !== 'hi') { // she has something to say but is out of sight: point to her, and keep it until they have seen it
+    bubbleUntil = now + THOUGHT_STAYS;
+    nextBubble = Math.max(nextBubble, bubbleUntil + 15000);
+    pointAt(behind ? innerWidth - x : x, behind ? innerHeight * 2 : y); // behind the camera: down and to the mirrored side
+  } else cue.hidden = true;
+  if (now > bubbleUntil) { bubble.hidden = true; return; }
+  bubble.style.visibility = away ? 'hidden' : '';
+  bubble.style.left = x + 'px';
+  bubble.style.top = y + 'px';
+}
+// The "!" at the edge of the screen, with its tip towards her. Tapping it takes them there.
+const cue = $('#thought-cue');
+function pointAt(x, y) {
+  const phone = innerWidth <= 760, side = 52, top = phone ? 124 : 96, bottom = innerHeight - (owner() && phone ? 200 : 104);
+  const cx = innerWidth / 2, cy = (top + bottom) / 2, dx = x - cx, dy = y - cy;
+  const k = Math.min(1, (cx - side) / Math.max(1, Math.abs(dx)), (bottom - top) / 2 / Math.max(1, Math.abs(dy)));
+  cue.style.left = cx + dx * k + 'px';
+  cue.style.top = cy + dy * k + 'px';
+  cue.style.setProperty('--turn', Math.atan2(dy, dx) + 'rad');
+  cue.hidden = false;
+}
+cue.addEventListener('click', () => {
+  const name = sceneOfAct(), v = viewPose(name), head = avatar.headPos();
+  currentView = name; paintScenes(); finder.clear();
+  returnPose = null;
+  flyTo(head, head.clone().add(v.pos.sub(v.target).multiplyScalar(0.7)), 1200);
+});
+
+/* ---------------- cats ---------------- */
+const cats = []; // the pets that are out now (pets.js); the list follows the layout
+function syncCats() {
+  if (cats.length === world.cats.length && cats.every((c, i) => c.g === world.cats[i])) return;
+  for (const c of cats) clickables.splice(clickables.indexOf(c.g), 1);
+  cats.splice(0, cats.length, ...world.cats.map((g, i) => {
+    g.userData.cat = i;
+    g.position.set(...world.catSpots[(i * 3) % world.catSpots.length].p);
+    return { g, path: [], wait: 2 + i * 3, sit: true, speed: 0.38, puff: 0, lunge: 0, roll: 0, calmAt: 0 };
+  }));
+  clickables.push(...world.cats);
+}
+syncCats();
+const usualPets = () => (house ? [] : COTTAGE.map((p, i) => ({ ...p, name: data.site.cats?.[i]?.name || '' }))); // until the owner changes the list
+const petKind = (p) => (p.kind === 'own' ? p.animal || 'other' : p.kind);
+function catInfo(i) {
+  const p = cats[i].g.userData.pet, known = !data.room?.pets && data.site.cats?.[i];
+  return { kind: petKind(p), name: p.name || known?.name || PETS[petKind(p)]?.name || '小家伙', personality: known?.personality || (p.shy ? 'shy' : 'friendly') };
+}
+// Places a scared cat runs to (floor level, tucked away)
+const HIDES = world.hides || [{ p: [0.3, 0, 0.75], sit: true }, { p: [2.05, 0, 2.75], sit: true }, { p: [0.95, 0, 5.15], sit: true }];
+function reactCat(i) {
+  const c = cats[i], info = catInfo(i);
+  const r = play.petCat(c.g, T(info.name), info.personality, info.kind);
+  if (r === 'love' || r === 'sniff') { bounce(c.g); c.path = []; c.wait = 4; }
+  if (r === 'roll') { c.path = []; c.wait = 5; c.roll = 2.6; }
+  if (r === 'hiss' || r === 'swipe') {
+    c.puff = 0.6;                                 // fur stands up
+    if (r === 'swipe') c.lunge = 0.25;            // quick swat toward you
+    const far = HIDES.slice().sort((a, b) => new THREE.Vector3(...b.p).distanceTo(c.g.position) - new THREE.Vector3(...a.p).distanceTo(c.g.position))[0];
+    setTimeout(() => { planCat(c, far); c.speed = 1.3; c.wait = 25; c.calmAt = performance.now() + 4000; }, 450);
+  }
+}
+function planCat(c, forced) {
+  const dest = forced || world.catSpots[Math.floor(Math.random() * world.catSpots.length)];
+  const from = c.g.position.clone();
+  const to = new THREE.Vector3(...dest.p);
+  const aisleX = 1.45;
+  const path = [], through = (list) => list.some((p, i) => { const a = i ? list[i - 1] : from; return world.blocked([a.x, a.z], [p.x, p.z]); });
+  if (from.y > 0.05) path.push(new THREE.Vector3(from.x + (aisleX - from.x) * 0.35, 0, from.z));
+  path.push(new THREE.Vector3(aisleX, 0, from.z), new THREE.Vector3(aisleX, 0, to.z));
+  path.push(to.y > 0.05 ? new THREE.Vector3(to.x + (aisleX - to.x) * 0.3, 0, to.z) : to.clone());
+  if (to.y > 0.05) path.push(to.clone());
+  if (!forced && through(path)) { c.path = []; c.wait = 1; return; } // a wall is in the way: somewhere else, in a moment
+  c.path = path; c.sit = !!dest.sit;
+}
+function stepCats(dt, t) {
+  for (const c of cats) {
+    const u = c.g.userData;
+    // little reactions: puffing up, swatting, rolling over
+    if (c.puff > 0) { c.puff -= dt; const k = Math.max(0, c.puff) / 0.6; u.body.scale.set(1 + 0.25 * k, 1 + 0.25 * k, 1 + 0.1 * k); }
+    if (c.lunge > 0) { c.lunge -= dt; u.head.position.z = u.headZ + Math.sin((c.lunge / 0.25) * Math.PI) * 0.08; }
+    if (c.roll > 0) { c.roll -= dt; u.body.rotation.z += ((c.roll > 0.4 ? 1.5 : 0) - u.body.rotation.z) * Math.min(1, dt * 6); }
+    else if (u.body.rotation.z) u.body.rotation.z *= 0.85;
+    if (c.calmAt && performance.now() > c.calmAt) { c.speed = 0.38; c.calmAt = 0; }
+    u.tail.rotation.y = Math.sin(t * (c.path.length ? 6 : 1.6) + c.g.id) * 0.5;
+    if (!c.path.length) {
+      c.wait -= dt;
+      u.body.position.y = 0; if (!(c.puff > 0)) u.body.scale.y = c.sit ? 0.86 : 1;
+      if (c.wait < 0) { planCat(c); c.wait = 6 + Math.random() * 10; }
+      continue;
+    }
+    if (!(c.puff > 0)) u.body.scale.set(1, 1, 1);
+    const p = c.path[0];
+    const d = p.clone().sub(c.g.position);
+    const step = c.speed * dt;
+    if (d.length() <= step) { c.g.position.copy(p); c.path.shift(); continue; }
+    if (Math.abs(d.y) > 0.05) c.g.position.y += Math.sign(d.y) * Math.min(Math.abs(d.y), dt * 2.2);
+    const flat = new THREE.Vector3(d.x, 0, d.z);
+    if (flat.length() > 0.001) {
+      c.g.position.addScaledVector(flat.normalize(), Math.min(step, Math.hypot(d.x, d.z)));
+      c.g.rotation.y = Math.atan2(flat.x, flat.z);
+    }
+    u.body.position.y = Math.abs(Math.sin(t * 12)) * 0.015;
+  }
+}
+
+/* ---------------- sparkles over clickable things (first seconds of a visit) ---------------- */
+const sparkTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'); g.fillStyle = '#fff6d6'; g.strokeStyle = '#f19e4a'; g.lineWidth = 2;
+  g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 5 : 14, a = (i / 8) * Math.PI * 2; g.lineTo(16 + Math.cos(a) * r, 16 + Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const sparkles = new THREE.Group(); scene.add(sparkles);
+function addSparkle(id) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthTest: false }));
+  s.scale.setScalar(0.16); s.userData = { y0: 0, ph: Math.random() * 6, id }; s.renderOrder = 10;
+  sparkles.add(s);
+}
+function placeSparkles() {
+  const ids = new Set([...hsById.keys()].filter((id) => OBJECTS[id]));
+  for (const it of allPieces()) { const id = opens(it); if (id) ids.add(id); }
+  for (const id of ids) if (!sparkles.children.some((s) => s.userData.id === id)) addSparkle(id);
+  for (const s of sparkles.children) {
+    const g = groupsOf(s.userData.id).find(visibleChain), box = new THREE.Box3();
+    if (g) box.setFromObject(g);
+    s.visible = !!g && !box.isEmpty();
+    if (s.visible) s.position.set((box.min.x + box.max.x) / 2, s.userData.y0 = box.max.y + 0.16, (box.min.z + box.max.z) / 2);
+  }
+}
+let sparkUntil = 0; // set at boot: only on a first visit
+function stepSparkles(now) {
+  const on = now < sparkUntil && !arrival?.on && !panel.isOpen() && !editor.isOpen();
+  sparkles.visible = on;
+  if (!on) return;
+  const fade = clamp((sparkUntil - now) / 1500, 0, 1);
+  for (const s of sparkles.children) {
+    s.position.y = s.userData.y0 + Math.sin(now / 400 + s.userData.ph) * 0.04;
+    s.material.opacity = fade * (0.7 + 0.3 * Math.sin(now / 250 + s.userData.ph));
+  }
+}
+
+/* ---------------- visitor notes ---------------- */
+const notesGroup = new THREE.Group(); scene.add(notesGroup);
+function noteMesh(n, ghost = false) {
+  const small = owner() && !n.found && !n.mine;
+  const size = small ? 0.1 : 0.2;
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = n.color || '#ffe27a'; g.fillRect(0, 0, 96, 96);
+  g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(0, 80, 96, 16);
+  if (!small && n.text) {
+    g.fillStyle = '#3a3330'; g.font = '13px sans-serif';
+    let line = '', y = 20;
+    for (const ch of [...n.text]) { if (g.measureText(line + ch).width > 82) { g.fillText(line, 7, y); line = ch; y += 16; if (y > 76) break; } else line += ch; }
+    if (y <= 76) g.fillText(line, 7, y);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide, transparent: ghost, opacity: ghost ? 0.7 : 1 }));
+  const tape = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.45, size * 0.14), new THREE.MeshStandardMaterial({ color: '#f3efe6', transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+  tape.position.set(0, size / 2, 0.001); m.add(tape);
+  const holder = new THREE.Group(); holder.add(m);
+  m.position.z = 0.006;
+  if (ghost) holder.traverse((o) => (o.userData.ghost = true));
+  return holder;
+}
+function orientNote(obj, pos, normal) {
+  obj.position.copy(pos);
+  obj.lookAt(pos.clone().add(normal.clone().normalize()));
+  obj.rotateZ((((pos.x * 13 + pos.z * 7) % 1) - 0.5) * 0.25);
+}
+let drawnNotes = '';
+const notesHere = () => data.notes.filter((n) => (extra ? n.scene === extra : !n.scene || ['home', 'garden', 'studio', 'office'].includes(n.scene)));
+const notesKey = () => JSON.stringify([owner(), data.notes]);
+function drawNotes() {
+  drawnNotes = notesKey();
+  notesGroup.clear();
+  for (const n of notesHere()) {
+    if (!n.pos || !n.normal) continue;
+    const m = noteMesh(n);
+    m.userData.note = n.id;
+    orientNote(m, new THREE.Vector3(...n.pos), new THREE.Vector3(...n.normal));
+    notesGroup.add(m);
+  }
+  paintOwnerBar();
+}
+function openNote(id) { finder.clear(); panel.openObject('notepad', { noteId: id }); }
+const finder = createNoteFinder({
+  el: $('#note-pin'), camera, flyTo, updateWalls, open: openNote,
+  getNotes: notesHere, blockers: areas.map((a) => a.root),
+});
+
+/* ---------------- 编辑房间 (room-editor.js) ---------------- */
+let shownRoom = 'null';
+// Put the furniture where the layout says; everything tied to it (me, cats, lamps, sparkles) follows.
+function showRoom(layout) {
+  const key = JSON.stringify(layout ?? null);
+  if (key === shownRoom) return;
+  shownRoom = key;
+  setHover(null);
+  registerRoom(layout);
+  for (const a of areas) a.setLayout(layout);
+  near.place();
+  syncCats();
+  if (houseSize !== world.room.size) {
+    const start = !houseSize && !play; // still opening the page: start from the right place
+    houseSize = world.room.size;
+    if (start) { const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target); }
+  }
+  openedPieces = allPieces().filter((it) => !it.hs && opens(it)).map((it) => it.body);
+  for (const l of lampLights) l.position.copy(l.userData.lamp.pos);
+  placeSparkles();
+  if (editor.isOpen()) showPets(); else settle();
+}
+function settle() { // nobody is left sitting in the air
+  cats.forEach((c, i) => { c.g.position.set(...world.catSpots[(i * 3) % world.catSpots.length].p); c.path = []; c.wait = 2 + i * 3; });
+  tick(true);
+}
+let petsOut = true;
+const showPets = (on = petsOut) => { petsOut = on; for (const c of cats) c.g.visible = on; };
+const hideForEditing = (on) => { showPets(!on); notesGroup.visible = world.beam.visible = !on; controls.minDistance = on ? 1.4 : 2.5; };
+const roots = areas.map((a) => a.root);
+const stay = (p, n) => () => ({ pos: p.clone(), normal: n.clone() });
+const inScene = (id, title, name, room, more) => ({ id, title, name, room, roots, noteAnchor: (p, n) => room.noteAnchor(p, n) || stay(p, n), ...more });
+for (const it of allPieces()) it.plays = !!it.group.userData.play; // the watering can already does something when clicked
+// 编辑房间 edits the scene on show
+const editable = {
+  home: inScene('home', '编辑房间', '房间', world.room, { noteAnchor: world.noteAnchor }),
+  garden: inScene('garden', '编辑菜园', '菜园', world.garden),
+  studio: inScene('studio', '编辑工作室', '工作室', studio.room),
+  office: inScene('office', '编辑公司', '公司', office.room),
+};
+const editor = createRoomEditor({
+  scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
+  preview: showRoom,
+  save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
+  getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
+  photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
+  joins: {
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
+    now: () => near.links(),
+    free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
+    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
+  },
+  floors: content.isCloud() ? {
+    above: () => floors.above, below: () => floors.below, name: placeName,
+    full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.MAX_SCENES ? '场景已经满了，先删掉一个不要的' : ''),
+    go: (id) => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); },
+    add: async () => {
+      const all = await content.loadScenes(), id = 's' + Date.now().toString(36), { upstairs } = await import('./starter.js');
+      await content.saveOther(id, upstairs(world.room.size, house?.look));
+      const list = [...all.list, { id, name: ['二楼', '三楼'][floors.below.length], on: placeId }];
+      await content.saveScenes({ ...all, list });
+      return id;
+    },
+  } : null,
+  remake: content.isCloud() ? createRemake({ here: extra, scenes, ready: () => !editor.dirty() }) : null,
+  onOpen: (id) => { setHover(null); goView(id); hideForEditing(true); tick(true); },
+  onClose: (id) => { hideForEditing(false); settle(); goView(id); refreshNotes(); },
+});
+placeSparkles();
+if (hasScene(askedView) || closed) { // a link to the garden …
+  currentView = hasScene(askedView) ? askedView : places[0];
+  const p = viewPose(currentView); camera.position.copy(p.pos); controls.target.copy(p.target);
+}
+$('#owner-room').addEventListener('click', () => { if (owner()) editor.start(data.room, currentView); });
+
+let placing = null, ghost = null;
+function startPlacing(draft) {
+  panel.close();
+  placing = draft;
+  ghost = noteMesh({ ...draft, mine: true, found: true }, true);
+  ghost.visible = false; scene.add(ghost);
+  document.body.classList.add('placing');
+  toast(tr('note.place'), 6000);
+}
+function surfaceAt(clientX, clientY) {
+  const hit = pick(clientX, clientY, [world.root, studio.root, office.root]);
+  if (!hit || !hit.face) return null;
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  if (n.dot(ray.ray.direction) > 0) n.negate();
+  return { pos: hit.point.clone().addScaledVector(n, 0.004), normal: n };
+}
+function movePlacing(e) {
+  const s = surfaceAt(e.clientX, e.clientY);
+  ghost.visible = !!s;
+  if (s) orientNote(ghost, s.pos, s.normal);
+}
+async function confirmPlacing(e) {
+  const s = surfaceAt(e.clientX, e.clientY);
+  if (!s) return;
+  const draft = placing;
+  stopPlacing();
+  const scn = extra || (s.pos.x > STUDIO_ORIGIN.x - 1 ? 'studio' : s.pos.x < OFFICE_ORIGIN.x + 4 ? 'office' : hasScene('garden') && s.pos.z > world.room.plan.extent(world.room.size)[1] + 0.2 ? 'garden' : 'home');
+  try {
+    await content.submitNote({ ...draft, pos: s.pos.toArray().map((v) => +v.toFixed(3)), normal: s.normal.toArray().map((v) => +v.toFixed(3)), scene: scn });
+  } catch (err) { console.warn(err); startPlacing(draft); toast(tr('note.fail'), 6000); return; } // keep what they wrote
+  await refreshNotes();
+  toast(tr('note.done'), 3500);
+  storyEvent('story', draft.text);
+}
+function stopPlacing() {
+  placing = null;
+  if (ghost) { scene.remove(ghost); ghost = null; }
+  document.body.classList.remove('placing');
+}
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && placing) { stopPlacing(); toast(tr('cancelled')); } });
+async function refreshNotes() {
+  try { data.notes = await content.loadNotes(); } catch (e) { console.warn(e); data.notes = []; }
+  if (notesKey() !== drawnNotes) drawNotes();
+  paintDoor();
+  finder.sync();
+}
+// A note can be deleted from another page or another phone while the room stays open here:
+// look again when the room comes back into view, and once a minute, so a deleted note also leaves the wall.
+let notesAt = 0;
+function checkNotes(gap) {
+  if (document.hidden || placing || editor.isOpen() || performance.now() - notesAt < gap) return;
+  notesAt = performance.now();
+  refreshNotes().then(tellAnswers);
+}
+document.addEventListener('visibilitychange', () => checkNotes(1500));
+addEventListener('focus', () => checkNotes(1500));
+addEventListener('pageshow', () => checkNotes(1500));
+setInterval(() => checkNotes(55000), 60000);
+
+/* ---------------- visitor / owner mode ---------------- */
+function paintMode() {
+  const on = owner();
+  const modeBox = document.querySelector('.mode');
+  // Only I ever see the 访客/我 switch: when logged in (live site) or on my own computer (local preview).
+  // Visitors get no owner button, no login prompt, nothing to click. I log in from the 发布台 page.
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  if (modeBox) modeBox.hidden = !(content.isCloud() ? content.canBeOwner() : local);
+  document.body.classList.toggle('owner', on);
+  paintScenes();
+  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'owner') === on));
+  paintOwnerBar();
+}
+function paintOwnerBar() {
+  if (!owner()) return;
+  const n = content.noteCounts(), b = content.bookingCounts(), p = content.loadPlay();
+  $('#ob-notes').textContent = n.unfound + n.unread;
+  $('#ob-book').textContent = b.pending;
+  $('#ob-waves').textContent = p.waves;
+}
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', async () => {
+  const want = b.dataset.mode === 'owner';
+  if (want === owner()) return;
+  if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
+  if (want && !content.isCloud() && !confirm(T('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）'))) return;
+  content.setOwner(want);
+  if (visiting || scenes.hidden.length || scenes.list.length) return location.reload(); // what can be seen is different
+  finder.clear();
+  paintMode();
+  await reload();
+  await refreshNotes();
+  panel.refresh();
+  toast(want ? '主人模式：点任何东西都能直接写 ✎' : '现在是访客看到的样子');
+}));
+const visiting = !owner(); // how this page was opened
+$('#owner-waves').addEventListener('click', () => $('#nav-inbox').click()); // who it was stands in the messages
+$('#owner-new').addEventListener('click', () => panel.newPost({}));
+$('#owner-notes').addEventListener('click', () => { // fly to the next note
+  const todo = (n) => !n.found || !n.read, away = notesHere().some(todo) ? null : data.notes.find((n) => todo(n) && !notesHere().includes(n));
+  if (away && (scenes.list.some((s) => s.id === away.scene && !s.off) || (extra && !scenes.list.some((s) => s.id === away.scene)))) { // the next one is in another scene
+    sessionStorage.setItem('cm-find', '1');
+    location.href = content.sceneUrl(scenes.list.some((s) => s.id === away.scene) ? away.scene : '');
+    return;
+  }
+  if (away) return openNote(away.id); // in a scene that is put away
+  const n = finder.next();
+  if (!n) { toast('房间里还没有便签'); return; }
+  if (n.found && n.read) toast('所有便签都找到了，带你再看一遍');
+  returnPose = null;
+  currentView = extra || !n.scene || !hasScene(n.scene) || n.scene === 'home' ? (!extra && hasScene('garden') && n.pos[2] > 6.6 ? 'garden' : 'home') : n.scene;
+  paintScenes();
+});
+
+/* ---------------- scenes ---------------- */
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id) });
+const paintScenes = () => {
+  sceneBar.paint(currentView, owner());
+  $('#owner-room').textContent = T(editable[currentView].title);
+};
+function goView(name) {
+  if (!VIEWS[name] || !hasScene(name)) return;
+  currentView = name;
+  paintScenes();
+  finder.clear();
+  const p = viewPose(name);
+  returnPose = null;
+  flyTo(p.target, p.pos, 1100);
+}
+document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+  const id = b.dataset.open;
+  const scn = OBJECTS[id]?.scene;
+  if (scn && scn !== 'home' && VIEWS[scn] && currentView !== scn) { goView(scn); setTimeout(() => focusAndOpen(id), 1150); }
+  else focusAndOpen(id);
+}));
+
+/* ---------------- clock preview ---------------- */
+const pop = $('#clock-pop'), range = $('#clock-range'), out = $('#clock-out'), wk = $('#clock-weekend');
+const showClock = () => { const m = +range.value; out.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+$('#clock-btn').addEventListener('click', () => {
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) { const n = nowLocal(); range.value = n.minutes; wk.checked = n.weekday === 0 || n.weekday === 6; showClock(); }
+});
+range.addEventListener('input', () => { preview = { minutes: +range.value, weekday: wk.checked ? 6 : 3 }; showClock(); tick(true); });
+wk.addEventListener('change', () => { preview = { minutes: +range.value, weekday: wk.checked ? 6 : 3 }; tick(true); });
+$('#clock-live').addEventListener('click', () => { preview = null; pop.hidden = true; tick(true); });
+
+/* ---------------- loop ---------------- */
+// Keep the picture's proportions right whenever the screen changes size — including turning a phone.
+// Phones report the new size a moment after rotating, so we watch the element itself and check again shortly after.
+function resize() {
+  const w = host.clientWidth, h = host.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.render(scene, camera); // redraw now, even while a panel is open (the old frame would look stretched)
+}
+new ResizeObserver(resize).observe(host);
+addEventListener('orientationchange', () => { setTimeout(resize, 150); setTimeout(resize, 500); });
+visualViewport?.addEventListener('resize', resize);
+resize();
+
+let lastTick = 0;
+function tick(force) {
+  const now = performance.now();
+  if (!force && now - lastTick < 20000) return;
+  lastTick = now;
+  applyTime(editor.isOpen() ? 11 : nowLocal().hour); // daylight while editing
+  placeMe();
+}
+
+let last = performance.now();
+// Slow device? Drop resolution and shadow detail once, after watching the first few seconds.
+let perfFrames = 0, perfTime = 0, perfDone = false;
+function watchPerf(rawDt) {
+  if (perfDone || panel.isOpen()) return;
+  perfFrames++; perfTime += rawDt;
+  if (perfFrames < 120) return;
+  perfDone = true;
+  if (perfTime / perfFrames > 0.028 && MAX_DPR > 1.25) { // slower than ~35 fps: a little less sharp, still not blurry
+    renderer.setPixelRatio(Math.max(1.25, MAX_DPR * 0.75));
+    resize();
+  }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const rawDt = (now - last) / 1000;
+  const dt = Math.min(0.05, rawDt); last = now;
+  const t = now / 1000;
+  watchPerf(rawDt);
+  // A panel covers the room: keep the last picture instead of drawing the room again every frame.
+  if (panel.isOpen() && !fly) { play.step(dt); return; }
+  stepFly(now);
+  if (!fly && !arrival?.on) controls.update();
+  dusk.step(t, camera);
+  stepBounces(now);
+  for (const f of anim) f(t);
+  stepCats(dt, t);
+  stepSparkles(now);
+  play.step(dt);
+  updateWalls();
+  arrival?.step(now);
+  tick(false);
+  if (avatar.group.visible) avatar.update(t, camera);
+  stepBubble(now);
+  finder.step();
+  editor.step();
+  if (needHover) { needHover = false; updateHover(); }
+  renderer.render(scene, camera);
+}
+
+// Debug handle for the browser console: __xw.screenOf('computer') → where to click.
+window.__xw = {
+  hit: pickTarget,
+  screenOf: (id) => {
+    const g = groupOf(id); if (!g) return null;
+    const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
+  },
+  ids: () => [...hsById.keys()],
+  scene, camera, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
+  info: () => {
+    let meshes = 0, casters = 0, sprites = 0; const byArea = {};
+    scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
+    for (const [k, a] of Object.entries({ world, studio, office })) { let n = 0; a.root.traverseVisible((o) => { if (o.isMesh) n++; }); byArea[k] = n; }
+    let av = 0; avatar.group.traverseVisible((o) => { if (o.isMesh) av++; });
+    return { calls: renderer.info.render.calls, meshes, casters, sprites, byArea, avatar: av };
+  },
+  go: goView,
+  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray() })),
+  peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
+  closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
+};
+
+/* ---------------- boot ---------------- */
+// Open what an address points at: ?p= a post, ?i= an idea, ?n= a sticky note, ?b= a booking; c= which comment. false: it points at nothing here.
+function arriveAt(href) {
+  const u = new URL(href, location.href), q = u.searchParams, id = { p: q.get('p'), i: q.get('i'), n: q.get('n'), b: q.get('b') };
+  if (!Object.values(id).some(Boolean)) return false;
+  lookFor(q.get('c'));
+  for (const k of ['p', 'i', 'n', 'b', 'c']) q.delete(k);
+  history.replaceState(null, '', u.pathname + u.search.replace(/=(?=&|$)/g, ''));
+  const idea = id.i && data.ideas.find((x) => x.id === id.i);
+  if (id.p) panel.openPost(id.p); else if (idea) { if (panel.isOpen()) panel.close(); openTalk(idea); } else if (id.n) openNote(id.n); else if (id.b) panel.openObject('calendar'); else return false;
+  return true;
+}
+if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) => {
+  const a = new URL(to, location.href).searchParams, b = new URLSearchParams(location.search);
+  if ((a.get('w') || '') !== (b.get('w') || '') || (a.get('s') || '') !== (b.get('s') || '')) return false;
+  if (a.get('p') && !data.posts.some((p) => p.id === a.get('p'))) return false;
+  return arriveAt(to);
+});
+
+// The house as a box, to put a roof on: only where there are walls all around.
+function houseBox() {
+  const s = world.room.size, plan = world.room.plan, sides = Object.values({ ...house?.sides, ...data.room?.sides });
+  if (closed || floors.above || near.stands() || sides.some((x) => x !== 'wall')) return null;
+  const [w, l] = plan.extent(s), low = s.h || plan.bounds(s).h, high = Math.max(low, s.p || 0);
+  return { x: w / 2, z: l / 2, w: w + 0.3, l: l + 0.3, low, high: high + 0.05 };
+}
+(async function boot() {
+  await content.ready;
+  tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
+  if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
+  await near.standOn(floors.below); // before the first look
+  const joined = near.set(content.neighboursOf(scenes, placeId)); // the room, with its size, may come before or after
+  await reload();
+  await joined;
+  play = createPlay({ scene, world, avatar, toast, isOwner: owner });
+  if (!owner()) storyEvent('visit');
+  applyDom();
+  if (play.visitor.visits <= 1) sparkUntil = performance.now() + 9000;
+  paintMode();
+  tick(true);
+  setTimeout(() => { avatar.look(3500); if (currentAct.id !== 'sleep') avatar.wave(1400); }, 1200); // she notices you arrive
+  await refreshNotes();
+  content.onContentChange(async (key) => {
+    if (key && /owner/.test(key)) { paintMode(); await reload(); return refreshNotes(); }
+    if (key && /notes/.test(key)) { paintMode(); return refreshNotes(); }
+    if (key && /avail|bookings|play/.test(key)) return paintOwnerBar();
+    await reload();
+    tick(true);
+  });
+  nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
+  const link = location.hash || ['p', 'i', 'n', 'b'].some((k) => new URLSearchParams(location.search).get(k)); // something is opened right away
+  if (currentView === 'home' && !link && !sessionStorage.getItem('cm-new')) { arrival = createArrival({ scene, camera, controls, walls: allWalls, box: houseBox(), pose: { target: controls.target.clone(), pos: camera.position.clone() }, key: content.worldId() + placeId }); arrival.begin(); }
+  requestAnimationFrame(frame);
+  setTimeout(() => $('#loading').classList.add('done'), 250);
+  setTimeout(tellAnswers, 4000);
+  setTimeout(() => content.emptyBin().catch((e) => console.warn('bin', e)), 8000);
+  const moved = sessionStorage.getItem('cm-new');
+  if (moved) {
+    sessionStorage.removeItem('cm-new');
+    toast(moved === 'deleted' ? '删掉了。7 天内能在右上角头像的「最近删除」里恢复' : moved === 'floor' ? '新的一层搭好了，这里是空的，点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
+    if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
+  }
+  if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
+  if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
+  if (location.hash) panel.route();
+  else if (arriveAt(location.href)) { /* a link to one post, or a message (content.js: shareUrl, messageUrl) */ }
+  else if (content.isGuest()) setTimeout(welcomeGuest, 1500);
+  if (owner()) { const n = content.noteCounts(); if (n.unfound) toast(T`房间里还有 ${n.unfound} 张便签没找到，点「找便签」带你过去`, 4000); }
+})();
