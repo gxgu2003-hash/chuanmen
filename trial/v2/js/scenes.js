@@ -74,8 +74,12 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
         sessionStorage.setItem('cm-new', 'deleted'); leave(content.sceneUrl());
       } catch (err) { console.warn(err); b.disabled = false; toast('没删掉，再试一次', 4000); }
     }
+    const cap = (own && !own.page) || id === 'home' ? h('select', { class: 'pn-input', 'aria-label': '同时最多几位客人', onchange: () => save({ caps: { ...scenes.caps, [id]: +cap.value } }) },
+      ...[...new Set([0, 1, 2, 3, 5, 8, 10, 15, 20, content.MAX_GUESTS, content.guestsIn(scenes, id)])].sort((a, b) => a - b).map((n) => h('option', { value: n, selected: n === content.guestsIn(scenes, id) }, n ? T`${n} 位` : '不让客人的小人进来'))) : null;
+    const back = own?.page && id === here ? h('button', { type: 'button', class: 'pn-link', hidden: true, onclick: async () => { back.disabled = true; try { await content.swapOld(); location.reload(); } catch (e) { console.warn(e); back.disabled = false; toast('没换成，再试一次', 4000); } } }, '换回上一个版本') : null;
+    if (back) content.hasOld().then((yes) => { back.hidden = !yes; }, () => {});
     draw();
-    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note), own || builtIn ? h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个场景')) : '');
+    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note, cap ? h('label', { class: 'sc-cap' }, h('span', {}, '同时最多几位客人'), cap) : null, cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null), own || builtIn ? h('div', { class: 'gate-links' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个场景')) : '');
   }
   return { paint };
 }

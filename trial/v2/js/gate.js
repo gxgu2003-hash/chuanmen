@@ -47,7 +47,7 @@ if (content.isMember() || content.isGuest()) {
       atGate();
       const from = adding && content.placesOf(scenes).find((p) => p !== 'home' && p === new URLSearchParams(location.search).get('from')); // takes the place of the garden …
       const scene = adding ? { id: 's' + Date.now().toString(36), isNew: true, ...(from ? { from, name: t('scene.' + from) } : {}) } : { id, name: scenes.list.find((s) => s.id === id)?.name || '场景' };
-      (await import('./setup.js')).showSetup({ first: false, scene, scenes, now: from ? { outside: from === 'garden' } : adding ? {} : await asItIs(house, id) });
+      (await import('./setup.js')).showSetup({ first: false, scene, scenes, now: from ? { outside: from === 'garden' } : adding ? {} : house?.page ? { page: true } : await asItIs(house, id) });
     }
   } else if (mayBuild && (empty || asked)) {
     atGate();
@@ -58,7 +58,8 @@ if (content.isMember() || content.isGuest()) {
   } else if (empty) {
     atGate(h('h1', {}, T`${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, 'TA 已经注册了，小屋还没搭好。过几天再来串门吧。'),
       h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));
-  } else await import('./main.js');
+  } else if (house?.page) await (await import('./page-scene.js')).showPage({ house, scenes });
+  else await import('./main.js');
   if (a.online && a.loggedIn && content.cameFromEmailLink()) showSetPassword();
 } else if (!a.online) {
   atGate(h('h1', {}, '现在连不上'), h('p', { class: 'lg-msg' }, '可能是网络的问题。'),

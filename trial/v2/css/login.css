@@ -86,6 +86,7 @@ a.nb-house:hover { border-color: var(--accent); }
 /* the scenes of a house (js/scenes.js) */
 .sc-set { display: grid; gap: 12px; margin: 14px 0 6px; }
 .sc-set .su-chips { justify-content: flex-start; }
+.sc-cap { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .sc-cap select { width: auto; }
 .sc-lock { font-size: 11px; }
 .sc-more { margin-left: 6px; opacity: .6; }
 .gate-acct { display: flex; align-items: center; gap: 10px; }
