@@ -634,4 +634,5 @@ export const EN = {
   '点左下角的「拍立得」，和朋友合个影。': 'Tap “Polaroid” at the bottom left for a picture with your friend.',
   '相册里的照片': 'A photo in the album',
   '🎁 拆礼物（{}）': '🎁 Unwrap ({})',
+  '已经发布过了，去正式版': 'Already published. Go to the real site',
 };
