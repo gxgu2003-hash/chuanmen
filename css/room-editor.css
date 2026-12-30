@@ -126,3 +126,4 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-chips button { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); font: 13px var(--font-body); cursor: pointer; }
 .re-chips button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
 .re-side { display: grid; grid-template-columns: 52px 1fr; align-items: center; margin-top: 10px; font-size: 13px; }
+.re-said { margin: 4px 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: var(--radius-sm); line-height: 1.6; white-space: pre-line; }

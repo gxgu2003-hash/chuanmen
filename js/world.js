@@ -806,8 +806,11 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     ground.scale.setScalar(other ? 1.5 : 1);
     setAround.room(other ? Math.max(space, 7) : space);
   }
+  let colours = own && JSON.stringify({ ...own.look });
   function setLayout(layout) {
     setAround(layout?.around || own?.around);
+    const look = own && JSON.stringify({ ...own.look, ...layout?.look }); // the owner's other colours (adjust.js)
+    if (own && look !== colours) { colours = look; setLook(JSON.parse(look)); }
     room.apply(layout);
     garden.apply(partOf(layout, 'garden'));
     for (const f of follow) f();

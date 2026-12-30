@@ -99,7 +99,7 @@ const asked = []; // what the made-up AI was asked, for tests: /test/asked
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function functions(req) {
   if (!(await as(userOf(req), 'select public.is_member() v')).rows?.[0]?.v) return json({ error: 'not_member' }, 403);
-  const { step, images, items, text, answers, what, texts, to, url, place } = await req.json();
+  const { step, images, items, text, answers, what, texts, to, url, place, scene } = await req.json();
   if (step === 'hello') return json({ ready: ai });
   if (step === 'link') return /163cn/.test(url) ? json({ url: 'https://y.music.163.com/m/playlist?id=10129009940' }) : json({ error: 'bad_request' }, 400);
   if (!ai) return json({ error: 'no_key' }, 501);
@@ -123,6 +123,22 @@ async function functions(req) {
   if (text !== undefined && !text.trim()) return json({ error: 'bad_text' }, 400);
   if (text === undefined && (!images?.length || images.some((i) => !/^[A-Za-z0-9+/]+={0,2}$/.test(i)))) return json({ error: 'bad_image' }, 400);
   await wait(600);
+  if (step === 'edit') { // changes made up for what the test asks for
+    const none = { w: 0, l: 0, h: 0, wall_color: '', floor_kind: 'same', floor_color: '', around: 'same', sides: { north: 'same', east: 'same', south: 'same', west: 'same' } }, first = (f) => scene.items.find(f), out = { understood: true, say: '改好了。', room: none, openings: [], remove: [], bring_back: [], styles: [], recolor: [], resize: [], place: [], build: [] };
+    asked.at(-1).scene = scene;
+    const floor = first((i) => i.id === scene.about) || first((i) => !i.wall && !i.on && i.colors) || first((i) => !i.wall && !i.on), part = (shape, size, at, color) => ({ shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });
+    if (/看不懂/.test(text)) return json({ edit: { ...out, understood: false, say: '你想改哪一件？' } });
+    if (/墙/.test(text)) out.room = { ...none, wall_color: '#aaccee', floor_kind: 'tiles', floor_color: '#eeeeee', w: scene.size?.w ? scene.size.w.now + 0.4 : 0 };
+    if (/挪/.test(text)) out.place.push({ id: floor.id, x: 1.5, z: 2, y: 0, turn: 90, wall: '', on: '' });
+    if (/颜色/.test(text) && floor.colors) out.recolor.push({ id: floor.id, colors: floor.colors.map((from) => ({ from, to: '#2f6b4f' })) });
+    if (/样子/.test(text)) out.build.push({ replaces: floor.id, name: '', place: 'floor', w: 1, h: 0.8, d: 0.5, x: 0, z: 0, y: 0, turn: 0, wall: '', on: '', parts: [part('box', [1, 0.8, 0.5], [0, 0.4, 0], '#cc3333')] });
+    if (/大/.test(text)) out.resize.push({ id: floor.id, w: floor.size[0] * 1.5, h: floor.size[1], d: floor.size[2] });
+    if (/台灯/.test(text)) { const t = first((i) => /桌/.test(i.name)); out.build.push({ replaces: '', name: '台灯', place: 'table', w: 0.2, h: 0.4, d: 0.2, x: t.x + 0.2, z: t.z, y: t.y + t.size[1], turn: 0, wall: '', on: t.id, parts: [part('cone', [0.2, 0.4, 0.2], [0, 0.2, 0], '#ffcc66')] }); }
+    if (/画/.test(text)) out.build.push({ replaces: '', name: '画', place: 'wall', w: 0.5, h: 0.4, d: 0.03, x: 1, z: 0, y: 1.4, turn: 0, wall: 'north', on: '', parts: [part('box', [0.5, 0.4, 0.03], [0, 0.2, 0], '#336699')] });
+    if (/窗/.test(text)) out.openings.push({ id: '', kind: 'window', wall: 'south', center: 0.8, width: 0.6, sill: 1, height: 0.8, style: 'round', curtain: false, remove: false });
+    if (/拿走/.test(text)) out.remove.push(floor.id);
+    return json({ edit: out });
+  }
   if (step === 'thing') {
     if (images?.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
     const p = (of, shape, size, at, color) => ({ of, shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });

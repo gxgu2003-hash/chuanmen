@@ -286,7 +286,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     try {
       content.setOwner(true);
       if (scene) content.useScene(scene.id);
-      const { size, items, added, openings, sides, around, inner, ...rest } = (await content.loadRoom()) || {}; // the garden and what I made clickable stay as they are
+      const { size, items, added, openings, sides, around, inner, look, ...rest } = (await content.loadRoom()) || {}; // the garden and what I made clickable stay as they are
       const mine = keepOwn(added, [house.size.w / 2, 0, house.size.l * 0.6]); // what was made from photos moves in too
       const arranged = { ...rest, ...room, ...(mine.length ? { added: mine } : {}) };
       if (first || scene?.isNew) { await content.saveRoom(arranged); await content.saveHouse(house); }

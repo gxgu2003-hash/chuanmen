@@ -3,7 +3,8 @@
 //
 // Layout = {
 //   size:     { w, l, k, b, d, h, p }   the house itself (house.js), missing = as built
-//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off } }   only what differs from the original (metres, radians, scale)
+//   look:     { wall, floor }   other colours than the house was made with (own-room.js); only for rooms of one's own
+//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off, gone, redo } }   only what differs from the original (metres, radians, scale)
 //             r: turned on the spot; rx, rz: leaning forwards and sideways, around its own middle
 //   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
@@ -250,12 +251,13 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
       it.name = String(a.name || '物品').slice(0, 24);
       it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
-      it.inset = num(a.model.dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
+      it.inset = num((a.redo || a.model).dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
       let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;
       const to = ok ? on : null;
       if (it.parent !== to) { it.parent = to; (to ? to.group : root).add(it.group); }
     }
     for (const it of items.values()) {
+      reshape(it, (it.added ? extra.get(it.id) : layout.items?.[it.id])?.redo);
       const p = pose(it, layout), ps = it.parent ? pose(it.parent, layout) : { sx: 1, sy: 1, sz: 1 };
       setStyle(it, p.style);
       it.group.position.set(p.x * ps.sx, p.y * ps.sy, p.z * ps.sz);
@@ -310,6 +312,17 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       }
       return { items: out, inner: inner.map((i) => moveInner(i, (x, z) => plan.shiftBox([x, x, z, z], from, to))), openings: raw.map((o) => ({ ...o, u: r3(plan.shiftU(o.wall, o.u, from, to)) })) };
     };
+  }
+
+  // redo: the piece in other shapes or colours (adjust.js). What it was made of is kept aside, so taking redo away brings it back.
+  function reshape(it, redo) {
+    const key = redo && Array.isArray(redo.parts) && redo.parts.length ? JSON.stringify(redo) : '';
+    if ((it.redone || '') === key) return;
+    if (!it.first) { it.first = it.body.children.filter((c) => !c.userData.thing); if (it.hs && !it.group.userData.hotspot) it.group.userData.hotspot = it.hs; }
+    it.newer?.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); it.newer?.removeFromParent(); it.newer = null;
+    for (const c of it.first) if (key) c.removeFromParent(); else it.body.add(c);
+    if (key) { it.newer = group(it.body); painter({ mats: redo.mats }).parts(it.newer, redo.parts); shadows(it.newer); bakeStatic(it.newer); }
+    it.redone = key;
   }
 
   // The box around a piece in its own coordinates, before stretching.

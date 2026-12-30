@@ -27,3 +27,5 @@
   Balconies and yards work too. Choose “Outdoors”, and join it to your room afterwards.
 - 搭好先去别人家逛一圈，看看大家把故事藏在了哪里。
   Once it is ready, visit the others and see where they hid their stories.
+- 只有一两处不满意，不用整间重做。进「编辑房间」点「让 AI 改一处」，说一句就行。
+  Only one or two things wrong? No need to redo the room. In “Edit room” choose “Let AI change a part” and say what.

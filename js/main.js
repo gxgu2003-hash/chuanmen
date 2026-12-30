@@ -32,7 +32,7 @@ import { createNoteFinder } from './find-note.js';
 import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
 import { PETS, COTTAGE } from './pets.js';
-import { readThing, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
+import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
@@ -765,7 +765,7 @@ const editor = createRoomEditor({
   preview: showRoom,
   save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
-  photo: content.isCloud() ? { look: readLook, make: readThing, ready: canRead, max: MAX_THING_PHOTOS } : null,
+  photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links(),

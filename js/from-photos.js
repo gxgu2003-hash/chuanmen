@@ -47,6 +47,12 @@ export async function readThing({ files = [], text = '' }, what = 'item') {
   try { t = (await askRoom({ step: 'thing', what, ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
   return thingOf(t, what, !files.length);
 }
+// What to change in a scene that is there already (adjust.js) → { understood, say, … }. scene: adjust.js, describe.
+export async function readChanges({ files = [], text }, scene) {
+  let images;
+  try { images = await toImages(files.slice(0, MAX_THING_PHOTOS), 1280, 0.82); } catch { throw new Error(SAY_THING.bad_image); }
+  try { return (await askRoom({ step: 'edit', text: text.trim().slice(0, 600), scene, ...(images.length ? { images } : {}) })).edit; } catch (e) { throw e?.message === 'refusal' || e?.message === 'bad_text' ? new Error(SAY_SAID[e.message]) : problem(e); }
+}
 // The shapes of one thing, checked. words: it was described, not photographed.
 export function thingOf(t, what, words) {
   const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
