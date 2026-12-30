@@ -1,7 +1,0 @@
-{ "publish": "https://github.com/gxgu2003-hash/chuanmen/pull/1", "news": [
-  { "zh": "屋顶和进门的动画去掉了，打开就在屋里", "en": "No roof and no entrance animation any more: you are inside right away" },
-  { "zh": "去别人家串门，你的小人会从门口进来。点地面走路；左下角可以换成第一视角", "en": "When you visit, your little person comes in by the door. Tap the floor to walk; first person is at the bottom left" },
-  { "zh": "两个人都打开试用版、在同一个场景里，就能看见对方的小人，左下角可以说话", "en": "Two people in the same place of the trial version see each other and can talk at the bottom left" },
-  { "zh": "点场景名字旁的 ⋯ ，设同时最多几位客人", "en": "Tap ⋯ next to the name of a place to set how many guests it takes" },
-  { "zh": "点场景栏的 ＋ ，选「贴链接或传文件」，把 GitHub 上的 3D 页面搬进来", "en": "Tap ＋ in the row of places and choose “Paste a link or upload files” to bring in a 3D page from GitHub" }
-] }
