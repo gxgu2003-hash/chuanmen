@@ -155,8 +155,38 @@ async function functions(req) {
     { shape: 'cylinder', size: [it.w * 0.4, it.h * 0.4, it.d * 0.4], at: [0, it.h * 0.8, 0], turn: [0, 0, 0], color: '#d05a3a', finish: 'shiny' },
     { shape: 'box', size: [9, 9, 9], at: [50, 0, 0], turn: [0, 0, 0], color: 'red', finish: '?' }] })) });
 }
-Bun.serve({ port, hostname: 'localhost', async fetch(req) {
+// Supabase Realtime, as far as js/live.js uses it: public channels with presence and broadcast (protocol 2.0.0).
+const topics = new Map(); // topic → Map(socket → { key, meta })
+const tell = (topic, event, payload, but = null) => { for (const ws of topics.get(topic)?.keys() || []) if (ws !== but) ws.send(JSON.stringify([null, null, topic, event, payload])); };
+const metas = (l) => ({ metas: [{ phx_ref: l.ref, ...l.meta }] });
+function part(ws, topic) { const l = topics.get(topic)?.get(ws); topics.get(topic)?.delete(ws); if (l?.meta) tell(topic, 'presence_diff', { joins: {}, leaves: { [l.key]: metas(l) } }); }
+const websocket = {
+  close(ws) { for (const t of topics.keys()) part(ws, t); },
+  message(ws, raw) {
+    if (typeof raw !== 'string') { // a broadcast: kind 3, five lengths, how the content is written, then the parts
+      const b = Buffer.from(raw), at = [1, 2, 3, 4, 5].map((i) => b[i]); let p = 7; const [, , topic, event] = at.map((n) => b.subarray(p, (p += n)).toString());
+      return tell(topic, 'broadcast', { type: 'broadcast', event, payload: JSON.parse(b.subarray(p).toString()) }, ws);
+    }
+    const [join, ref, topic, event, payload] = JSON.parse(raw), reply = (response = {}) => ws.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response }]));
+    if (event === 'phx_join') {
+      if (!topics.has(topic)) topics.set(topic, new Map());
+      const here = topics.get(topic), all = Object.fromEntries([...here.values()].filter((l) => l.meta).map((l) => [l.key, metas(l)]));
+      here.set(ws, { key: payload.config.presence?.key || crypto.randomUUID(), meta: null }); reply({ postgres_changes: [] });
+      return ws.send(JSON.stringify([join, null, topic, 'presence_state', all]));
+    }
+    if (event === 'presence') {
+      const l = topics.get(topic).get(ws), leaves = l.meta ? { [l.key]: metas(l) } : {};
+      l.meta = payload.event === 'track' ? payload.payload : null; l.ref = Math.random().toString(36).slice(2); reply();
+      return tell(topic, 'presence_diff', { joins: l.meta ? { [l.key]: metas(l) } : {}, leaves });
+    }
+    if (event === 'broadcast') tell(topic, 'broadcast', payload, ws);
+    if (event === 'phx_leave') part(ws, topic);
+    reply();
+  },
+};
+Bun.serve({ port, hostname: 'localhost', websocket, async fetch(req, server) {
   const { pathname, searchParams: q } = new URL(req.url);
+  if (pathname === '/realtime/v1/websocket' && server.upgrade(req)) return;
   try {
     if (pathname === '/test/invite') return json(await one('select code from invites'));
     if (pathname === '/test/mail') return json((mailer = q.get('on') === '1'));
@@ -172,7 +202,7 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
   const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname, f = Bun.file(root + file);
   if (!(await f.exists())) return new Response('', { status: 404 });
   const headers = { 'content-type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' };
-  if (file === '/js/config.js') return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });
+  if (file.endsWith('/js/config.js')) return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });
   return new Response(f, { headers: { ...headers, date: new Date().toUTCString() } }); // as the real host: content.js, emptyBin
 } });
 console.log('ready ' + origin);

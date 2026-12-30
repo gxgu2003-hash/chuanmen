@@ -9,7 +9,7 @@ body.editing :is(.hud, .owner-bar, .clock, .tip, .thought, .thought-cue, .note-p
 body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 
 .re-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.re-head b { font: 700 17px var(--font-pixel); white-space: nowrap; }
+.re-head b { font: 400 17px var(--font-pixel); white-space: nowrap; }
 .re-gap { flex: 1; }
 .re-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); }
 .re-btn { min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 99px; background: transparent; cursor: pointer; font-size: 13px; white-space: nowrap; }

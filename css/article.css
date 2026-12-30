@@ -16,7 +16,7 @@
   display: grid; place-items: center;
   background: color-mix(in srgb, var(--obj, var(--accent)) 18%, var(--card, #fff));
 }
-.post-card-cover--blank span { font: 700 40px var(--font-pixel); color: var(--obj, var(--accent)); opacity: .8; }
+.post-card-cover--blank span { font: 400 40px var(--font-pixel); color: var(--obj, var(--accent)); opacity: .8; }
 .post-card-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
 .post-card-meta, .article-meta { font: 12px var(--font-body); color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .post-card-meta em { font-style: normal; color: var(--accent); }

@@ -42,7 +42,7 @@
 /* "!" at the edge of the screen: she has a thought, over there (js/main.js pointAt) */
 .thought-cue { position: fixed; z-index: 6; width: 52px; height: 52px; margin: -26px 0 0 -26px; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: var(--accent); color: var(--ink); cursor: pointer; animation: cue-hop .7s ease-in-out infinite alternate; }
 .thought-cue[hidden] { display: none; }
-.thought-cue b { position: relative; font: 700 30px/1 var(--font-pixel); }
+.thought-cue b { position: relative; font: 400 30px/1 var(--font-pixel); }
 .thought-cue::before { /* the tip, turned towards her */
   content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 28px; margin: -14px 0 0 -12px; background: var(--accent);
   clip-path: polygon(0 0, 100% 50%, 0 100%, 18% 50%); transform: rotate(var(--turn, 0rad)) translateX(32px);

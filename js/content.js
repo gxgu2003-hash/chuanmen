@@ -225,12 +225,12 @@ export async function loadScenes() {
 let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
-const cleanScenes = (s) => ({ garden: !!s?.garden, goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
+const cleanScenes = (s) => ({ garden: !!s?.garden, caps: Object.fromEntries(Object.entries(s?.caps || {}).filter(([k, v]) => isPlace(k) && Number.isInteger(v) && v >= 0 && v <= 30)), goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
+  list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.page ? { page: true } : {}), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
   links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
 const shutPlaces = (s) => [...new Set([...s.hidden, ...Object.keys(s.goneAt || {})])]; // private, or deleted: nobody else sees what is there
-const openScenes = (s) => ({ garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
+const openScenes = (s) => ({ caps: s.caps, garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);
@@ -306,7 +306,7 @@ export async function emptyBin() {
 const pair = (l, x, y) => (l.a === x && l.b === y) || (l.a === y && l.b === x);
 const hasGarden = (s) => (!C || C.world().admin ? !s.away?.includes('garden') : s.garden);
 export function linksOf(s) {
-  const there = (id) => (id === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((x) => x.id === id && !x.off)), links = s.links || [], used = new Set();
+  const there = (id) => (id === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((x) => x.id === id && !x.off && !x.page)), links = s.links || [], used = new Set();
   return [...links, ...s.list.filter((x) => x.from === 'garden' && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', as: 'south', b: x.id, bs: '', shift: 0 }))]
     .filter((l) => !l.apart && there(l.a) && there(l.b)).filter((l) => {
       const ends = [[l.a, l.as], [l.b, l.bs]].filter(([, w]) => w).map((e) => e.join());
@@ -326,6 +326,7 @@ export function floorsOf(s, id) {
 }
 export async function loadPlace(id) { // the house and room of another scene; null: nothing is built there
   const at = id === 'home' ? '' : id, [house, room] = await Promise.all([C ? C.loadHouse(at) : readKey(inScene(KEYS.house, at), null), loadRoom(at)]);
+  if (house?.page) return null; // somebody's own page stands alone (page-scene.js)
   const cottage = !house || house.cottage;
   return cottage && (at || (C && !C.world().admin)) ? null : { house: cottage ? null : house, room };
 }
@@ -388,6 +389,11 @@ export async function swapOld() {
   for (const k of PLACES) { delete room[k]; if (now.room?.[k]) room[k] = now.room[k]; }
   await swapHouse(old.house, room, now);
 }
+// How many guests may be in a place with their little person at the same time (live.js). The owner is not counted.
+export const MAX_GUESTS = 30;
+export const guestsIn = (s, id) => s.caps?.[id] ?? 10;
+export async function myLook() { return C && !C.me() ? null : canBeOwner() ? (await loadSite()).look : (await C.ownSite())?.look; } // of my own little person, wherever I am
+export const live = () => (C ? { channel: C.channel, leave: C.leaveChannel, nameOf: C.nameOf, owner: C.world().owner, me: C.me() } : null);
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
   const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);

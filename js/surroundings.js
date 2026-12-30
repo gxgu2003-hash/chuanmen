@@ -5,7 +5,8 @@ import { B, C, S, mat, group, rng, bakeStatic } from './kit.js';
 
 export const AROUND = [['grass', '草地'], ['snow', '雪山'], ['forest', '森林'], ['sea', '海边'], ['city', '城市']];
 export const isAround = (id) => AROUND.some(([a]) => a === id);
-const GROUND = { grass: '#a9bf98', snow: '#cfd9e6', forest: '#86a274', sea: '#ecd9ae', city: '#b9b7b2' };
+const GROUND = { grass: '#86a061', snow: '#cfd9e6', forest: '#7b8c4a', sea: '#ecd9ae', city: '#b9b7b2' };
+const LEAF = ['#5c7a3e', '#6d8a45', '#486640', '#7d9450']; // moss and olive, as in a picture book
 const Y = -0.3, MID = [4.5, 2.5]; // the ground, and the middle of it
 let more = 0; // how much further out everything stands, where a garden or the cottage's other rooms need the space
 const spot = (a, r) => [MID[0] + Math.cos(a) * (r + more), MID[1] + Math.sin(a) * (r + more)];
@@ -14,16 +15,25 @@ function pine(p, x, z, s, snow = false) {
   const g = group(p, x, Y, z);
   C(g, 0.07 * s, 0.1 * s, 0.4 * s, '#6b4a38', 0, 0, 0, 5);
   for (let i = 0; i < 3; i++) {
-    C(g, 0.02, (0.62 - i * 0.15) * s, 0.75 * s, i % 2 ? '#4f7d58' : '#446f4f', 0, (0.35 + i * 0.45) * s, 0, 7);
+    C(g, 0.02, (0.62 - i * 0.15) * s, 0.75 * s, snow ? (i % 2 ? '#4f7d58' : '#446f4f') : LEAF[(Math.abs(Math.round(x * 3 + z)) + (i % 2)) % 4], 0, (0.35 + i * 0.45) * s, 0, 7);
     if (snow) C(g, 0.02, (0.36 - i * 0.09) * s, 0.42 * s, '#f6f9fb', 0, (0.7 + i * 0.45) * s, 0, 7);
   }
 }
 function round(p, x, z, s, r) {
   const g = group(p, x, Y, z);
   C(g, 0.08 * s, 0.12 * s, 0.9 * s, '#6f4e3b', 0, 0, 0, 6);
-  for (let i = 0; i < 3; i++) S(g, (0.5 + r() * 0.2) * s, ['#6a9e5a', '#5c8f50', '#7dab63'][i], (r() - 0.5) * 0.5 * s, (1.1 + i * 0.32) * s, (r() - 0.5) * 0.5 * s, 0);
+  for (let i = 0; i < 3; i++) S(g, (0.5 + r() * 0.2) * s, ['#6d8a45', '#5c7a3e', '#8a9c55'][i], (r() - 0.5) * 0.5 * s, (1.1 + i * 0.32) * s, (r() - 0.5) * 0.5 * s, 0);
 }
 const DRAW = {
+  grass(p, r) { // a clearing in the wood: trees all around, few on the side one looks from, and tufts of grass
+    for (let i = 0; i < 74; i++) {
+      const k = i / 74, a = i * 2.399, d = 11.5 + k * 27 + r(), front = Math.cos(a - Math.PI * 0.27) > 0.55, [x, z] = spot(a, d), s = 1.25 + r() * 1.2 + k * 1.2;
+      if (front && d < 27) continue;
+      if (r() < 0.6) pine(p, x, z, s); else round(p, x, z, s, r);
+    }
+    for (let i = 0; i < 150; i++) { const [x, z] = spot(r() * 6.28, 6.5 + r() * 13), h = 0.2 + r() * 0.26; C(p, 0, 0.045 + r() * 0.05, h, LEAF[i % 4], x, Y, z, 4); }
+    for (let i = 0; i < 26; i++) { const [x, z] = spot(r() * 6.28, 7 + r() * 9); S(p, 0.06 + r() * 0.04, ['#e9a0a8', '#f2c55c', '#c9a4e0'][i % 3], x, Y + 0.2, z, 0); C(p, 0.012, 0.012, 0.2, '#6d8a45', x, Y, z, 4); }
+  },
   snow(p, r) {
     const peaks = group(p);
     for (let i = 0; i < 17; i++) { // two ranges of mountains
@@ -39,7 +49,7 @@ const DRAW = {
       const k = i / 95, [x, z] = spot(i * 2.399, 10.5 + k * 19 + r()), s = 1.3 + r() * 1.3 + k;
       if (r() < 0.55) pine(p, x, z, s); else round(p, x, z, s, r);
     }
-    for (let i = 0; i < 26; i++) { const [x, z] = spot(r() * 6.28, 8.5 + r() * 9); S(p, 0.25 + r() * 0.3, i % 3 ? '#6b9656' : '#5a8549', x, Y + 0.1, z, 0).scale.y = 0.7; }
+    for (let i = 0; i < 26; i++) { const [x, z] = spot(r() * 6.28, 8.5 + r() * 9); S(p, 0.25 + r() * 0.3, i % 3 ? '#6d8a45' : '#5c7a3e', x, Y + 0.1, z, 0).scale.y = 0.7; }
   },
   sea(p, r) { // the sea is in the north and the west, where one looks
     const water = new THREE.Mesh(new THREE.RingGeometry(12 + more, 78 + more, 40, 1, Math.PI * 0.32, Math.PI * 1.02), mat('#5fb3c9', { roughness: 0.35 }));
@@ -84,22 +94,21 @@ const DRAW = {
 
 // wild: the few trees that stand on the grass. Returns set(kind); drawn when it is first asked for.
 export function surroundings(root, ground, wild, out = 0) {
-  let now = 'grass', drawn = null, low = 0; // low: how far down the ground is, seen from upstairs
-  const wide = new THREE.CircleGeometry(88, 64), usual = ground.geometry, // the round lawn
-    grass = ground.material;
+  let now = '', drawn = null, low = 0; // low: how far down the ground is, seen from upstairs
+  ground.geometry = new THREE.CircleGeometry(88, 64);
   function set(kind) {
     kind = isAround(kind) ? kind : 'grass';
     if (kind === now) return;
     now = kind;
     if (drawn) { drawn.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); }); drawn.removeFromParent(); drawn = null; }
     for (const g of wild) g.visible = kind === 'grass';
-    ground.geometry = kind === 'grass' ? usual : wide; ground.material = kind === 'grass' ? grass : mat(GROUND[kind]);
-    if (kind === 'grass') return;
+    ground.material = mat(GROUND[kind]);
     drawn = group(root); drawn.userData.noBake = drawn.userData.around = true;
     more = out; DRAW[kind](drawn, rng(5)); bakeStatic(drawn); drawn.position.y = -low;
     drawn.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); // far from the light of the room
   }
-  set.room = (more) => { if (more === out) return; out = more; const was = now; if (was !== 'grass') { now = 'grass'; set(was); } }; // more or less space in the middle
+  set.room = (more) => { if (more === out) return; out = more; const was = now; if (was) { now = ''; set(was); } }; // more or less space in the middle
+  set.kind = () => now;
   set.low = (d) => { low = d; if (drawn) drawn.position.y = -d; };
   return set;
 }

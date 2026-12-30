@@ -5,6 +5,7 @@ import { isArticle } from './post-model.js';
 import { renderMoment, momentCard } from './moment.js';
 import { OBJECTS } from './objects.js';
 import { fmtRange } from './content.js';
+import { TRIAL } from './trial.js';
 import DOMPurify from 'https://cdn.jsdelivr.net/npm/dompurify@3.1.7/+esm';
 import { T, t, say, field, bilingual } from './i18n.js';
 
@@ -14,7 +15,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 const PLAYERS = /^https:\/\/(www\.youtube-nocookie\.com|www\.youtube\.com|player\.bilibili\.com|player\.vimeo\.com|open\.spotify\.com|embed\.music\.apple\.com|music\.163\.com)\//;
 function cleanHTML(html) {
   const tpl = document.createElement('template');
-  tpl.innerHTML = DOMPurify.sanitize(html || '', { ADD_TAGS: ['iframe'], ADD_ATTR: ['allowfullscreen'], FORBID_TAGS: ['style', 'form', 'input', 'button'] });
+  tpl.innerHTML = DOMPurify.sanitize(html || '', { ...(TRIAL ? { ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i } : {}), ADD_TAGS: ['iframe'], ADD_ATTR: ['allowfullscreen'], FORBID_TAGS: ['style', 'form', 'input', 'button'] });
   tpl.content.querySelectorAll('iframe').forEach((n) => { if (!PLAYERS.test(n.getAttribute('src') || '')) n.remove(); });
   tpl.content.querySelectorAll('script, style, link, meta').forEach((n) => n.remove());
   tpl.content.querySelectorAll('*').forEach((n) => {

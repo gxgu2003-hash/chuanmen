@@ -37,6 +37,8 @@ import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
+import { createDusk, lightAt } from './dusk.js';
+import { createPeople } from './people.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -52,6 +54,7 @@ function toast(msg, ms = 2600) {
 // posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
 const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
 let play = null; // game layer (play.js), created at boot
+let people = null; // everybody who is here now (people.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
 document.getElementById('lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
@@ -87,7 +90,7 @@ $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
-function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
+function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); people?.look(look); } }); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
 if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
@@ -111,7 +114,7 @@ controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.32;
 controls.screenSpacePanning = false;
 
 const VIEWS = {
-  home:   { target: [1.8, 0.4, 3.2], offset: [6.6, 8.2, 7.4] },
+  home:   { target: [1.8, 0.75, 3.2], offset: [7.6, 6.5, 8.5] },
   garden: { target: [1.9, -0.1, 9.2], offset: [4.6, 5.6, 6.4] },
   studio: { target: [STUDIO_ORIGIN.x + 2.3, 0.6, STUDIO_ORIGIN.z + 2.0], offset: [5.4, 7.4, 7.0] },
   office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
@@ -143,6 +146,7 @@ let currentView = 'home', studio = null; // the studio is built below
 
 let fly = null;
 function flyTo(target, pos, ms = 900, done) {
+  if (people?.seeing()) people.leave(false);
   fly = { t0: performance.now(), ms, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target.clone(), toP: pos.clone(), done };
   controls.enabled = false;
 }
@@ -155,6 +159,7 @@ function stepFly(now) {
 }
 
 /* ---------------- lights ---------------- */
+const dusk = createDusk(scene, () => new THREE.Vector3(2.2, 0, 3)); // sky, haze, fireflies (dusk.js)
 const hemi = new THREE.HemisphereLight('#fff6e6', '#7d6a58', 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 2.4);
 sun.castShadow = true;
@@ -260,7 +265,7 @@ const panel = createPanel({
 
 function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
   const g = groupOf(id);
-  if (!g || !visibleChain(g)) return open(); // put away (编辑房间): its stories still open
+  if (!g || !visibleChain(g) || people?.seeing()) return open(); // put away (编辑房间): its stories still open
   const box = new THREE.Box3().setFromObject(g);
   if (box.isEmpty()) return open();
   const c = box.getCenter(new THREE.Vector3());
@@ -375,7 +380,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
-  if (!t) return;
+  if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
   if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'hs') focusAndOpen(t.id);
@@ -387,7 +392,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
-const updateWalls = () => { cutWalls(allWalls(), camera); near.cut(camera); };
+const updateWalls = () => {
+  if (people?.seeing()) for (const w of allWalls()) { w.full.visible = true; w.stub.visible = false; } // from inside the walls are all there
+  else cutWalls(allWalls(), camera);
+  near.cut(camera);
+};
 
 /* ---------------- time of day ---------------- */
 let preview = null; // { minutes, weekday } while scrubbing the clock
@@ -395,31 +404,14 @@ function nowLocal() {
   if (preview) return { minutes: preview.minutes, weekday: preview.weekday, hour: preview.minutes / 60 };
   return localNow(data.site.timezone || 'America/Los_Angeles');
 }
-const SKY = [
-  [0, '#1c2342', '#38365a'], [5.5, '#2b2f55', '#6b5a78'], [6.5, '#f3b98f', '#f4e2cf'], [8.5, '#cfe3ee', '#f2f1ee'],
-  [16.5, '#cfe3ee', '#f2f1ee'], [18.3, '#f2a57d', '#f5dcc4'], [19.6, '#4a3f6b', '#8a6a7c'], [21, '#1c2342', '#38365a'], [24, '#1c2342', '#38365a'],
-];
-function skyAt(h) {
-  for (let i = 0; i < SKY.length - 1; i++) {
-    const [a, t0, b0] = SKY[i], [b, t1, b1] = SKY[i + 1];
-    if (h >= a && h <= b) {
-      const k = (h - a) / (b - a);
-      return [new THREE.Color(t0).lerp(new THREE.Color(t1), k), new THREE.Color(b0).lerp(new THREE.Color(b1), k)];
-    }
-  }
-  return [new THREE.Color(SKY[0][1]), new THREE.Color(SKY[0][2])];
-}
 function applyTime(h) {
-  const day = clamp(Math.sin(((h - 6) / 13) * Math.PI), 0, 1);
-  const night = 1 - clamp(day * 2.2, 0, 1);
-  const [top, bottom] = skyAt(h);
+  const l = lightAt(h), night = l.night;
   const sky = $('#sky');
-  sky.style.setProperty('--sky-top', '#' + top.getHexString());
-  sky.style.setProperty('--sky-bottom', '#' + bottom.getHexString());
-  hemi.intensity = 0.55 + 1.45 * day;
-  hemi.color.set(day > 0.15 ? '#fff6e6' : '#b8c3ff');
-  sun.intensity = 0.35 + 2.3 * day;
-  sun.color.set(day < 0.45 ? '#ffc58a' : '#fff0d8');
+  sky.style.setProperty('--sky-top', '#' + l.top.getHexString());
+  sky.style.setProperty('--sky-bottom', '#' + l.low.getHexString());
+  hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below);
+  sun.intensity = l.strong; sun.color.copy(l.sun);
+  dusk.set(l, world.around() !== 'grass');
   const ang = ((h - 6) / 12) * Math.PI;
   const t = controls.target;
   sun.position.set(t.x - Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, t.z - 5);
@@ -441,9 +433,10 @@ function placeMe() {
   currentAct = act;
   const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
   const spot = away ? null : spots[act.spot];
-  avatar.group.visible = !!spot && !editor.isOpen();
+  const walks = people?.holds() && !editor.isOpen(); // the owner is here and goes where they like
+  if (!walks) avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
-  if (spot) {
+  if (spot && !walks) {
     avatar.group.position.copy(spot.pos);
     avatar.group.rotation.y = spot.rotY || 0;
     if (avatar.pose !== spot.pose) avatar.setPose(spot.pose);
@@ -726,7 +719,7 @@ let shownRoom = 'null';
 function showRoom(layout) {
   const key = JSON.stringify(layout ?? null);
   if (key === shownRoom) return;
-  shownRoom = key;
+  shownRoom = key; people?.changed();
   setHover(null);
   registerRoom(layout);
   for (const a of areas) a.setLayout(layout);
@@ -767,7 +760,7 @@ const editor = createRoomEditor({
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
-    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links(),
     free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
     set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
@@ -987,12 +980,14 @@ function frame(now) {
   // A panel covers the room: keep the last picture instead of drawing the room again every frame.
   if (panel.isOpen() && !fly) { play.step(dt); return; }
   stepFly(now);
-  if (!fly) controls.update();
+  if (!fly && !people?.seeing()) controls.update();
+  dusk.step(t, camera);
   stepBounces(now);
   for (const f of anim) f(t);
   stepCats(dt, t);
   stepSparkles(now);
   play.step(dt);
+  if (!editor.isOpen()) people?.step(dt, t, now);
   updateWalls();
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
@@ -1070,6 +1065,10 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     tick(true);
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
+  const shut = !!scenes.hidden.includes(placeId) || closed;
+  people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing });
+  window.__xw.people = people;
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);

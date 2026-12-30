@@ -262,7 +262,7 @@ function tree(p, x, z, s = 1, seed = 1) {
   const g = group(p, x, -0.3, z);
   C(g, 0.06 * s, 0.09 * s, 0.7 * s, '#7a5640', 0, 0, 0, 6);
   const r = rng(seed);
-  for (let i = 0; i < 3; i++) S(g, (0.4 + r() * 0.15) * s, i % 2 ? '#7fae6a' : '#6a9e5a', (r() - 0.5) * 0.3 * s, (0.9 + i * 0.25) * s, (r() - 0.5) * 0.3 * s, 0);
+  for (let i = 0; i < 3; i++) S(g, (0.4 + r() * 0.15) * s, i % 2 ? '#7d9450' : '#637f42', (r() - 0.5) * 0.3 * s, (0.9 + i * 0.25) * s, (r() - 0.5) * 0.3 * s, 0);
   return g;
 }
 
@@ -285,7 +285,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const count = (obj) => posts.filter((p) => p.object === obj).length;
 
   /* ground, foundation, floors */
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(15, 48), mat('#a9bf98'));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(15, 48), mat('#86a061'));
   ground.rotation.x = -Math.PI / 2; ground.position.set(4.5, -0.3, 2.5); ground.receiveShadow = true; ground.userData.noBake = true; green.add(ground);
   // Foundation, floors, posts and ridge beam: drawn again for every size.
   const shell = group(root), beam = group(root);
@@ -673,7 +673,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   S(globe, 0.06, '#5fa3c9', 0, 0.12, 0, 1); S(globe, 0.035, '#8cc56a', 0.03, 0.14, 0.03, 0).scale.set(1, 0.6, 0.8);
 
   if (own) furnish();
-  if (!hasYard) { yard.visible = false; for (const [x, z, s, k] of [[-2.4, 8.2, 1.2, 3], [6.2, 8.6, 1.4, 5], [1.6, 10.6, 1.5, 4]]) tree(wild, x, z, s, k); } // no garden (yet): grass and a few trees
+  if (!hasYard) { yard.visible = false; for (const [x, z, s, k] of [[-3.4, 7.2, 1.2, 3], [8.2, 3.2, 1.4, 5], [-2.2, 10.6, 1.5, 4]]) tree(wild, x, z, s, k); } // no garden (yet): grass and a few trees
   room.finish(); garden.finish();
   for (const g of [wild, ...wildSide]) { bakeStatic(g); g.userData.noBake = true; } // they can be hidden (surroundings.js)
   bakeStatic(yard); bakeStatic(side);
@@ -841,5 +841,5 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const blocked = (a, b) => room.blocked(a, b) || holes.some((h) => { for (let k = 0; k <= 12; k++) if (inHole({ x: a[0] + ((b[0] - a[0]) * k) / 12, z: a[1] + ((b[1] - a[1]) * k) / 12 }) === h) return true; return false; });
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 
-  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, tree, blocked, sink, setHoles, get low() { return low; } };
+  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, around: () => setAround.kind?.() || 'grass', tree, blocked, sink, setHoles, get low() { return low; } };
 }

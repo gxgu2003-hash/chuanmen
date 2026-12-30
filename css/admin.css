@@ -81,7 +81,7 @@
 .ad-owner small { color: var(--muted); }
 .ad-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0; }
 .ad-stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; text-align: center; }
-.ad-stat b { display: block; font: 700 34px var(--font-pixel); }
+.ad-stat b { display: block; font: 400 34px var(--font-pixel); }
 .ad-stat span { font-size: 13px; color: var(--muted); }
 .ad-stat.hot b { color: var(--accent); }
 .ad-hunt { margin-bottom: 18px; }
