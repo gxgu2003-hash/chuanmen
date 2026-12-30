@@ -204,6 +204,10 @@ export async function loadSite() {
   const local = readKey(KEYS.site, null);
   return { ...SITE_FALLBACK, ...base, ...(local || {}) };
 }
+// The owner's day (schedule.js, days-card.js). ownDays: all of it, for the owner; dayNow: { act, text }, { hidden } or null (the usual day), for everybody else.
+export async function ownDays() { return (C ? await C.loadDays() : readKey(KEYS.site + '-days', null)) || null; }
+export async function saveDays(days) { const { own, ...d } = days; if (C) return C.saveDays(d); writeKey(KEYS.site + '-days', d); }
+export async function dayNow() { return C ? C.dayNow() : null; }
 // How the little person looks (avatar.js: LOOK), part of the site's data.
 export async function saveLook(look) { return saveSite({ ...((C ? await C.rawSite() : await loadSite()) || {}), look }); }
 export async function saveSite(site) { if (C) return C.saveSite(clean(site)); writeKey(KEYS.site, clean(site)); }

@@ -114,6 +114,7 @@ async function functions(req) {
     return json({ brief: { is_room: true, understood: '你想要一个能安静待着的地方。', name: '小书房', questions: ask ? [{ ask: '主要用来做什么？', options: ['看书', '工作', '发呆'] }, { ask: '喜欢什么光线？', options: ['明亮', '昏黄'] }, { ask: '一定要有什么？', options: [] }, { ask: '第四个', options: ['不该出现'] }] : [],
       description: ask ? '' : `安静的小房间，米色的墙，木地板。${(answers || []).map((x) => x.answer).join('，')}` } });
   }
+  if (step === 'habit') return json({ habits: [...(/桌/.test(text) ? [{ when: 'desk', do: 'table' }] : []), ...(/窗/.test(text) ? [{ when: 'night', do: 'window' }] : [])], cannot: /飞/.test(text) ? ['会飞'] : [] });
   if (step === 'look') {
     if (!['room', 'item', 'pet'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
     asked.push({ step, what, photos: images?.length || 0, text }); await wait(400);

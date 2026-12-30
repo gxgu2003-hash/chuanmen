@@ -175,6 +175,10 @@ export async function builtWorlds() {
   const rows = ok(await sb.from('site').select('world').in('id', ['house', 'scenes']));
   return new Set([...rows.map((r) => r.world), ...houses.filter((w) => w.admin).map((w) => w.id)]);
 }
+// The owner's day (schedule.js). Like the bin it is a 'room:' topic of a scene that is on no list: the database gives it to nobody else.
+export const loadDays = () => topic('room:my-days');
+export async function saveDays(days) { await write('site', [{ id: 'room:my-days', data: days }]); }
+export async function dayNow() { const { data, error } = await sb.rpc('day_now', { w: here.id }); if (error) { console.warn('day', error.message); return null; } return data; } // what a visitor may know
 export const loadHouse = (scene) => topic(of('house', scene)); // which room it is
 export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'scenes'); // the database gives the first to nobody else
 // all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.

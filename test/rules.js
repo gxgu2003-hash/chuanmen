@@ -166,6 +166,17 @@ await as(A, 'select set_member_invites(1)'); r = await mine(C); check('a code of
 check('it leads to their house', (await visit(null, null, r.code))?.id === WC); check('a friend joins', !(await as(X, `select join_village('${r.code}', '新')`)).err && (await db.query('select invited_by from members where user_id = $1', [X])).rows[0].invited_by === C);
 check('used up', (await mine(C)).uses_left === 0 && !!(await as(E, `select join_village('${r.code}', 'x')`)).err); const last = (await as(A, 'select new_invite() c')).rows[0].c; check('the admin\'s new code leaves theirs', (await mine(C)).code === r.code && (await mine(A)).code === last);
 await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more', r.uses_left === 1, r); await as(A, 'select set_member_invites(0)'); check('switched off: dead', !(await mine(C)) && !!(await as(E, `select join_village('${r.code}', 'x')`)).err);
+// the owner's day: visitors learn what holds now, never the list
+{ const put = (d) => db.query(`insert into site (world, id, data) values ($1, 'room:my-days', $2) on conflict (world, id) do update set data = excluded.data`, [WA, d]), now = async (u) => (await as(u, `select day_now('${WA}') v`)).rows?.[0].v;
+  check('day: never set', (await now(C)) === null);
+  const all = ['00:00'].map((at) => ({ at, act: 'office', text: '开会' })); await put({ week: all, weekend: all, now: null });
+  for (const u of [C, null]) { r = await now(u); check('day: what holds now', r?.act === 'office' && r.text === '开会', r); check('day: the list is private', no(await as(u, `select * from site where id = 'room:my-days'`))); }
+  check('day: the owner has it', (await as(A, `select * from site where id = 'room:my-days'`)).rows?.length === 1);
+  await put({ week: all, weekend: all, now: { act: 'sleep', text: '', until: Date.now() + 60000 } }); check('day: said by hand', (await now(C)).act === 'sleep');
+  await put({ week: all, weekend: all, now: { act: 'sleep', text: '', until: Date.now() - 60000 } }); check('day: over again', (await now(C)).act === 'office');
+  await put({ week: all, weekend: all, now: { act: 'out', text: '在外婆家', until: null } }); check('day: until taken back', (await now(C)).text === '在外婆家');
+  const late = [{ at: '23:59', act: 'desk' }, { at: '23:58', act: 'garden' }]; await put({ week: late, weekend: late }); r = await now(C); check('day: before the first line the last one holds', ['desk', 'garden'].includes(r.act), r);
+  await db.query(`delete from site where id = 'room:my-days'`); }
 // live channels: who may listen, be here, speak
 { const hear = async (u, t) => (await as(u, `select live_open(realtime.topic()) v`, [], t)).rows?.[0].v === true && !(await as(u, 'select * from realtime.messages', [], t)).err;
   const put = async (u, t, e) => !(await as(u, `insert into realtime.messages (topic, extension) values ('x', '${e}')`, [], t)).err;

@@ -600,6 +600,31 @@ drop policy if exists "live speak" on realtime.messages;
 create policy "live speak" on realtime.messages for insert to authenticated
   with check (extension = 'broadcast' and public.live_mine(realtime.topic()));
 
+-- ---------- the owner's day (js/schedule.js) ----------
+-- Their whole timetable is the topic 'room:my-days', which site_open gives to nobody else. Whoever visits learns only what holds now:
+-- { act, text }, or { hidden: true } when that is in a private place; null: they never changed it, the usual day holds.
+create or replace function public.day_now(w uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare d jsonb; z text; n timestamp; l jsonb; x jsonb; a text;
+begin
+  select data into d from public.site where world = w and id = 'room:my-days';
+  if d is null then return null; end if;
+  if d -> 'now' ->> 'act' is not null and (coalesce(jsonb_typeof(d -> 'now' -> 'until'), 'null') <> 'number' or (d -> 'now' ->> 'until')::numeric > extract(epoch from now()) * 1000) then
+    x := d -> 'now';
+  else
+    select data ->> 'timezone' into z from public.site where world = w and id = 'site';
+    begin n := now() at time zone coalesce(z, 'America/Los_Angeles'); exception when others then n := now() at time zone 'America/Los_Angeles'; end;
+    l := case when extract(isodow from n) > 5 then d -> 'weekend' else d -> 'week' end;
+    if jsonb_typeof(l) is distinct from 'array' then return null; end if;
+    select e into x from jsonb_array_elements(l) e order by (e ->> 'at' <= to_char(n, 'HH24:MI')) desc, e ->> 'at' desc limit 1;
+  end if;
+  a := x ->> 'act'; if a is null then return null; end if;
+  if not public.scene_open(w, case when a in ('garden', 'studio', 'office') then a else 'home' end) then return '{"hidden": true}'; end if;
+  return jsonb_build_object('act', a, 'text', left(coalesce(x ->> 'text', ''), 24));
+end $$;
+revoke execute on function public.day_now(uuid) from public;
+grant execute on function public.day_now(uuid) to anon, authenticated;
+
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
   where not exists (select 1 from public.invites) and not exists (select 1 from public.members);

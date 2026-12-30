@@ -16,7 +16,8 @@ import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
 import { esc } from './dom.js';
 import { showNeighbours } from './neighbours.js';
-import { localNow, activityAt, AT_DESK } from './schedule.js';
+import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './schedule.js';
+import { cleanHabits, habitsNow, placeFor } from './pet-days.js';
 import { createJoined } from './joined.js';
 import { MAX_FLOORS } from './floors.js';
 import { tapped } from './clicks.js';
@@ -360,12 +361,12 @@ function setHover(t) {
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
   if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
-  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${c.personality === 'shy' && !owner() ? tr('tip.mia') : tr('tip.cat')}</span>`; }
+  if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${owner() ? T('看看它的日常') : c.personality === 'shy' ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
   if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
-  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${tr('tip.me')}</span>`; avatar.look(2500); }
+  if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${owner() ? T('看看我的日常') : tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
   placeTip();
 }
@@ -385,10 +386,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
-  if (t.kind === 'cat') reactCat(t.i);
+  if (t.kind === 'cat') { if (owner()) openPet(t.i); else reactCat(t.i); }
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
-  if (t.kind === 'me') { play.wave(); sayHi(); }
+  if (t.kind === 'me') { if (owner()) openDays(); else { play.wave(); sayHi(); } }
 });
 
 /* ---------------- wall cutaway ---------------- */
@@ -424,15 +425,22 @@ function applyTime(h) {
 }
 
 /* ---------------- where the little me is ---------------- */
-let currentAct = { id: 'desk', label: '' };
+let currentAct = actOf('desk');
+let days = cleanDays(null), told = null; // days: the whole of it, for the owner; told: all a visitor learns, what holds now
+async function readDays() {
+  try { if (content.canBeOwner()) days = cleanDays(await content.ownDays()); else told = await content.dayNow(); } catch (e) { console.warn('days', e); }
+}
+const actNow = (minutes, weekday) => (told ? (told.hidden ? { ...actOf('out', '', true), hidden: true } : actOf(told.act in ACTIVITIES ? told.act : 'desk', String(told.text || '').slice(0, 24), true)) : activityAt(days, minutes, weekday, preview ? 0 : Date.now()));
+const doing = () => currentAct.text || tr('act.' + currentAct.id);
 function placeMe() {
   const { minutes, weekday } = nowLocal();
-  let act = activityAt(minutes, weekday);
+  let act = actNow(minutes, weekday);
   const put = act.spot === 'garden' ? 'garden' : act.scene;
-  if ((put !== 'home' && !hasScene(put)) || (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain))) act = AT_DESK; // not in this house
+  if (put !== 'home' && !hasScene(put)) act = act.own ? { ...act, scene: 'home', spot: null } : actOf('desk'); // not in this house: out, if they said so themselves
+  else if (house?.v === 2 && ['kitchen', 'guitar'].includes(act.id) && !groupsOf(act.id).some(visibleChain)) act = act.own ? { ...act, spot: 'desk' } : actOf('desk');
   currentAct = act;
   const away = (extra && act.id === 'sleep' && !house?.me?.bed?.on) || (closed && act.scene === 'home' && act.spot !== 'garden'); // asleep at home, or behind a closed door
-  const spot = away ? null : spots[act.spot];
+  const spot = away || !act.spot ? null : spots[act.spot];
   const walks = people?.holds() && !editor.isOpen(); // the owner is here and goes where they like
   if (!walks) avatar.group.visible = !!spot && !editor.isOpen();
   world.guitarMesh.visible = act.id !== 'guitar';
@@ -443,10 +451,22 @@ function placeMe() {
   }
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0'), mm = String(minutes % 60).padStart(2, '0');
   // what the owner is doing in a private place is private too
-  $('#status-text').textContent = !owner() && !homePlaces.includes(sceneOfAct()) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), tr('act.' + act.id))}`;
+  $('#status-text').textContent = act.hidden || (!owner() && !homePlaces.includes(sceneOfAct())) ? `${hh}:${mm}` : `${hh}:${mm} · ${tr('status.of', myName(), doing())}`;
 }
 function sceneOfAct() { return currentAct.scene === 'studio' ? 'studio' : currentAct.scene === 'office' ? 'office' : currentAct.spot === 'garden' ? 'garden' : 'home'; }
-$('#status').addEventListener('click', () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); });
+const seeMe = () => { if (extra && !avatar.group.visible && homePlaces.includes('home')) location.href = content.sceneUrl(); else goView(sceneOfAct()); };
+const newDays = (d) => { days = cleanDays(d); tick(true); };
+const dayCards = () => import('./days-card.js');
+async function openStatus() { (await dayCards()).showStatus({ days, doing: currentAct, tonight: () => Date.now() + (1440 - localNow(data.site.timezone || 'America/Los_Angeles').minutes) * 60000, onSave: newDays, go: seeMe, edit: openDays }); }
+async function openDays() { (await dayCards()).showDays({ days, onSave: newDays, status: openStatus, dress: () => dressMe() }); }
+async function openPet(i) {
+  const pet = cats[i].g.userData.pet, name = T(catInfo(i).name);
+  (await dayCards()).showPet({ pet: { ...pet, shy: catInfo(i).personality === 'shy', name: pet.name || (data.room?.pets ? '' : data.site.cats?.[i]?.name || '') }, name, touch: () => reactCat(cats.findIndex((c) => c.g.userData.pet.id === pet.id)), save: async (more) => {
+    const layout = { ...(data.room || {}), pets: (data.room?.pets || usualPets()).map((p) => (p.id === pet.id ? { ...p, ...more } : p)) };
+    await content.saveRoom(layout); data.room = layout; showRoom(layout);
+  } });
+}
+$('#status').addEventListener('click', () => (owner() ? openStatus() : seeMe()));
 
 /* ---------------- thought bubbles: how often is set in the 发布台 (content.js thoughtTimes) ---------------- */
 const THOUGHT_STAYS = 10000;
@@ -583,7 +603,27 @@ function reactCat(i) {
     setTimeout(() => { planCat(c, far); c.speed = 1.3; c.wait = 25; c.calmAt = performance.now() + 4000; }, 450);
   }
 }
+// What it likes to do just now (pet-days.js): mostly that, sometimes a stroll.
+function followHabit(c) {
+  const habits = cleanHabits(c.g.userData.pet.habits); if (!habits.length || !people || closed || c.calmAt) return false;
+  const me = avatar.group.visible ? avatar.group.position : null, list = habitsNow(habits, { act: currentAct.id, home: !!me, guests: people.guests(), hour: nowLocal().hour });
+  if (!list.length || Math.random() > 0.88) return false;
+  const what = list[Math.floor(Math.random() * list.length)].do; if (what === c.habit && !c.path.length && !(what === 'follow' && me && me.distanceTo(c.g.position) > 1.1)) { c.wait = 8 + Math.random() * 12; return true; } // it stays
+  const floor = people.floor(), n = cats.indexOf(c), to = placeFor(what, { room: world.room, floor, me, beds: world.catSpots, door: people.door(), from: c.g.position, n }); if (!to) return false;
+  const path = floor.way([c.g.position.x, c.g.position.z], [to.p.x, to.p.z]).map(([x, z]) => new THREE.Vector3(x, floor.height(x, z), z));
+  const last = path.at(-1) || c.g.position; if (to.p.y < 0.05 && Math.hypot(last.x - to.p.x, last.z - to.p.z) > 0.5) return false; // no way there
+  if (Math.hypot(last.x - to.p.x, last.z - to.p.z) > 1.3) return false; // too far to jump
+  if (last.distanceTo(to.p) > 0.02) path.push(to.p);
+  Object.assign(c, { path, sit: !!to.sit, lie: !!to.lie, face: to.face ?? null, habit: what, wait: 14 + Math.random() * 14 });
+  return true;
+}
+let mood = '';
+function newMood() { // something changed at home: they notice, one after the other
+  const now = `${currentAct.id} ${avatar.group.visible} ${!!people?.guests()}`; if (now === mood) return;
+  mood = now; cats.forEach((c, i) => { if (cleanHabits(c.g.userData.pet.habits).length && !c.calmAt) c.wait = Math.min(c.wait, 1 + i * 0.8); });
+}
 function planCat(c, forced) {
+  Object.assign(c, { habit: '', lie: false, face: null });
   const dest = forced || world.catSpots[Math.floor(Math.random() * world.catSpots.length)];
   const from = c.g.position.clone();
   const to = new THREE.Vector3(...dest.p);
@@ -597,6 +637,7 @@ function planCat(c, forced) {
   c.path = path; c.sit = !!dest.sit;
 }
 function stepCats(dt, t) {
+  newMood();
   for (const c of cats) {
     const u = c.g.userData;
     // little reactions: puffing up, swatting, rolling over
@@ -608,8 +649,10 @@ function stepCats(dt, t) {
     u.tail.rotation.y = Math.sin(t * (c.path.length ? 6 : 1.6) + c.g.id) * 0.5;
     if (!c.path.length) {
       c.wait -= dt;
-      u.body.position.y = 0; if (!(c.puff > 0)) u.body.scale.y = c.sit ? 0.86 : 1;
-      if (c.wait < 0) { planCat(c); c.wait = 6 + Math.random() * 10; }
+      u.body.position.y = 0; if (!(c.puff > 0)) u.body.scale.y = c.lie ? 0.66 : c.sit ? 0.86 : 1;
+      if (c.face != null) c.g.rotation.y += Math.atan2(Math.sin(c.face - c.g.rotation.y), Math.cos(c.face - c.g.rotation.y)) * Math.min(1, dt * 5);
+      if (c.habit === 'follow' && c.wait > 1.5 && avatar.group.visible && avatar.group.position.distanceTo(c.g.position) > 1.4) c.wait = 0.5; // it comes along
+      if (c.wait < 0 && !followHabit(c)) { planCat(c); c.wait = 6 + Math.random() * 10; }
       continue;
     }
     if (!(c.puff > 0)) u.body.scale.set(1, 1, 1);
@@ -1042,7 +1085,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 });
 
 (async function boot() {
-  await content.ready;
+  await content.ready; await readDays();
+  if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
   await near.standOn(floors.below); // before the first look

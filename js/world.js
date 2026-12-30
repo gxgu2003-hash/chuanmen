@@ -818,7 +818,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     catSpots.length = 0;
     catPlaces.forEach((c, i) => {
       const w = catWhere[i] ? catWhere[i]() : { pos: inHouse(c.p[0], c.p[2], c.p[1]) };
-      if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit });
+      if (w) catSpots.push({ p: w.pos.toArray(), sit: c.sit, on: c.on });
     });
     if (!catSpots.length) catSpots.push({ p: inHouse(plan.put[0], plan.put[2]).toArray(), sit: true });
     if (holes.length) dryFeet();

@@ -47,7 +47,7 @@ const STR = {
     'article.back': (n) => `← 返回${n}`,
     'status.of': (name, label) => `${name}${label}`,
     'ip.back': '← 回小屋',
-    'act.sleep': '在睡觉 💤', 'act.kitchen': '在厨房做饭', 'act.desk': '在书桌前', 'act.guitar': '在弹吉他', 'act.garden': '在菜园浇水', 'act.office': '在公司上班', 'act.studio': '在工作室做东西',
+    'act.sleep': '在睡觉 💤', 'act.kitchen': '在厨房做饭', 'act.desk': '在书桌前', 'act.guitar': '在弹吉他', 'act.garden': '在菜园浇水', 'act.office': '在公司上班', 'act.studio': '在工作室做东西', 'act.out': '出门了',
   },
   en: {
     'whose': (name, mine) => (mine ? 'My house' : `${name}'s house`), 'nav.inbox': 'Messages', 'nav.visit': '⌂ Visit', 'nav.own': 'Build my house', 'nav.note': '✎ Leave a note', 'nav.card': 'Card', 'nav.timeline': 'Timeline', 'nav.mind': '✦ Inner world',
@@ -75,7 +75,7 @@ const STR = {
     'article.back': (n) => `← Back to ${n}`,
     'status.of': (name, label) => `${name} is ${label}`,
     'ip.back': '← Back to the house',
-    'act.sleep': 'asleep 💤', 'act.kitchen': 'cooking', 'act.desk': 'at the desk', 'act.guitar': 'playing guitar', 'act.garden': 'watering the garden', 'act.office': 'at work', 'act.studio': 'making things in the studio',
+    'act.sleep': 'asleep 💤', 'act.kitchen': 'cooking', 'act.desk': 'at the desk', 'act.guitar': 'playing guitar', 'act.garden': 'watering the garden', 'act.office': 'at work', 'act.studio': 'making things in the studio', 'act.out': 'out',
   },
 };
 
