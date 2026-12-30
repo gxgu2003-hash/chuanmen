@@ -5,6 +5,8 @@
 //  - What people write stays as they wrote it. A post can carry a second version (title_en / text_en …, "another language"): each reader
 //    gets the one they can read. Everything else that is not in the reader's language is translated for them, always labelled, with the
 //    original one tap away: see "what people write" below.
+import { linkify } from './links.js';
+
 const KEY = 'xw-lang';
 
 export function getLang() {
@@ -212,6 +214,7 @@ const textNodes = (el) => { const w = document.createTreeWalker(el, NodeFilter.S
 // "auto-translated · see the original", or a button when it has to be asked for. Hidden when the reader can read it as it is.
 export function bilingual(els, { small = false } = {}) {
   els = [els].flat().filter(Boolean);
+  els.forEach(linkify); // before the pieces of text are remembered: addresses are not translated
   const note = document.createElement('div');
   note.className = 'article-lang' + (small ? ' article-lang--small' : '');
   note.hidden = true;
