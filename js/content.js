@@ -393,7 +393,7 @@ export async function swapOld() {
 export const MAX_GUESTS = 30;
 export const guestsIn = (s, id) => s.caps?.[id] ?? 10;
 export async function myLook() { return C && !C.me() ? null : canBeOwner() ? (await loadSite()).look : (await C.ownSite())?.look; } // of my own little person, wherever I am
-export const live = () => (C ? { channel: C.channel, leave: C.leaveChannel, nameOf: C.nameOf, owner: C.world().owner, me: C.me() } : null);
+export const live = () => (C ? { channel: C.channel, leave: C.leaveChannel, nameOf: C.nameOf, askName: C.askName, owner: C.world().owner, me: C.me() } : null);
 // How often a thought pops up in the room: the first one after `first` seconds, then every `every` minutes (0 = only that one).
 export function thoughtTimes(site) {
   const t = site?.thoughts || {}, n = (v, d, a, b) => (v != null && Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d);

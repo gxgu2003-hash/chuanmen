@@ -161,4 +161,17 @@ await as(A, 'select set_member_invites(1)'); r = await mine(C); check('a code of
 check('it leads to their house', (await visit(null, null, r.code))?.id === WC); check('a friend joins', !(await as(X, `select join_village('${r.code}', '新')`)).err && (await db.query('select invited_by from members where user_id = $1', [X])).rows[0].invited_by === C);
 check('used up', (await mine(C)).uses_left === 0 && !!(await as(E, `select join_village('${r.code}', 'x')`)).err); const last = (await as(A, 'select new_invite() c')).rows[0].c; check('the admin\'s new code leaves theirs', (await mine(C)).code === r.code && (await mine(A)).code === last);
 await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more', r.uses_left === 1, r); await as(A, 'select set_member_invites(0)'); check('switched off: dead', !(await mine(C)) && !!(await as(E, `select join_village('${r.code}', 'x')`)).err);
+// live channels: who may listen, be here, speak
+{ const hear = async (u, t) => (await as(u, `select live_open(realtime.topic()) v`, [], t)).rows?.[0].v === true && !(await as(u, 'select * from realtime.messages', [], t)).err;
+  const put = async (u, t, e) => !(await as(u, `insert into realtime.messages (topic, extension) values ('x', '${e}')`, [], t)).err;
+  const here = `place:${WA}:home`, by = (u, s = 'home') => `by:${WA}:${s}:${u}`;
+  for (const u of [A, C, null]) check('live: listens and is here', await hear(u, here) && await hear(u, by(C)) && await put(u, here, 'presence') && !(await put(u, here, 'broadcast')));
+  check('live: speaks as oneself', await put(C, by(C), 'broadcast')); check('live: not as another', !(await put(C, by(A), 'broadcast')) && !(await put(A, by(C), 'broadcast')) && !(await put(null, by(C), 'broadcast')) && !(await put(E, by(E), 'broadcast')));
+  check('live: no presence on a voice', !(await put(C, by(C), 'presence')));
+  for (const t of ['', 'x', 'place:x:home', `place:${E}:home`, `place:${WA}:nowhere`, `${here}:more`, by(C, 'nowhere'), by('x')]) check('live: closed ' + t, !(await hear(A, t)) && !(await put(A, t, 'presence')) && !(await put(C, t, 'broadcast')));
+  const old = (await db.query(`select data from site where world = $1 and id = 'scenes'`, [WA])).rows[0]?.data;
+  await db.query(`insert into site (world, id, data) values ($1, 'scenes', '{"hidden":["garden"]}') on conflict (world, id) do update set data = excluded.data`, [WA]);
+  check('live: private scene', !(await hear(C, `place:${WA}:garden`)) && !(await put(C, by(C, 'garden'), 'broadcast')) && await hear(C, here));
+  if (old) await db.query(`update site set data = $2 where world = $1 and id = 'scenes'`, [WA, old]); else await db.query(`delete from site where world = $1 and id = 'scenes'`, [WA]);
+  r = await as(null, `select person_name('${C}') v`); check('live: a name', !!r.rows?.[0].v, r); }
 console.log(bad ? `${bad} of ${n} failed` : `all ${n} passed`); process.exit(bad ? 1 : 0);

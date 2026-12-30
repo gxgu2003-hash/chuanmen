@@ -42,9 +42,9 @@ export async function showPage({ house, scenes }) {
   let line = null;
   const here = createHere({ cap, shut, inPage: true, say: (text) => line.say(text) });
   line = goLive({ place: id, shut, cap, look: await content.myLook().catch(() => null), on: { known: new Map(),
-    people(list, first) {
+    people(list) {
       const now = new Map(list.map((p) => [p.key, p]));
-      if (!first) for (const p of list) if (!p.me && !this.known.has(p.key)) here.news(p);
+      const t = list.find((p) => p.me).t; for (const p of list) if (!p.me && p.t > t && !this.known.has(p.key)) here.news(p); // came after me
       for (const [k, p] of this.known) if (!now.has(k)) here.gone(p.name);
       this.known = now; here.people(list, list.find((p) => p.me));
     }, said: here.said, moved() {}, wave() {} } });

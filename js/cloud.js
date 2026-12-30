@@ -114,6 +114,7 @@ export function setOwner(on) { writeLS(VIEW_AS_VISITOR, !on); changed('xw-owner'
 
 /* ---------- people who are here at the same time (live.js) ---------- */
 export const nameOf = (id) => names.get(id) || '';
+export async function askName(id) { const { data } = await sb.rpc('person_name', { p: id }); if (data) names.set(id, data); return data || ''; } // somebody who came after this page was opened
 export const channel = (name, options) => sb.channel(name, options);
 export const leaveChannel = (c) => sb.removeChannel(c);
 

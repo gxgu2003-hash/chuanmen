@@ -558,6 +558,33 @@ revoke execute on function public.ai_cap(), public.ai_left(), public.ai_take(uui
 grant execute on function public.ai_left() to authenticated;
 grant execute on function public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) to service_role;
 
+-- ---------- people who are here at the same time (js/live.js) ----------
+-- Two kinds of private live channels, for open scenes only; nothing that is said is kept in a table:
+--   place:<house>:<scene>          who is here (presence); everybody who may see the scene
+--   by:<house>:<scene>:<person>    what this person does and says; only they can send on it, so nobody can speak as somebody else
+create or replace function public.live_open(t text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case when t ~ '^(place:[0-9a-f-]{36}:[a-z0-9]{1,16}|by:[0-9a-f-]{36}:[a-z0-9]{1,16}:[0-9a-f-]{36})$'
+    then exists (select 1 from public.worlds where id::text = split_part(t, ':', 2) and public.scene_open(id, split_part(t, ':', 3))) else false end
+$$;
+create or replace function public.live_mine(t text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select t like 'by:%' and split_part(t, ':', 4) = auth.uid()::text and public.is_member() and public.live_open(t)
+$$;
+-- The name of somebody whose id one has met in a channel.
+create or replace function public.person_name(p uuid) returns text
+language sql stable security definer set search_path = '' as $$ select name from public.members where user_id = p $$;
+revoke execute on function public.live_open(text), public.live_mine(text), public.person_name(uuid) from public;
+grant execute on function public.live_open(text), public.live_mine(text), public.person_name(uuid) to anon, authenticated;
+drop policy if exists "live listen" on realtime.messages;
+create policy "live listen" on realtime.messages for select to anon, authenticated using (public.live_open(realtime.topic()));
+drop policy if exists "live here" on realtime.messages;
+create policy "live here" on realtime.messages for insert to anon, authenticated
+  with check (extension = 'presence' and realtime.topic() like 'place:%' and public.live_open(realtime.topic()));
+drop policy if exists "live speak" on realtime.messages;
+create policy "live speak" on realtime.messages for insert to authenticated
+  with check (extension = 'broadcast' and public.live_mine(realtime.topic()));
+
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))
   where not exists (select 1 from public.invites) and not exists (select 1 from public.members);

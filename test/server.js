@@ -155,31 +155,39 @@ async function functions(req) {
     { shape: 'cylinder', size: [it.w * 0.4, it.h * 0.4, it.d * 0.4], at: [0, it.h * 0.8, 0], turn: [0, 0, 0], color: '#d05a3a', finish: 'shiny' },
     { shape: 'box', size: [9, 9, 9], at: [50, 0, 0], turn: [0, 0, 0], color: 'red', finish: '?' }] })) });
 }
-// Supabase Realtime, as far as js/live.js uses it: public channels with presence and broadcast (protocol 2.0.0).
+// Supabase Realtime, as far as js/live.js uses it: private channels with presence and broadcast (protocol 2.0.0), under the real rules.
+const may = async (uid, topic, extension) => { const t = topic.replace('realtime:', ''); return !(extension ? (await as(uid, `insert into realtime.messages (topic, extension) values ('x', '${extension}')`, [], t)).err : (await as(uid, 'select live_open(realtime.topic()) v', [], t)).rows?.[0].v !== true); };
 const topics = new Map(); // topic → Map(socket → { key, meta })
 const tell = (topic, event, payload, but = null) => { for (const ws of topics.get(topic)?.keys() || []) if (ws !== but) ws.send(JSON.stringify([null, null, topic, event, payload])); };
 const metas = (l) => ({ metas: [{ phx_ref: l.ref, ...l.meta }] });
 function part(ws, topic) { const l = topics.get(topic)?.get(ws); topics.get(topic)?.delete(ws); if (l?.meta) tell(topic, 'presence_diff', { joins: {}, leaves: { [l.key]: metas(l) } }); }
 const websocket = {
   close(ws) { for (const t of topics.keys()) part(ws, t); },
-  message(ws, raw) {
+  message(ws, raw) { return (ws.line = (ws.line || Promise.resolve()).then(() => heard.message(ws, raw)).catch((e) => console.error('live', e.message))); }, // one after the other
+};
+const heard = {
+  async message(ws, raw) {
     if (typeof raw !== 'string') { // a broadcast: kind 3, five lengths, how the content is written, then the parts
       const b = Buffer.from(raw), at = [1, 2, 3, 4, 5].map((i) => b[i]); let p = 7; const [, , topic, event] = at.map((n) => b.subarray(p, (p += n)).toString());
+      if (!topics.get(topic)?.get(ws)?.speaks) return;
       return tell(topic, 'broadcast', { type: 'broadcast', event, payload: JSON.parse(b.subarray(p).toString()) }, ws);
     }
     const [join, ref, topic, event, payload] = JSON.parse(raw), reply = (response = {}) => ws.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response }]));
     if (event === 'phx_join') {
+      const uid = userOf(new Request('http://x', { headers: { authorization: 'Bearer ' + (payload.access_token || '') } }));
+      if (!payload.config.private || !(await may(uid, topic))) return ws.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'error', response: { reason: 'Unauthorized' } }]));
       if (!topics.has(topic)) topics.set(topic, new Map());
       const here = topics.get(topic), all = Object.fromEntries([...here.values()].filter((l) => l.meta).map((l) => [l.key, metas(l)]));
-      here.set(ws, { key: payload.config.presence?.key || crypto.randomUUID(), meta: null }); reply({ postgres_changes: [] });
+      here.set(ws, { key: payload.config.presence?.key || crypto.randomUUID(), meta: null, speaks: await may(uid, topic, 'broadcast'), shows: await may(uid, topic, 'presence') }); reply({ postgres_changes: [] });
       return ws.send(JSON.stringify([join, null, topic, 'presence_state', all]));
     }
     if (event === 'presence') {
+      if (!topics.get(topic)?.get(ws)?.shows) return;
       const l = topics.get(topic).get(ws), leaves = l.meta ? { [l.key]: metas(l) } : {};
       l.meta = payload.event === 'track' ? payload.payload : null; l.ref = Math.random().toString(36).slice(2); reply();
       return tell(topic, 'presence_diff', { joins: l.meta ? { [l.key]: metas(l) } : {}, leaves });
     }
-    if (event === 'broadcast') tell(topic, 'broadcast', payload, ws);
+    if (event === 'broadcast' && topics.get(topic)?.get(ws)?.speaks) tell(topic, 'broadcast', payload, ws);
     if (event === 'phx_leave') part(ws, topic);
     reply();
   },

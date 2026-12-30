@@ -52,12 +52,12 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
 
   const here = createHere({ place, cap, shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()) });
   const line = goLive({ place, shut, cap, look, on: {
-    people(list, first) {
+    people(list) {
       const before = new Set(folk.keys());
       for (const p of list) {
         let who = folk.get(p.key);
         if (who && !who.owner && who.look !== JSON.stringify(p.look || null)) { who.look = JSON.stringify(p.look || null); who.avatar.setLook(p.look); }
-        if (!who) { who = add(p); if (!p.me && !first) here.news(p); }
+        if (!who) { who = add(p); if (!p.me && p.t > list.find((x) => x.me).t) here.news(p); /* came after me */ }
         const came = p.inside && !who.inside; who.inside = p.inside; before.delete(p.key);
         if (p.me && came && who.pos) setTimeout(tell, 50); // somebody left, now there is room for me
       }
