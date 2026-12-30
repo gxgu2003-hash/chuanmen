@@ -7,7 +7,7 @@ import { showSetPassword, modal, form, field } from './login.js';
 
 export function mountAccount(host) {
   const { me, email } = content.account(), name = me?.name || email || '';
-  let person = null; // main.js: opens 我的小人
+  let person = null, guide = null; // main.js: opens 我的小人, 能做什么
   const face = () => h('i', { class: 'ac-face', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() || '·');
   let menu = null;
   const close = () => { menu?.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); };
@@ -18,6 +18,7 @@ export function mountAccount(host) {
     menu = h('div', { class: 'ac-menu', role: 'menu' },
       h('div', { class: 'ac-who' }, face(), h('div', {}, h('b', {}, me?.name || '还没取名字'), h('small', {}, email))),
       me && (!mine || setup) ? row('回我的家', () => { location.href = 'index.html'; }) : null,
+      guide ? row('能做什么', guide) : null,
       person && mine ? row('我的小人', person) : null,
       me ? row('改名字', rename) : null,
       row('改密码', showSetPassword),
@@ -39,7 +40,7 @@ export function mountAccount(host) {
   host.replaceChildren(btn);
   document.addEventListener('pointerdown', (e) => { if (menu && !host.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { close(); btn.focus(); } });
-  return { onPerson: (fn) => { person = fn; } };
+  return { onPerson: (fn) => { person = fn; }, onGuide: (fn) => { guide = fn; } };
 }
 
 function rename() {

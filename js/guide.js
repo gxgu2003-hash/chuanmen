@@ -1,0 +1,45 @@
+// 能做什么: what there is to do here, at home and at a friend's, each with a button that leads right there. Opened from the menu
+// of the account (account.js). Whoever adds a feature adds its line here.
+import { h } from './dom.js';
+import { modal } from './login.js';
+import { T } from './i18n.js';
+
+// [name, what it is, key of the action main.js gives, or nothing]
+const HOME = [
+  ['日历：让朋友约你', '在日历上涂出你有空的时间，朋友来你家就能挑一个约你。', 'calendar'],
+  ['我的状态', '点左上角的状态，告诉大家你现在在做什么。', 'status'],
+  ['我的日常', '点自己的小人，写下一天几点做什么，它会照着过。', 'days'],
+  ['宠物的日常', '点你的宠物，写下它的性格和习惯，它会照着做。', 'pet'],
+  ['在东西里写帖子', '点房间里任何一件东西，都能在里面发照片和文字。', 'post'],
+  ['编辑房间', '挪家具、换颜色、拆墙，也可以用照片或几句话让 AI 做一件新的。', 'edit'],
+  ['加一个场景', '卧室、院子、店面都行。拍照、写几句话，或者自己搭。', 'scene'],
+  ['谁能看，能来几个人', '点场景名字旁边的 ⋯ ，可以设成只有自己能看。', 'privacy'],
+  ['分享和邀请朋友', '把现在这个场景的链接发给朋友，不用登录也能看。', 'share'],
+  ['消息', '谁来打过招呼、留了话、约了时间，都在这里。', 'inbox'],
+  ['换个样子', '给自己的小人换发型和衣服。', 'dress'],
+];
+const AWAY = [
+  ['约个时间', '打开主人的日历，挑一个 TA 有空的时间。', 'calendar'],
+  ['留便签', '写一张，贴在 TA 家的墙上。', 'note'],
+  ['说句话', '你们同时在一个场景里，左下角就能聊天。', 'talk'],
+  ['走一走', '点地面，你的小人就走过去。左下角可以换成第一视角。', 'eyes'],
+  ['打招呼', '点主人的小人，TA 会收到你的招呼。'],
+  ['看看房间里的东西', '点一件东西，看主人在里面写了什么，也可以评论。'],
+];
+
+// can: { key: function } what is possible on this page · away: at a friend's house
+export function showGuide({ can, away }) {
+  const body = h('div', { class: 'dy-body gd' });
+  let on = away ? 'away' : 'home';
+  const tab = (id, text) => h('button', { type: 'button', class: 'su-chip' + (on === id ? ' on' : ''), 'aria-pressed': String(on === id), onclick: () => { on = id; paint(); } }, text);
+  const paint = () => {
+    const here = (on === 'away') === away; // the buttons only lead to what is on this page
+    body.replaceChildren(h('div', { class: 'su-chips' }, tab('home', '在我家'), tab('away', '去朋友家')),
+      ...(on === 'away' ? AWAY : HOME).map(([name, what, key]) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, name), h('p', {}, what)),
+        here && can[key] ? h('button', { type: 'button', class: 'pn-btn', 'aria-label': T`去看看：${T(name)}`, 'data-tap': '去看看', onclick: () => { box.remove(); can[key](); } }, '去看看') : null)));
+    body.scrollTop = 0;
+  };
+  const box = modal(h('h3', {}, '能做什么'), body);
+  box.querySelector('.lg-card').classList.add('dy');
+  paint();
+}

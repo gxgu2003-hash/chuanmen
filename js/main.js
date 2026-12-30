@@ -90,7 +90,16 @@ $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), c
 $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
-else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
+else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onPerson(() => dressMe()); if (content.isMember()) { menu.onGuide(openGuide); offerGuide(); } }
+async function openGuide() {
+  localStorage.setItem('cm-guide', '1');
+  const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
+  const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null }
+    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), dress: () => dressMe() };
+  (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
+}
+// Said once on every device, when the house has been looked at for a moment.
+function offerGuide() { if (!localStorage.getItem('cm-guide')) setTimeout(() => { if (document.querySelector('.lg') || editor.isOpen() || panel.isOpen()) return; localStorage.setItem('cm-guide', '1'); toast('想知道这里能做什么？点右上角你的名字，选「能做什么」', 9000); }, 12000); }
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); people?.look(look); } }); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
@@ -659,7 +668,7 @@ function stepCats(dt, t) {
     const p = c.path[0];
     const d = p.clone().sub(c.g.position);
     const step = c.speed * dt;
-    if (d.length() <= step) { c.g.position.copy(p); c.path.shift(); continue; }
+    if (Math.abs(d.y) <= 0.05 && Math.hypot(d.x, d.z) <= Math.max(step, 0.004)) { c.g.position.copy(p); c.path.shift(); continue; }
     if (Math.abs(d.y) > 0.05) c.g.position.y += Math.sign(d.y) * Math.min(Math.abs(d.y), dt * 2.2);
     const flat = new THREE.Vector3(d.x, 0, d.z);
     if (flat.length() > 0.001) {
@@ -1060,7 +1069,7 @@ window.__xw = {
     return { calls: renderer.info.render.calls, meshes, casters, sprites, byArea, avatar: av };
   },
   go: goView,
-  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray() })),
+  pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray(), habit: c.habit || '', way: c.path.map((p) => p.toArray()) })),
   peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };
