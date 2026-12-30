@@ -131,6 +131,8 @@
 .nm-bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
 .nm-goal.ok .nm-bar i { background: #4f9a5b; }
 .nm-may { width: auto; }
+.nm-kind { margin: 10px 0; }
+.nm-kind summary { cursor: pointer; padding: 8px 0; line-height: 1.5; }
 .nm-table { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .nm-table table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .nm-table th, .nm-table td { padding: 8px 10px; text-align: right; white-space: nowrap; border-top: 1px solid var(--line); }

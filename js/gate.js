@@ -29,6 +29,7 @@ async function asItIs(house, id) {
 }
 
 await content.ready;
+import('./clicks.js').then((m) => m.startClicks());
 const a = content.account();
 if (content.isMember() || content.isGuest()) {
   const scenes = await content.peekScenes().catch(() => null); // null: not readable now, main.js tries again

@@ -57,6 +57,7 @@ async function route() {
   badges();
 }
 
+ready.then(() => import('./clicks.js')).then((m) => m.startClicks());
 addEventListener('hashchange', route);
 onContentChange(badges);
 route();

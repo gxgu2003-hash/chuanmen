@@ -100,6 +100,8 @@ export async function answerFeedback(id, status, answer) { ok(await sb.from('fee
 export async function deleteFeedback(id) { ok(await sb.from('feedback').delete().eq('id', id)); }
 export async function want(what) { ok(await sb.from('wants').upsert({ what }, { onConflict: 'person,what', ignoreDuplicates: true })); }
 export async function numbers() { return ok(await sb.rpc('numbers')); }
+export async function sendTaps(list) { ok(await sb.rpc('tapped', { list })); }
+export async function tapsReport() { return ok(await sb.rpc('taps_report')); }
 export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
 /* ---------- owner of the house on show ---------- */

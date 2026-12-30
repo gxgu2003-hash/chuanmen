@@ -754,9 +754,9 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
 
   function card(pic, name, { off, onpick, ontoggle, opens = false, what = '放在房间里' }) {
     return h('div', { class: 're-card' + (off ? ' off' : '') },
-      h('button', { type: 'button', class: 're-pick', onclick: onpick }, pic, h('span', {}, name)),
+      h('button', { type: 'button', class: 're-pick', 'data-tap': '选一件东西或款式', onclick: onpick }, pic, h('span', {}, name)),
       opens ? h('i', { class: 're-opens' }, '能点') : null,
-      ontoggle ? h('button', { type: 'button', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': T`${name}：${what}`, onclick: ontoggle }) : null);
+      ontoggle ? h('button', { type: 'button', 'data-tap': '开关一件东西', class: 're-switch' + (off ? '' : ' on'), role: 'switch', 'aria-checked': String(!off), 'aria-label': T`${name}：${what}`, onclick: ontoggle }) : null);
   }
   function openingName(o) {
     const same = openings().filter((q) => q.wall === o.wall && q.kind === o.kind).sort((a, b) => a.u - b.u);

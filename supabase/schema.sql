@@ -260,6 +260,41 @@ create table if not exists public.wants (
   person uuid not null default auth.uid() references public.members (user_id) on delete cascade,
   what text not null check (what in ('subscribe', 'hire')), at timestamptz not null default now(), primary key (person, what));
 
+-- Which buttons are used (js/clicks.js): per member and day, was it on the screen and how often was it tapped. Only the interface's own words, never
+-- what somebody wrote or which thing they opened. Nobody reads the rows; the admin gets counts without names (taps_report). Gone after half a year.
+create table if not exists public.taps (
+  person uuid not null references public.members (user_id) on delete cascade, day date not null,
+  area text not null check (char_length(area) between 1 and 20), name text not null check (char_length(name) between 1 and 60),
+  taps int not null default 0, primary key (person, day, area, name));
+create index if not exists taps_day on public.taps (day);
+create or replace function public.tapped(list jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare d date := (now() at time zone 'utc')::date;
+begin
+  if not public.is_member() or jsonb_typeof(list) is distinct from 'array' or jsonb_array_length(list) > 100 then return; end if;
+  if (select count(*) from public.taps where person = auth.uid() and day = d) > 600 then return; end if;
+  insert into public.taps as t (person, day, area, name, taps)
+    select auth.uid(), d, x.area, x.name, least(sum(greatest(x.taps, 0)), 500) from jsonb_to_recordset(list) as x (area text, name text, taps int)
+    where char_length(x.area) between 1 and 20 and char_length(x.name) between 1 and 60 group by x.area, x.name
+    on conflict (person, day, area, name) do update set taps = least(t.taps + excluded.taps, 5000);
+end $$;
+-- saw, used: how many members; again: how many tapped it on two days or more. week: the last 7 days, before: the 7 days before, month: the last 28. Without the admin.
+create or replace function public.taps_report() returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare d date := (now() at time zone 'utc')::date; r jsonb;
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  delete from public.taps where day < d - 182;
+  select jsonb_object_agg(s.k, coalesce((select jsonb_agg(to_jsonb(q)) from (
+      select p.area, p.name, count(*) as saw, count(*) filter (where p.taps > 0) as used, count(*) filter (where p.days > 1) as again, sum(p.taps) as taps from (
+        select t.person, t.area, t.name, sum(t.taps) as taps, count(*) filter (where t.taps > 0) as days from public.taps t join public.members m on m.user_id = t.person and not m.is_admin
+        where t.day > d - s.a and t.day <= d - s.b group by t.person, t.area, t.name) p group by p.area, p.name) q), '[]')) into r
+    from (values ('week', 7, 0), ('before', 14, 7), ('month', 28, 0)) s (k, a, b);
+  return r || jsonb_build_object('today', d,
+    'people_week', (select count(distinct t.person) from public.taps t join public.members m on m.user_id = t.person and not m.is_admin where t.day > d - 7),
+    'people_month', (select count(distinct t.person) from public.taps t join public.members m on m.user_id = t.person and not m.is_admin where t.day > d - 28));
+end $$;
+
 -- For the admin: one line per member, the last weeks day by day, and what the AI cost (js/admin/numbers.js makes the page of it).
 -- back1, back4: came back in the days 7 to 13, and 22 to 28, after joining. AI in millionths of a dollar.
 create or replace function public.numbers() returns jsonb
@@ -350,11 +385,12 @@ grant insert (kind, text, page) on public.feedback to authenticated;
 grant update (status, answer, answered_at) on public.feedback to authenticated;
 grant delete on public.feedback to authenticated;
 grant insert (what) on public.wants to authenticated;
+alter table public.taps enable row level security; revoke all on public.taps from anon, authenticated;
 alter table public.visits enable row level security; alter table public.settings enable row level security; -- no table for anybody, only through functions
 revoke all on public.visits, public.settings from anon, authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','my_invite()','set_member_invites(int)','came(uuid)','numbers()','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','my_invite()','set_member_invites(int)','came(uuid)','numbers()','tapped(jsonb)','taps_report()','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;

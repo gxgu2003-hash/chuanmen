@@ -19,6 +19,7 @@ import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, AT_DESK } from './schedule.js';
 import { createJoined } from './joined.js';
 import { MAX_FLOORS } from './floors.js';
+import { tapped } from './clicks.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { mountInbox } from './inbox.js';
@@ -377,6 +378,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (!t) return;
+  if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   if (t.kind === 'next') goNext(t.id);
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
@@ -1049,6 +1051,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready;
+  tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
+  if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
   await near.standOn(floors.below); // before the first look
   const joined = near.set(content.neighboursOf(scenes, placeId)); // the room, with its size, may come before or after
   await reload();

@@ -80,7 +80,7 @@ export function showSignUp(filled = '') {
       remember(who.code, who.name);
       try { await signUp(email.value.trim(), pw.value, who); } catch (e) { if (unconfirmed(e)) return showCheckMail(email.value.trim(), pw.value); throw e; }
       await finishJoin();
-    }, h('p', { class: 'gate-small' }, '为了改进，我们会记下你哪天来过、去过谁家、用了多少 AI。不记录你看了什么。')));
+    }, h('p', { class: 'gate-small' }, '为了改进，我们会记下你哪天来过、去过谁家、用了多少 AI、点了界面上哪些按钮。不记录你看了什么、写了什么。')));
   name.focus();
 }
 // The account exists; the address still has to be confirmed. Coming back to this page after tapping the link is enough.

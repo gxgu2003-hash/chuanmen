@@ -11,6 +11,7 @@ const card = document.getElementById('ip-card');
 const viewBtn = document.getElementById('ip-view');
 viewBtn.textContent = L('列表', 'List');
 await content.ready;
+import('./clicks.js').then((m) => m.startClicks());
 document.getElementById('ip-title').textContent = L(content.ownerName() ? `${content.ownerName()}的精神世界` : '精神世界', 'Inner world');
 document.getElementById('ip-back').href = content.pageUrl('index.html');
 const owner = content.isOwner();

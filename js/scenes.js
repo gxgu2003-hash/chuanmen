@@ -30,7 +30,7 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
     now = here || view; owner = isOwner;
     const btn = (id, open) => {
       const on = id === now, shut = owner && scenes.hidden.includes(id);
-      return h('button', { type: 'button', class: on ? 'on' : '', 'data-scene': id, 'aria-current': on ? 'true' : null, title: on && mayEdit() ? '改名字、设置谁能看' : null, onclick: () => (on && mayEdit() ? settings(id) : open()) },
+      return h('button', { type: 'button', class: on ? 'on' : '', 'data-scene': id, 'data-tap': on ? '改名字、设置谁能看' : '换场景', 'aria-current': on ? 'true' : null, title: on && mayEdit() ? '改名字、设置谁能看' : null, onclick: () => (on && mayEdit() ? settings(id) : open()) },
         nameOf(id), shut ? h('span', { class: 'sc-lock', title: '只有我能看' }, ' 🔒') : null, on && mayEdit() ? h('span', { class: 'sc-more', 'aria-hidden': 'true' }, '⋯') : null);
     };
     const all = [...content.placesOf(scenes).map((p) => btn(p, () => (here ? leave(content.sceneUrl('', p === 'home' ? '' : p)) : go(p)))),

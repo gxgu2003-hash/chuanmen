@@ -2,13 +2,14 @@
 // Only counts (supabase/schema.sql: numbers): nothing here says what somebody wrote or looked at.
 import { T } from '../i18n.js';
 import { h, toast } from '../dom.js';
-import { loadNumbers, setMemberInvites } from '../content.js';
+import { loadNumbers, setMemberInvites, tapsReport } from '../content.js';
+import { report } from './buttons.js';
 
 const GOAL = { joined: 20, house: 12, story: 8, visit: 10, back1: 8, back4: 4, brought: 3, subscribe: 2 }, AI_ROUND = 30;
 const usd = (micro) => '$' + (micro / 1e6).toFixed(2), age = (p, today) => Math.round((Date.parse(today) - Date.parse(p.joined)) / 864e5);
 
 export async function render(root) {
-  const n = await loadNumbers(), people = n.people.filter((p) => !p.admin), count = (f) => people.filter(f).length;
+  const [n, taps] = await Promise.all([loadNumbers(), tapsReport().catch((e) => { console.warn('taps', e.message); return null; })]), people = n.people.filter((p) => !p.admin), count = (f) => people.filter(f).length;
   const spent = Object.values(n.ai).reduce((a, b) => a + b, 0), month = n.ai[n.today.slice(0, 7)] || 0;
   const due = (from) => count((p) => age(p, n.today) >= from); // how many have been here long enough to come back at all
   const goal = (name, how, now, want) => h('div', { class: 'nm-goal' + (now >= want ? ' ok' : '') }, h('b', {}, name), h('span', {}, `${now} / ${want}`), h('div', { class: 'nm-bar' }, h('i', { style: { width: Math.min(100, (now / want) * 100) + '%' } })), h('small', {}, how));
@@ -28,6 +29,7 @@ export async function render(root) {
       goal('带人来', '带了朋友注册成功的人', count((p) => p.brought > 0), GOAL.brought),
       goal('点「订阅」', '点了「开了告诉我」', count((p) => p.subscribe), GOAL.subscribe)),
     h('p', { class: 'muted ad-small' }, '「接单询问」还没有功能，先自己记，目标 4 周 3 单。'),
+    taps ? report(taps) : null,
     h('h3', { class: 'ad-h3' }, 'AI 花费'), h('p', {}, T`这个月 ${usd(month)}，一共 ${usd(spent)}。第一轮最多花 $${AI_ROUND}，每人每月上限 ${usd(n.cap)}。`),
     h('h3', { class: 'ad-h3' }, '朋友邀请朋友'), h('div', { class: 'pn-row' }, h('span', {}, '每位朋友能邀请'), may), h('p', { class: 'muted ad-small' }, '打开以后，朋友在「⌂ 串门」里会有自己的邀请链接。改成不能邀请，他们的链接马上失效。'),
     h('h3', { class: 'ad-h3' }, '每个人'), table(['名字', '注册', '小屋', '故事', '去过几家', '串门次数', '家里来客', '留言', '来过几天', '最近来', '第1周', '第4周', '带来', 'AI'],

@@ -123,6 +123,15 @@ await db.query(`insert into visits (world, person, day) select $1, $2, (now() at
 r = (await as(A, 'select numbers() v')).rows?.[0].v; const line = (n) => r?.people.find((p) => p.name === n);
 check('numbers: visits', line('小友')?.houses === 1 && line('小友').visits === 1 && line('小友').days === 1 && line('小友').subscribe && !line('小友').back1, line('小友')); check('numbers: came back', line('丁')?.back1 && line('丁').back4 && !line('丁').subscribe, line('丁'));
 check('numbers: the rest', r.people.length === 3 && r.people[0].admin && r.people[0].brought === 2 && r.people[0].guests === 3 && r.days.length === 28 && r.days[0].joined === 3 && r.days[0].visits === 1, r); check('numbers: no words, no ids', !JSON.stringify(r).includes('天窗') && !JSON.stringify(r).includes(C) && !JSON.stringify(r).includes('@'));
+// which buttons are used
+const tap = (who, list) => as(who, 'select tapped($1)', [JSON.stringify(list)]);
+await tap(C, [{ area: '主人栏', name: '预约', taps: 0 }, { area: '主人栏', name: '发布台', taps: 3 }]); await tap(C, [{ area: '主人栏', name: '发布台', taps: 2 }]); await tap(D, [{ area: '主人栏', name: '预约', taps: 0 }]); await tap(A, [{ area: '主人栏', name: '预约', taps: 9 }]); await tap(X, [{ area: '主人栏', name: '预约', taps: 9 }]);
+await tap(C, [{ area: 'x'.repeat(21), name: 'y', taps: 1 }, { area: 'x', name: 'z'.repeat(61), taps: 1 }]); await tap(C, { area: 'x' }); check('taps: no account', !!(await tap(null, [])).err);
+for (const u of [A, C, X, null]) check('taps are nobody\'s table', !!(await as(u, 'select * from taps')).err); for (const u of [C, D, X, null]) check('taps: admin only', !!(await as(u, 'select taps_report()')).err);
+await db.query(`insert into taps (person, day, area, name, taps) select $1, (now() at time zone 'utc')::date - d, '主人栏', '发布台', 1 from unnest(array[8, 200]) d`, [C]);
+r = (await as(A, 'select taps_report() v')).rows?.[0].v; { const f = (l, n) => l.find((b) => b.name === n), b = f(r.month, '发布台'), y = f(r.month, '预约');
+  check('taps: counts', b.saw === 1 && b.used === 1 && b.again === 1 && b.taps === 6 && y.saw === 2 && y.used === 0 && r.month.length === 2, r); check('taps: weeks', f(r.week, '发布台').taps === 5 && f(r.before, '发布台').taps === 1 && r.people_week === 2 && r.people_month === 2, r); check('taps: no names', !JSON.stringify(r).includes(C) && !JSON.stringify(r).includes('小友')); }
+check('taps: old ones go', (await db.query('select count(*)::int n from taps where day < current_date - 183')).rows[0].n === 0);
 check('water', Number((await as(C, `select bump_counter('${WA}', 'water') v`)).rows?.[0].v) === 1); check('other key', !!(await as(C, `select bump_counter('${WA}', 'x')`)).err); check('counter not writable', !!(await as(C, `update counters set value = 99`)).err);
 
 const put = (who, folder, size = 1) => as(who, `insert into storage.objects (bucket_id, name, metadata) values ('media', '${folder}/f', '{"size":${size}}')`);

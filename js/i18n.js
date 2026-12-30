@@ -77,6 +77,7 @@ const STR = {
   },
 };
 
+export const words = (key) => (typeof STR.zh[key] === 'string' ? STR.zh[key] : null); // what a text of the page is called in Chinese (clicks.js)
 export function t(key, ...args) {
   const v = STR[lang][key] ?? STR.zh[key] ?? key;
   return typeof v === 'function' ? v(...args) : v;
