@@ -112,3 +112,7 @@ a.nb-house:hover { border-color: var(--accent); }
 .dy-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 20px; cursor: pointer; } .dy-x:hover { background: var(--line); color: var(--ink); } .dy-x:disabled { opacity: .3; }
 .dy-add { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1.5px dashed var(--line); border-radius: 12px; background: none; color: var(--muted); font-size: 20px; cursor: pointer; } .dy-add:hover { border-color: var(--accent); color: var(--ink); }
 .dy-read { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .dy .gate-form { margin-top: 12px; }
+
+/* what one can do here (js/guide.js) */
+.gd-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); } .gd-row:last-child { border: 0; }
+.gd-row p { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; } .gd-row .pn-btn { flex: none; min-height: 40px; white-space: nowrap; } .gd > .su-chips { margin-bottom: 6px; }

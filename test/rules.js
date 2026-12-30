@@ -166,6 +166,15 @@ await as(A, 'select set_member_invites(1)'); r = await mine(C); check('a code of
 check('it leads to their house', (await visit(null, null, r.code))?.id === WC); check('a friend joins', !(await as(X, `select join_village('${r.code}', '新')`)).err && (await db.query('select invited_by from members where user_id = $1', [X])).rows[0].invited_by === C);
 check('used up', (await mine(C)).uses_left === 0 && !!(await as(E, `select join_village('${r.code}', 'x')`)).err); const last = (await as(A, 'select new_invite() c')).rows[0].c; check('the admin\'s new code leaves theirs', (await mine(C)).code === r.code && (await mine(A)).code === last);
 await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more', r.uses_left === 1, r); await as(A, 'select set_member_invites(0)'); check('switched off: dead', !(await mine(C)) && !!(await as(E, `select join_village('${r.code}', 'x')`)).err);
+// presents: only through the functions, only the owner of the house gets them
+{ const give = (u, w = WA, d = { name: '杯子' }, c = '给你') => as(u, 'select give($1, $2, $3)', [w, d, c]), mine = async (u) => (await as(u, 'select my_gifts() v')).rows?.[0].v, bad = (r) => !!r.err;
+  check('gift: guests cannot give', bad(await give(null))); check('gift: not to myself', bad(await give(A)));
+  check('gift: a friend gives', !bad(await give(C))); r = await mine(A); check('gift: the owner gets it, with a name', r?.length === 1 && r[0].card === '给你' && r[0].data.name === '杯子' && !!r[0].giver, r);
+  check('gift: nobody else sees it', (await mine(C))?.length === 0 && no(await as(C, 'select * from gifts')) && no(await as(C, `insert into gifts (world, giver, data) values ('${WA}', '${C}', '{}')`)));
+  await as(C, 'select take_gift($1)', [r[0].id]); check('gift: only the owner takes it', (await mine(A)).length === 1);
+  await as(A, 'select take_gift($1)', [r[0].id]); check('gift: taken', (await mine(A)).length === 0);
+  check('gift: not too large', bad(await give(C, WA, { x: 'y'.repeat(400001) }))); for (let i = 0; i < 9; i++) await give(C); check('gift: ten a day', bad(await give(C)) && (await mine(A)).length === 9);
+  await db.query('delete from gifts'); }
 // the owner's day: visitors learn what holds now, never the list
 { const put = (d) => db.query(`insert into site (world, id, data) values ($1, 'room:my-days', $2) on conflict (world, id) do update set data = excluded.data`, [WA, d]), now = async (u) => (await as(u, `select day_now('${WA}') v`)).rows?.[0].v;
   check('day: never set', (await now(C)) === null);

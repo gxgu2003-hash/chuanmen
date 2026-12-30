@@ -14,10 +14,13 @@ import { createPlay } from './play.js';
 import { T, t as tr, applyDom, isEn, setLang, field, autoText, learn } from './i18n.js';
 import { objName, objHint } from './objects.js';
 import { bakeStatic } from './kit.js';
-import { esc } from './dom.js';
+import { esc, h } from './dom.js';
 import { showNeighbours } from './neighbours.js';
 import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './schedule.js';
 import { cleanHabits, habitsNow, placeFor } from './pet-days.js';
+import { createPolaroid, showPhoto, showAlbum, pieceOf as photoPiece, giftLine } from './polaroid.js';
+import { showGive, showUnwrap, cleanGift, buildBox, giftPiece } from './gift.js';
+import { modal } from './login.js';
 import { createJoined } from './joined.js';
 import { MAX_FLOORS } from './floors.js';
 import { tapped } from './clicks.js';
@@ -94,8 +97,8 @@ else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onP
 async function openGuide() {
   localStorage.setItem('cm-guide', '1');
   const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
-  const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null }
-    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), dress: () => dressMe() };
+  const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null, photo: seen('.hr-cam'), gift: () => showGive({ name: content.ownerName() }) }
+    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
   (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
 }
 // Said once on every device, when the house has been looked at for a moment.
@@ -312,8 +315,10 @@ function pick(clientX, clientY, roots, accept = () => true) {
   const hits = ray.intersectObjects(roots, true);
   return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
 }
+const giftBox = new THREE.Group(); scene.add(giftBox); // presents at the door, not unwrapped yet
+const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift) && it.room.shown(it)).map((it) => it.group);
 let openedPieces = []; // plain furniture I made clickable
-const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
+const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, ...keepsakes(), giftBox, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
 
 function highlight(id, on) {
   for (const g of groupsOf(id)) {
@@ -333,13 +338,17 @@ function hoverTarget(hit) {
     const it = pieceOf(o);
     return it && !opens(it) ? null : { kind: 'thing', id: o.userData.thing };
   }
+  const kept = pieceOf(o);
+  if (kept?.photo) return { kind: 'photo', id: kept.id };
   const id = objectAt(o);
   if (id) return { kind: 'hs', id };
+  if (kept?.gift) return { kind: 'gift', id: kept.id };
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
     if (n.userData.note) return { kind: 'note', id: n.userData.note };
     if (n.userData.play) return { kind: 'play', id: n.userData.play };
     if (n === avatar.group) return { kind: 'me' };
+    if (n === giftBox) return { kind: 'box' };
   }
   return null;
 }
@@ -374,6 +383,7 @@ function setHover(t) {
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
+  if (['photo', 'gift', 'box'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开' }[t.kind]); }
   if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${owner() ? T('看看我的日常') : tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
@@ -390,16 +400,72 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (editor.isOpen()) return editor.tap(e);
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
+  if (polaroid.isOpen()) return;
   if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
   if (['hs', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   if (t.kind === 'next') goNext(t.id);
+  if (t.kind === 'photo') { const it = pieceById(t.id); showPhoto(it.photo, [], it.gift); }
+  if (t.kind === 'gift') { const it = pieceById(t.id); modal(h('h3', {}, it.name), giftLine(it.gift)); }
+  if (t.kind === 'box') unwrapNext();
   if (t.kind === 'hs') focusAndOpen(t.id);
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); focusAndOpen(i?.root || 'books', null, () => panel.openPlace(t.id)); }
   if (t.kind === 'cat') { if (owner()) openPet(t.i); else reactCat(t.i); }
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
-  if (t.kind === 'me') { if (owner()) openDays(); else { play.wave(); sayHi(); } }
+  if (t.kind === 'me') { if (owner()) openDays(); else if (!content.isMember() || preview || content.canBeOwner() || !content.isCloud()) { play.wave(); sayHi(); } else meetOwner(); }
 });
+
+/* ---------------- 拍立得 and presents ---------------- */
+const pieceById = (id) => allPieces().find((it) => it.id === id);
+const atHome = () => owner() && !editor.isOpen();
+async function putUp(piece) { // into the room on show, with the editor open so that it can be moved
+  if (!atHome()) return;
+  editor.start(data.room, currentView); editor.addOwn(piece);
+}
+const polaroid = createPolaroid({
+  canvas: renderer.domElement, where: () => ({ scene: placeId, place: placeName(extra ? placeId : currentView) }),
+  sky: () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; },
+  draw: () => { const was = sparkles.visible; sparkles.visible = false; renderer.render(scene, camera); sparkles.visible = was; },
+  hang: content.canBeOwner() ? (p) => putUp(photoPiece(p)) : null,
+});
+const mayShoot = () => content.isMember() && (content.canBeOwner() || !scenes.noPhotos);
+function meetOwner() {
+  const name = content.ownerName(), box = modal(h('h3', {}, name), h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); play.wave(); sayHi(); } }, '打招呼'), h('button', { type: 'button', class: 'pn-btn', onclick: () => { box.remove(); showGive({ name }); } }, '送礼物')));
+}
+let presents = [];
+const giftPin = h('button', { type: 'button', class: 'gf-pin', hidden: true, onclick: () => unwrapNext() }), pinAt = new THREE.Vector3(); document.body.append(giftPin); // furniture may stand before the box
+function stepPin() {
+  if (!giftBox.visible) return void (giftPin.hidden = true);
+  pinAt.copy(giftBox.position).setY(giftBox.position.y + 0.55).project(camera);
+  const x = Math.max(60, Math.min(innerWidth - 60, ((pinAt.x + 1) / 2) * innerWidth)), y = Math.max(130, Math.min(innerHeight - 140, ((1 - pinAt.y) / 2) * innerHeight));
+  giftPin.hidden = panel.isOpen() || pinAt.z > 1; giftPin.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+}
+async function lookForPresents() {
+  if (!content.isCloud() || !content.canBeOwner()) return;
+  presents = (await content.myGifts().catch((e) => { console.warn('gifts', e); return []; })).map(cleanGift).filter(Boolean); showBox();
+}
+function showBox() {
+  giftBox.clear(); giftPin.textContent = T`🎁 拆礼物（${presents.length}）`; giftBox.visible = owner() && presents.length > 0; if (!giftBox.visible || !people) return;
+  giftBox.add(buildBox(presents.length)); const [x, z] = people.door(), p = world.room.plan.put, a = Math.atan2(p[0] - x, p[2] - z), at = people.floor().around(x + Math.cos(a) * 0.5, z - Math.sin(a) * 0.5, 0.35) || [x, z];
+  giftBox.position.set(at[0], people.floor().height(...at), at[1]); giftBox.rotation.y = a;
+}
+async function took(id) { await content.takeGift(id); presents = presents.filter((g) => g.id !== id); showBox(); }
+function unwrapNext() {
+  const g = presents[0]; if (!g || !owner()) return;
+  const own = async () => { if (g.photo?.src.startsWith('data:')) g.photo.src = await content.uploadMedia(await (await fetch(g.photo.src)).blob(), 'polaroid.jpg'); }; // the giver's picture becomes a file of mine
+  showUnwrap(g, {
+    put: async () => { await own(); await putUp(giftPiece(g)); }, // it leaves the door once the room is saved
+    keep: async () => {
+      await own();
+      if (g.photo) { const album = await content.loadAlbum(); await content.saveAlbum([g.photo, ...album.filter((p) => p.id !== g.photo.id)]); }
+      else { const layout = structuredClone(data.room || {}), part = currentView === 'home' || extra ? layout : (layout[currentView] ||= {}), [x, y, z] = world.room.plan.put; (part.added ||= []).push({ id: `${currentView === 'home' || extra ? 'add' : currentView + '-add'}-${Date.now().toString(36)}`, kind: 'own', ...giftPiece(g), x, y, z, r: 0, off: true }); await content.saveRoom(layout); data.room = layout; showRoom(layout); }
+      await took(g.id); toast(g.photo ? '收进相册了' : '收起来了，想摆的时候在「编辑房间」里拿出来', 5000);
+    },
+  });
+}
+function placedPresents(layout) { // saved with a present in it: its box is empty now
+  const ids = new Set([layout, layout.garden, layout.studio, layout.office].flatMap((p) => p?.added || []).map((a) => a.gift?.id)); for (const g of presents.filter((x) => ids.has(x.id))) took(g.id).catch((e) => console.warn('gift', e));
+}
 
 /* ---------------- wall cutaway ---------------- */
 const updateWalls = () => {
@@ -808,7 +874,8 @@ const editable = {
 const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
-  save: async (layout) => { await content.saveRoom(layout); data.room = layout; },
+  save: async (layout) => { await content.saveRoom(layout); data.room = layout; placedPresents(layout); },
+  album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
   joins: {
@@ -910,6 +977,7 @@ function paintMode() {
   document.body.classList.toggle('owner', on);
   paintScenes();
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'owner') === on));
+  giftBox.visible = on && presents.length > 0;
   paintOwnerBar();
 }
 function paintOwnerBar() {
@@ -1043,7 +1111,7 @@ function frame(now) {
   updateWalls();
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
-  stepBubble(now);
+  stepBubble(now); stepPin();
   finder.step();
   editor.step();
   if (needHover) { needHover = false; updateHover(); }
@@ -1068,7 +1136,7 @@ window.__xw = {
     let av = 0; avatar.group.traverseVisible((o) => { if (o.isMesh) av++; });
     return { calls: renderer.info.render.calls, meshes, casters, sprites, byArea, avatar: av };
   },
-  go: goView,
+  go: goView, presents: () => [presents.length, giftBox.visible, giftBox.position.toArray()], unwrap: unwrapNext,
   pet: (i) => reactCat(i), pets: () => cats.map((c, i) => ({ ...catInfo(i), at: c.g.position.toArray(), habit: c.habit || '', way: c.path.map((p) => p.toArray()) })),
   peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
@@ -1120,8 +1188,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
   const shut = !!scenes.hidden.includes(placeId) || closed;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
-    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing });
-  window.__xw.people = people;
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null });
+  window.__xw.people = people; lookForPresents();
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);

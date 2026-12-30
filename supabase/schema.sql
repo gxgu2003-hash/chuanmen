@@ -600,6 +600,41 @@ drop policy if exists "live speak" on realtime.messages;
 create policy "live speak" on realtime.messages for insert to authenticated
   with check (extension = 'broadcast' and public.live_mine(realtime.topic()));
 
+-- ---------- presents (js/gift.js) ----------
+-- Nobody reads or writes the table itself. give: a member, to the house of somebody else; at most 10 a day, and no more than 30 may wait at one
+-- door. my_gifts: what waits at mine. take_gift: unwrapped, so it is gone from here; what is in it lives in my own room or album from then on.
+create table if not exists public.gifts (
+  id uuid primary key default gen_random_uuid(), world uuid not null references public.worlds (id) on delete cascade, giver uuid not null references public.members (user_id) on delete cascade,
+  data jsonb not null check (octet_length(data::text) < 400000), card text not null default '' check (char_length(card) <= 200), created_at timestamptz not null default now());
+create index if not exists gifts_world on public.gifts (world);
+create index if not exists gifts_giver on public.gifts (giver, created_at);
+-- How many somebody gave today, also when they were taken already.
+create table if not exists public.gifts_given (giver uuid not null references public.members (user_id) on delete cascade, day date not null, n int not null default 0, primary key (giver, day));
+alter table public.gifts enable row level security;
+alter table public.gifts_given enable row level security;
+revoke all on public.gifts, public.gifts_given from anon, authenticated;
+create or replace function public.give(w uuid, d jsonb, c text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare today int;
+begin
+  if not public.is_member() or public.owns_world(w) or not exists (select 1 from public.worlds where id = w) then raise exception 'not_allowed'; end if;
+  if jsonb_typeof(d) is distinct from 'object' then raise exception 'bad_gift'; end if;
+  insert into public.gifts_given as g (giver, day, n) values (auth.uid(), (now() at time zone 'utc')::date, 1) on conflict (giver, day) do update set n = g.n + 1 returning n into today;
+  if today > 10 then raise exception 'too_many'; end if;
+  perform pg_advisory_xact_lock(hashtext('gifts' || w::text));
+  if (select count(*) from public.gifts where world = w) >= 30 then raise exception 'door_full'; end if;
+  insert into public.gifts (world, giver, data, card) values (w, auth.uid(), d, left(coalesce(c, ''), 200));
+end $$;
+create or replace function public.my_gifts() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'data', g.data, 'card', g.card, 'giver', m.name, 'at', g.created_at) order by g.created_at), '[]')
+  from public.gifts g join public.worlds w on w.id = g.world and w.owner = auth.uid() join public.members m on m.user_id = g.giver
+$$;
+create or replace function public.take_gift(g uuid) returns void
+language sql security definer set search_path = '' as $$ delete from public.gifts where id = g and public.owns_world(world) $$;
+revoke execute on function public.give(uuid, jsonb, text), public.my_gifts(), public.take_gift(uuid) from public, anon;
+grant execute on function public.give(uuid, jsonb, text), public.my_gifts(), public.take_gift(uuid) to authenticated;
+
 -- ---------- the owner's day (js/schedule.js) ----------
 -- Their whole timetable is the topic 'room:my-days', which site_open gives to nobody else. Whoever visits learns only what holds now:
 -- { act, text }, or { hidden: true } when that is in a private place; null: they never changed it, the usual day holds.

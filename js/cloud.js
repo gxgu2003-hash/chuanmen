@@ -179,6 +179,15 @@ export async function builtWorlds() {
 export const loadDays = () => topic('room:my-days');
 export async function saveDays(days) { await write('site', [{ id: 'room:my-days', data: days }]); }
 export async function dayNow() { const { data, error } = await sb.rpc('day_now', { w: here.id }); if (error) { console.warn('day', error.message); return null; } return data; } // what a visitor may know
+// What is in my own house, wherever I am now: my album (polaroid.js), my rooms (to give away a copy of something).
+const mineTopic = async (id) => { const row = ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', id).maybeSingle()); return row ? (await unfold([row.data]))[0] : null; };
+export const loadAlbum = () => mineTopic('room:my-album');
+export async function saveAlbum(photos) { await write('site', [{ id: 'room:my-album', data: { photos } }]); }
+export async function myRooms() { return unfold(ok(await sb.from('site').select('id, data').eq('world', mine.world).like('id', 'room%'))); }
+// Presents (schema.sql: gifts). They come with everything in them, so nothing has to be fetched from the giver's files.
+export async function give(w, data, card) { ok(await sb.rpc('give', { w, d: data, c: card })); }
+export async function myGifts() { const { data, error } = await sb.rpc('my_gifts'); if (error) { console.warn('gifts', error.message); return []; } return data || []; }
+export async function takeGift(id) { ok(await sb.rpc('take_gift', { g: id })); }
 export const loadHouse = (scene) => topic(of('house', scene)); // which room it is
 export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'scenes'); // the database gives the first to nobody else
 // all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.

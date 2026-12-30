@@ -208,6 +208,18 @@ export async function loadSite() {
 export async function ownDays() { return (C ? await C.loadDays() : readKey(KEYS.site + '-days', null)) || null; }
 export async function saveDays(days) { const { own, ...d } = days; if (C) return C.saveDays(d); writeKey(KEYS.site + '-days', d); }
 export async function dayNow() { return C ? C.dayNow() : null; }
+// 我的相册 (polaroid.js), newest first; mine, wherever I am.
+export async function loadAlbum() { const l = (C ? await C.loadAlbum() : readKey(KEYS.site + '-album', null))?.photos; return Array.isArray(l) ? l.filter((p) => p?.id && typeof p.src === 'string') : []; }
+export async function saveAlbum(photos) { if (C) return C.saveAlbum(photos); writeKey(KEYS.site + '-album', { photos }); }
+// Things of my own making, in any of my rooms: [{ id, name, cat, model }]. For gift.js.
+export async function myThings() {
+  const rows = C ? await C.myRooms() : [], out = [];
+  for (const { id, data } of rows) if (/^room(:[a-z0-9]{4,16})?$/.test(id)) for (const part of [data, data?.garden, data?.studio, data?.office]) for (const a of part?.added || []) if (a?.kind === 'own' && !a.gone && !a.photo && Array.isArray(a.model?.parts)) out.push({ id: a.id, name: String(a.name || '物品'), cat: a.cat, model: a.redo || a.model });
+  return out;
+}
+export const give = (data, card) => cloud().give(C.world().id, data, card);
+export async function myGifts() { return C && canBeOwner() ? C.myGifts() : []; }
+export const takeGift = (id) => cloud().takeGift(id);
 // How the little person looks (avatar.js: LOOK), part of the site's data.
 export async function saveLook(look) { return saveSite({ ...((C ? await C.rawSite() : await loadSite()) || {}), look }); }
 export async function saveSite(site) { if (C) return C.saveSite(clean(site)); writeKey(KEYS.site, clean(site)); }
@@ -230,12 +242,12 @@ export async function loadScenes() {
 let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
-const cleanScenes = (s) => ({ garden: !!s?.garden, caps: Object.fromEntries(Object.entries(s?.caps || {}).filter(([k, v]) => isPlace(k) && Number.isInteger(v) && v >= 0 && v <= 30)), goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
+const cleanScenes = (s) => ({ garden: !!s?.garden, ...(s?.noPhotos ? { noPhotos: true } : {}), caps: Object.fromEntries(Object.entries(s?.caps || {}).filter(([k, v]) => isPlace(k) && Number.isInteger(v) && v >= 0 && v <= 30)), goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
   list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.page ? { page: true } : {}), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
   links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
 const shutPlaces = (s) => [...new Set([...s.hidden, ...Object.keys(s.goneAt || {})])]; // private, or deleted: nobody else sees what is there
-const openScenes = (s) => ({ caps: s.caps, garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
+const openScenes = (s) => ({ caps: s.caps, ...(s.noPhotos ? { noPhotos: true } : {}), garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);

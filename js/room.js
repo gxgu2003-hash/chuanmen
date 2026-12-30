@@ -18,6 +18,7 @@
 // layout.garden, layout.studio, layout.office (partOf); content is one list for all of them, because no two pieces share an id.
 // A piece can stand on another one (the computer on the desk): it moves along, but is not stretched with it.
 import * as THREE from 'three';
+import { FRAME } from './polaroid.js';
 import { group, shadows, bakeStatic } from './kit.js';
 import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
@@ -246,10 +247,15 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       wrap(it); it.base = { x: plan.put[0], y: plan.put[1], z: plan.put[2], r: 0 };
       shadows(it.group); bakeStatic(it.skin || it.body);
       it.own = isOwn(a);
+      if (it.own && /^(https?:|blob:|data:image\/)/.test(a.photo?.src || '')) { // a photo (polaroid.js): the picture on the white card
+        const map = pictures.load(a.photo.src); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(FRAME.pic, FRAME.pic), new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.22 }));
+        face.position.set(0, FRAME.h - FRAME.pic / 2 - (FRAME.w - FRAME.pic) / 2, FRAME.d / 2 + 0.0015); it.body.add(face);
+      }
     }
     for (const a of extra.values()) if (isOwn(a)) { // what it is called, where it may stand, and on what
       const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
-      it.name = String(a.name || '物品').slice(0, 24);
+      it.name = String(a.name || '物品').slice(0, 24); it.photo = a.photo?.src ? a.photo : null; it.gift = a.gift || null;
       it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
       it.inset = num((a.redo || a.model).dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
       let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;
@@ -385,5 +391,6 @@ export function keepOwn(added, [x, y, z], stands = () => false) {
     return o.cat === 'wall' ? { ...o, x: r3(x + side), y: num(o.y, 1.3), z: r3(num(o.model.dim?.[2], 0.05) / 2 + 0.004), r: 0 } : { ...o, x: r3(x + side), y, z: r3(z + Math.floor(i / 5) * 0.3), r: 0 };
   });
 }
+const pictures = new THREE.TextureLoader(); pictures.setCrossOrigin('anonymous');
 const isOwn = (a) => a.kind === 'own' && Array.isArray(a.model?.parts);
 export const r3 = (v) => Math.round(v * 1000) / 1000;
