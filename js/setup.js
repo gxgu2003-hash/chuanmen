@@ -6,6 +6,7 @@ import { T } from './i18n.js';
 import { readyScenes } from './scenes.js';
 import { keepOwn } from './room.js';
 import * as THREE from 'three';
+import { tipBox } from './tips.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
@@ -147,7 +148,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     typed(); notReady(note, go);
   }
   let thinking = 0;
-  const waiting = (title, cancel) => screen('su--work', h('h2', {}, title), h('div', { class: 'su-bar su-bar--idle' }, h('i')), h('p', { class: 'lg-msg', role: 'status' }, '一般十几秒。'),
+  const waiting = (title, cancel) => screen('su--work', h('h2', {}, title), h('div', { class: 'su-bar su-bar--idle' }, h('i')), h('p', { class: 'lg-msg', role: 'status' }, '一般十几秒。'), tipBox('making'),
     h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { thinking++; cancel(); } }, '取消')));
   async function think(answers) {
     const turn = ++thinking;
@@ -193,7 +194,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     const creep = setInterval(() => set(at + (0.45 - at) * 0.02), 500); // the first look takes a while
     const stay = (e) => { e.preventDefault(); };
     addEventListener('beforeunload', stay);
-    screen('su--work', h('h2', {}, scene ? '正在搭你的场景' : '正在搭你的房间'), h('div', { class: 'su-bar' }, bar), text, h('p', { class: 'gate-small' }, '一般要一两分钟，先别关这个页面。'), h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { stop = true; done(); again(); } }, '取消')));
+    screen('su--work', h('h2', {}, scene ? '正在搭你的场景' : '正在搭你的房间'), h('div', { class: 'su-bar' }, bar), text, h('p', { class: 'gate-small' }, '一般要一两分钟，先别关这个页面。'), tipBox('making'), h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { stop = true; done(); again(); } }, '取消')));
     const done = () => { clearInterval(creep); removeEventListener('beforeunload', stay); };
     try {
       const room = await job((step, k, found) => {

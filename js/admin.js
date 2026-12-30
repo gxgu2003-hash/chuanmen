@@ -4,6 +4,7 @@ import { T } from './i18n.js';
 import { noteCounts, isOwner, localChangeCount, onContentChange, ready, isCloud, isAdmin, canBeOwner, signOut, loadRoom, loadHouse, loadScenes, placesOf } from './content.js';
 import { registerRoom, registerHouse, registerScenes } from './objects.js';
 import { h } from './dom.js';
+import { tipBox } from './tips.js';
 
 const TABS = {
   posts: () => import('./admin/posts.js'),
@@ -51,7 +52,7 @@ async function route() {
   if (['numbers', 'feedback'].includes(tab) && !isAdmin()) tab = 'posts';
   const load = TABS[tab] || TABS.posts;
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (TABS[tab] ? tab : 'posts')));
-  root.innerHTML = '<p class="muted">……</p>';
+  root.replaceChildren(h('div', { class: 'wait-page' }, h('p', { class: 'muted' }, '……'), tipBox('desk')));
   const mod = await load();
   await mod.render(root);
   badges();

@@ -16,6 +16,7 @@ import { ownAi } from './own-ai.js';
 import { OBJECTS } from './objects.js';
 import { createPlanView } from './room-plan.js';
 import { createHandles } from './handles.js';
+import { tipBox } from './tips.js';
 import { lengthOf, firstPlace, pullEnd, MAX_INNER, SHORTEST } from './inner.js';
 import { T as THICK } from './walls.js';
 
@@ -567,7 +568,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   function makingView() {
     return [h('div', { class: 're-making', role: 'status' }, making.url ? h('img', { src: making.url, alt: '' }) : null, h('b', {}, making.step === 'look' ? '正在写一段描述给你核对…' : making.what === 'pet' ? '正在捏它…' : '正在做这件东西…'), h('i', {}),
-      h('p', { class: 're-hint' }, making.step === 'look' ? '一般十几秒。' : '大概要半分钟到一分钟，先别关掉。'), btn('取消', () => { making = null; paint(); }))];
+      h('p', { class: 're-hint' }, making.step === 'look' ? '一般十几秒。' : '大概要半分钟到一分钟，先别关掉。'), making.tips ||= tipBox('making'), btn('取消', () => { making = null; paint(); }))];
   }
 
   function addOpening(kind, on = null) {

@@ -22,5 +22,12 @@ for (const f of files) {
   look(sf);
 }
 const bad = Object.entries(EN).filter(([zh, en]) => (zh.match(/\{\}/g) || []).length !== (en.match(/\{\d*\}/g) || []).length || ZH.test(en)).map(([zh]) => zh);
+// the tips (tips/*.md): both languages, in the right place
+const { parse } = await import('../js/tips-text.js'), folder = new URL('../tips/', import.meta.url);
+for (const f of readdirSync(folder).filter((x) => x.endsWith('.md'))) {
+  const list = parse(readFileSync(new URL(f, folder), 'utf8'));
+  if (!list.length) missing.push(f + ' is empty');
+  for (const x of list) if (!x.en || ZH.test(x.en) || !ZH.test(x.zh)) missing.push(`${f}  ${x.zh}`);
+}
 if (missing.length || bad.length) { console.log([...missing.map((m) => 'no English: ' + m), ...bad.map((b) => 'values do not match: ' + b)].join('\n')); process.exit(1); }
 console.log(`all of it has English (${Object.keys(EN).length} texts)`);

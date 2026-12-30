@@ -3,6 +3,7 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { ideaTalk } from './idea-talk.js';
+import { tipBox } from './tips.js';
 import { T, L, field, say, bilingual, learn, applyDom } from './i18n.js';
 
 applyDom();
@@ -10,6 +11,7 @@ const main = document.getElementById('ip-main');
 const card = document.getElementById('ip-card');
 const viewBtn = document.getElementById('ip-view');
 viewBtn.textContent = L('列表', 'List');
+main.append(h('div', { class: 'wait-page' }, tipBox('desk')));
 await content.ready;
 import('./clicks.js').then((m) => m.startClicks());
 document.getElementById('ip-title').textContent = L(content.ownerName() ? `${content.ownerName()}的精神世界` : '精神世界', 'Inner world');
