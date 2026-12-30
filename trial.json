@@ -1,4 +1,4 @@
-{ "publish": "PRURL", "news": [
+{ "publish": "https://github.com/gxgu2003-hash/chuanmen/pull/3", "news": [
   { "zh": "一间房能铺几种地板：编辑房间 → 房间 → 地板，用手指拖出一块", "en": "Several floors in one room: Edit room → Room → Floor, then drag out an area" },
   { "zh": "搭夹层：编辑房间 → 家具 → 加一件「夹层」。家具能拖上去，小人也走得上去", "en": "Lofts: Edit room → Furniture → add a “Loft”. Drag furniture onto it, and your little person can walk up" },
   { "zh": "点椅子、沙发、床，可以坐下或躺下", "en": "Tap a chair, a sofa or a bed to sit or lie down" },
