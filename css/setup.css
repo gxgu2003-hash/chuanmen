@@ -2,7 +2,7 @@
 body.at-setup .loading { display: none; }
 .su { position: fixed; z-index: 20; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .su-acct { position: fixed; z-index: 30; }
-.su h1, .su h2 { margin: 0; font: 700 24px var(--font-pixel); }
+.su h1, .su h2 { margin: 0; font: 400 24px var(--font-pixel); }
 .su h2 { font-size: 20px; }
 .su h3 { margin: 18px 0 8px; font-size: 14px; }
 .su-body > h3:first-child { margin-top: 4px; }

@@ -37,6 +37,7 @@ import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
+import { createDusk, createArrival, lightAt } from './dusk.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -111,7 +112,7 @@ controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.32;
 controls.screenSpacePanning = false;
 
 const VIEWS = {
-  home:   { target: [1.8, 0.4, 3.2], offset: [6.6, 8.2, 7.4] },
+  home:   { target: [1.8, 0.75, 3.2], offset: [7.6, 6.5, 8.5] },
   garden: { target: [1.9, -0.1, 9.2], offset: [4.6, 5.6, 6.4] },
   studio: { target: [STUDIO_ORIGIN.x + 2.3, 0.6, STUDIO_ORIGIN.z + 2.0], offset: [5.4, 7.4, 7.0] },
   office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
@@ -143,6 +144,7 @@ let currentView = 'home', studio = null; // the studio is built below
 
 let fly = null;
 function flyTo(target, pos, ms = 900, done) {
+  arrival?.stop();
   fly = { t0: performance.now(), ms, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: target.clone(), toP: pos.clone(), done };
   controls.enabled = false;
 }
@@ -155,6 +157,7 @@ function stepFly(now) {
 }
 
 /* ---------------- lights ---------------- */
+const dusk = createDusk(scene, () => new THREE.Vector3(2.2, 0, 3)); // sky, haze, fireflies (dusk.js)
 const hemi = new THREE.HemisphereLight('#fff6e6', '#7d6a58', 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 2.4);
 sun.castShadow = true;
@@ -387,6 +390,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 /* ---------------- wall cutaway ---------------- */
+let arrival = null; // the way in (dusk.js), set at boot
 const updateWalls = () => { cutWalls(allWalls(), camera); near.cut(camera); };
 
 /* ---------------- time of day ---------------- */
@@ -395,31 +399,14 @@ function nowLocal() {
   if (preview) return { minutes: preview.minutes, weekday: preview.weekday, hour: preview.minutes / 60 };
   return localNow(data.site.timezone || 'America/Los_Angeles');
 }
-const SKY = [
-  [0, '#1c2342', '#38365a'], [5.5, '#2b2f55', '#6b5a78'], [6.5, '#f3b98f', '#f4e2cf'], [8.5, '#cfe3ee', '#f2f1ee'],
-  [16.5, '#cfe3ee', '#f2f1ee'], [18.3, '#f2a57d', '#f5dcc4'], [19.6, '#4a3f6b', '#8a6a7c'], [21, '#1c2342', '#38365a'], [24, '#1c2342', '#38365a'],
-];
-function skyAt(h) {
-  for (let i = 0; i < SKY.length - 1; i++) {
-    const [a, t0, b0] = SKY[i], [b, t1, b1] = SKY[i + 1];
-    if (h >= a && h <= b) {
-      const k = (h - a) / (b - a);
-      return [new THREE.Color(t0).lerp(new THREE.Color(t1), k), new THREE.Color(b0).lerp(new THREE.Color(b1), k)];
-    }
-  }
-  return [new THREE.Color(SKY[0][1]), new THREE.Color(SKY[0][2])];
-}
 function applyTime(h) {
-  const day = clamp(Math.sin(((h - 6) / 13) * Math.PI), 0, 1);
-  const night = 1 - clamp(day * 2.2, 0, 1);
-  const [top, bottom] = skyAt(h);
+  const l = lightAt(h), night = l.night;
   const sky = $('#sky');
-  sky.style.setProperty('--sky-top', '#' + top.getHexString());
-  sky.style.setProperty('--sky-bottom', '#' + bottom.getHexString());
-  hemi.intensity = 0.55 + 1.45 * day;
-  hemi.color.set(day > 0.15 ? '#fff6e6' : '#b8c3ff');
-  sun.intensity = 0.35 + 2.3 * day;
-  sun.color.set(day < 0.45 ? '#ffc58a' : '#fff0d8');
+  sky.style.setProperty('--sky-top', '#' + l.top.getHexString());
+  sky.style.setProperty('--sky-bottom', '#' + l.low.getHexString());
+  hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below);
+  sun.intensity = l.strong; sun.color.copy(l.sun);
+  dusk.set(l, world.around() !== 'grass');
   const ang = ((h - 6) / 12) * Math.PI;
   const t = controls.target;
   sun.position.set(t.x - Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, t.z - 5);
@@ -660,7 +647,7 @@ function placeSparkles() {
 }
 let sparkUntil = 0; // set at boot: only on a first visit
 function stepSparkles(now) {
-  const on = now < sparkUntil && !panel.isOpen() && !editor.isOpen();
+  const on = now < sparkUntil && !arrival?.on && !panel.isOpen() && !editor.isOpen();
   sparkles.visible = on;
   if (!on) return;
   const fade = clamp((sparkUntil - now) / 1500, 0, 1);
@@ -987,13 +974,15 @@ function frame(now) {
   // A panel covers the room: keep the last picture instead of drawing the room again every frame.
   if (panel.isOpen() && !fly) { play.step(dt); return; }
   stepFly(now);
-  if (!fly) controls.update();
+  if (!fly && !arrival?.on) controls.update();
+  dusk.step(t, camera);
   stepBounces(now);
   for (const f of anim) f(t);
   stepCats(dt, t);
   stepSparkles(now);
   play.step(dt);
   updateWalls();
+  arrival?.step(now);
   tick(false);
   if (avatar.group.visible) avatar.update(t, camera);
   stepBubble(now);
@@ -1046,6 +1035,13 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   return arriveAt(to);
 });
 
+// The house as a box, to put a roof on: only where there are walls all around.
+function houseBox() {
+  const s = world.room.size, plan = world.room.plan, sides = Object.values({ ...house?.sides, ...data.room?.sides });
+  if (closed || floors.above || near.stands() || sides.some((x) => x !== 'wall')) return null;
+  const [w, l] = plan.extent(s), low = s.h || plan.bounds(s).h, high = Math.max(low, s.p || 0);
+  return { x: w / 2, z: l / 2, w: w + 0.3, l: l + 0.3, low, high: high + 0.05 };
+}
 (async function boot() {
   await content.ready;
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
@@ -1070,6 +1066,8 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     tick(true);
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
+  const link = location.hash || ['p', 'i', 'n', 'b'].some((k) => new URLSearchParams(location.search).get(k)); // something is opened right away
+  if (currentView === 'home' && !link && !sessionStorage.getItem('cm-new')) { arrival = createArrival({ scene, camera, controls, walls: allWalls, box: houseBox(), pose: { target: controls.target.clone(), pos: camera.position.clone() }, key: content.worldId() + placeId }); arrival.begin(); }
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000);

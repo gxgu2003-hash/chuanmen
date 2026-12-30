@@ -10,6 +10,7 @@ export function safeUrl(url, { mail = true } = {}) {
   if (/^https?:\/\//i.test(u)) return u;
   if (mail && /^mailto:/i.test(u)) return u;
   if (/^(content|assets)\//.test(u)) return u; // files inside this site
+  if (u.startsWith(`blob:${location.origin}/`)) return u; // a photo of the trial version (trial.js)
   return '';
 }
 

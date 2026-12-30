@@ -5,7 +5,7 @@ html, body { margin: 0; min-height: 100%; }
 body { background: radial-gradient(ellipse at 30% 10%, #3b3a78 0%, #1b1c3a 55%, #0f1026 100%) fixed; color: #f1ecff; font-family: var(--font-body); }
 #sky { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ip-top { position: relative; z-index: 2; display: flex; align-items: center; gap: 16px; padding: 18px 22px; }
-.ip-top h1 { margin: 0; font: 700 22px var(--font-pixel); color: #ffd36b; flex: 1; }
+.ip-top h1 { margin: 0; font: 400 22px var(--font-pixel); color: #ffd36b; flex: 1; }
 .ip-back { color: #cfc8ef; text-decoration: none; font-size: 14px; }
 main { position: relative; z-index: 2; padding: 0 22px 40px; max-width: 1100px; margin: 0 auto; }
 .ip-lead { color: #cfc8ef; font-size: 14px; }
@@ -35,14 +35,14 @@ main { position: relative; z-index: 2; padding: 0 22px 40px; max-width: 1100px; 
 
 .ip-card { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(8,8,24,.55); backdrop-filter: blur(3px); }
 .ip-card[hidden] { display: none; }
-.ip-card-in { position: relative; width: min(480px, 90vw); background: #fbf6ea; color: #2a2828; border-radius: 18px; padding: 30px 26px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: rise .35s ease; }
+.ip-card-in { position: relative; width: min(480px, 90vw); background: #fbf6ea; color: #2b2440; border-radius: 18px; padding: 30px 26px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.4); animation: rise .35s ease; }
 @keyframes rise { from { transform: translateY(14px) scale(.97); opacity: 0; } }
 .ip-x { position: absolute; right: 12px; top: 8px; background: none; border: 0; font-size: 26px; cursor: pointer; color: #7a746c; }
 .ip-text { font: 500 19px/1.8 var(--font-body); margin: 0 0 12px; }
 .ip-card-in { max-height: 88vh; overflow-y: auto; }
 .ip-talk { margin-top: 18px; }
 .ip-meta { color: #7a746c; font-size: 13px; }
-.ip-card .ip-btn { background: #2a2828; color: #fbf6ea; border-color: #2a2828; }
+.ip-card .ip-btn { background: #2b2440; color: #fbf6ea; border-color: #2b2440; }
 .ip-card .ip-link { color: #c8553d; }
 .ip-row { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
 .ip-add { background: rgba(255,255,255,.06); border: 1px dashed rgba(255,211,107,.5); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
@@ -51,13 +51,13 @@ main { position: relative; z-index: 2; padding: 0 22px 40px; max-width: 1100px; 
 
 .ip-locked { text-align: center; padding: 12vh 0; max-width: 440px; margin: 0 auto; }
 .ip-door { font-size: 54px; }
-.ip-locked h2 { font: 700 22px var(--font-pixel); color: #ffd36b; }
+.ip-locked h2 { font: 400 22px var(--font-pixel); color: #ffd36b; }
 .ip-locked p { color: #cfc8ef; line-height: 1.7; margin-bottom: 22px; }
 
 .ip-count { color: #ffd36b !important; }
 .ip-me { margin: 12px 0 0 10px; }
 .ip-rule { color: #cfc8ef; font-size: 13px; margin: -4px 0 12px; }
 .ip-rule .ip-link { color: #ffd36b; text-decoration: underline; font-size: 13px; }
-.ip-edit { display: block; width: 100%; margin-bottom: 10px; padding: 10px 12px; border: 1.5px solid #d9d0bd; border-radius: 10px; background: #fff; color: #2a2828; font: 16px/1.7 var(--font-body); }
+.ip-edit { display: block; width: 100%; margin-bottom: 10px; padding: 10px 12px; border: 1.5px solid #d9d0bd; border-radius: 10px; background: #fff; color: #2b2440; font: 16px/1.7 var(--font-body); }
 html, body { overflow-x: clip; }
 @media (hover: none) { .ip-star span { opacity: .8; } } /* no hover on phones: always say what a star is */

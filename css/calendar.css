@@ -1,6 +1,6 @@
 /* Booking calendar (js/panels/calendar.js). Colors from tokens.css. */
 .cal { display: flex; flex-direction: column; gap: 12px; }
-.cal-title { margin: 0; font: 700 22px var(--font-pixel); }
+.cal-title { margin: 0; font: 400 22px var(--font-pixel); }
 .cal-top p { margin: 4px 0 0; font-size: 13px; }
 .cal .muted { color: var(--muted); font-size: 13px; }
 .cal-lead { margin: 0 0 8px; font: 600 14px var(--font-body); }

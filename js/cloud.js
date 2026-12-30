@@ -2,6 +2,7 @@
 // imported directly by pages. Tables and access rules: supabase/schema.sql (that file decides, not this one).
 import { SUPABASE, AI_TRANSLATE } from './config.js';
 import { lang, setTranslator, translatorBroke } from './i18n.js';
+import { TRIAL, trialClient } from './trial.js';
 
 let sb = null, session = null;
 let mine = null;                 // { id, name, admin, world } once logged in and joined
@@ -32,12 +33,14 @@ export async function init() {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   // The login is kept on this device and renewed by itself, until I log out.
   sb = createClient(SUPABASE.url, SUPABASE.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  if (TRIAL) sb = await trialClient(sb); // nothing is written to the database
   session = ok(await sb.auth.getSession()).session;
   sb.auth.onAuthStateChange((event, s) => {
     const before = session?.user?.id; session = s;
     if (before && before !== s?.user?.id) location.reload(); // logged out, or somebody else, in another tab
   });
   await enter();
+  if (TRIAL) import('./trial-bar.js').then((m) => m.mountTrialBar(!!mine?.admin));
 }
 async function enter() {
   mine = here = guest = null; houses = [];
@@ -126,14 +129,14 @@ async function unfold(rows) {
     if (error) { console.warn('media', error); break; }
     for (const d of data) if (d.signedUrl) links[d.path] = [d.signedUrl, now + (LINK_DAYS * 24 - 4) * 3600e3];
   }
-  if (need.length) try { writeLS(MEDIA, { ...readLS(MEDIA, {}), ...links }); } catch { localStorage.removeItem(MEDIA); }
+  if (need.length) try { writeLS(MEDIA, { ...readLS(MEDIA, {}), ...Object.fromEntries(Object.entries(links).filter(([, l]) => !l[0].startsWith('blob:'))) }); } catch { localStorage.removeItem(MEDIA); }
   return JSON.parse(text.replace(/media:\/\/([\w./-]+)/g, (all, p) => links[p]?.[0] || all));
 }
 export async function uploadMedia(file, name = file.name || 'file') {
   const ext = (name.match(/\.([a-z0-9]+)$/i) || [, (file.type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '')])[1].toLowerCase();
   const path = `${mine.id}/${crypto.randomUUID()}.${ext}`;
-  ok(await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined, cacheControl: '31536000' }));
-  return (await unfold(['media://' + path]))[0];
+  const at = ok(await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined, cacheControl: '31536000' }))?.path || path;
+  return (await unfold(['media://' + at]))[0];
 }
 
 /* ---------- posts / ideas / site (JSON documents) ---------- */

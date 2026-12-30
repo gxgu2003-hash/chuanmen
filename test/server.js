@@ -172,7 +172,7 @@ Bun.serve({ port, hostname: 'localhost', async fetch(req) {
   const file = pathname.endsWith('/') ? pathname + 'index.html' : pathname, f = Bun.file(root + file);
   if (!(await f.exists())) return new Response('', { status: 404 });
   const headers = { 'content-type': TYPES[file.split('.').pop()] || 'application/octet-stream', 'cache-control': 'no-store' };
-  if (file === '/js/config.js') return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });
+  if (file.endsWith('/js/config.js')) return new Response((await f.text()).replace(/url: '[^']*',\s*anonKey: '[^']*'/, `url: '${origin}',\n  anonKey: 'test'`).replace(/AI_TRANSLATE = \w+/, 'AI_TRANSLATE = ' + translate), { headers });
   return new Response(f, { headers: { ...headers, date: new Date().toUTCString() } }); // as the real host: content.js, emptyBin
 } });
 console.log('ready ' + origin);

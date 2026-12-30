@@ -1,7 +1,7 @@
 /* owner login dialog (js/login.js) */
 .lg { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(30, 24, 20, .4); backdrop-filter: blur(3px); }
 .lg-card { position: relative; width: min(380px, 90vw); background: var(--card); border-radius: 18px; padding: 24px 22px 18px; box-shadow: var(--shadow); }
-.lg-card h3 { margin: 0 0 8px; font: 700 20px var(--font-pixel); }
+.lg-card h3 { margin: 0 0 8px; font: 400 20px var(--font-pixel); }
 .lg-msg { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0; }
 .lg-x { position: absolute; right: 12px; top: 8px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
 
@@ -9,8 +9,8 @@
 body.at-gate .hud, body.at-gate .owner-bar, body.at-gate .clock { display: none; }
 .gate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 70px 20px 20px; overflow: auto; }
 .gate-card { width: min(400px, 100%); box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 26px 24px 22px; box-shadow: var(--shadow); }
-.gate-card h1 { margin: 0 0 8px; font: 700 24px var(--font-pixel); overflow-wrap: anywhere; }
-.gate-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font: 700 26px var(--font-pixel); }
+.gate-card h1 { margin: 0 0 8px; font: 400 24px var(--font-pixel); overflow-wrap: anywhere; }
+.gate-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font: 400 26px var(--font-pixel); }
 .gate-card h1 ~ .lg-msg b { color: var(--ink); overflow-wrap: anywhere; }
 .gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 18px; padding: 4px; background: var(--bg); border-radius: 12px; }
 .gate-tabs button { border: 0; background: none; padding: 10px; border-radius: 9px; font: 600 15px var(--font-body); color: var(--muted); cursor: pointer; }

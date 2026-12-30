@@ -46,7 +46,7 @@
 .th-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; position: relative; min-width: 0; }
 .th-tile-photo { display: block; aspect-ratio: 1; border-radius: 10px; background: center / cover no-repeat var(--paper); border: 1px solid var(--line); transition: transform .18s, box-shadow .18s; }
 .th-tile:hover .th-tile-photo { transform: translateY(-2px) rotate(-1deg); box-shadow: var(--shadow); }
-.th-tile-photo--blank { display: grid; place-items: center; font: 700 34px var(--font-pixel); color: var(--accent); }
+.th-tile-photo--blank { display: grid; place-items: center; font: 400 34px var(--font-pixel); color: var(--accent); }
 .th-tile-name { font: 600 13px/1.35 var(--font-body); color: var(--ink); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .th-tile-marks { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
 .th-tile-marks i { font: 600 11px/18px var(--font-body); font-style: normal; color: var(--scrim-ink); background: var(--scrim); border-radius: 999px; padding: 0 6px; }
@@ -56,7 +56,7 @@
 /* ---------- one thing ---------- */
 .th .mo-car { max-height: 46vh; }
 .th-body { padding: 14px 2px 4px; }
-.th-name { font: 700 22px var(--font-pixel); margin: 0 0 6px; }
+.th-name { font: 400 22px var(--font-pixel); margin: 0 0 6px; }
 .th-text { font-size: 16px; line-height: 1.8; }
 .th-audio { width: 100%; margin: 6px 0 10px; }
 .th .th-link { margin: 8px 0 4px; justify-content: center; width: 100%; box-sizing: border-box; padding: 12px; font-size: 15px; }
