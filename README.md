@@ -3,7 +3,7 @@
 一小群朋友的社群：每人一间能点、能逛的 3D 小屋，互相串门。只有登录的成员看得到。
 Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数据在 Supabase。
 
-线上：https://gxgu2003-hash.github.io/chuanmen/
+线上：https://chuanmen.world/
 
 ## 怎么进来
 
