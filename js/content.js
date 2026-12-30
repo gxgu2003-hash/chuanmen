@@ -244,7 +244,7 @@ export async function peekScenes() { scenesAhead = null; return (scenesAhead = a
 const FIXED = ['home', 'garden', 'studio', 'office'];
 const cleanScenes = (s) => ({ garden: !!s?.garden, ...(s?.noPhotos ? { noPhotos: true } : {}), caps: Object.fromEntries(Object.entries(s?.caps || {}).filter(([k, v]) => isPlace(k) && Number.isInteger(v) && v >= 0 && v <= 30)), goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
   list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.page ? { page: true } : {}), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
-  links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-6, Math.min(6, l.shift)) : 0 }) })) });
+  links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-20, Math.min(20, l.shift)) : 0 }) })) });
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
 const shutPlaces = (s) => [...new Set([...s.hidden, ...Object.keys(s.goneAt || {})])]; // private, or deleted: nobody else sees what is there
 const openScenes = (s) => ({ caps: s.caps, ...(s.noPhotos ? { noPhotos: true } : {}), garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)) });
@@ -326,15 +326,35 @@ export function linksOf(s) {
   const there = (id) => (id === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((x) => x.id === id && !x.off && !x.page)), links = s.links || [], used = new Set();
   return [...links, ...s.list.filter((x) => x.from === 'garden' && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', as: 'south', b: x.id, bs: '', shift: 0 }))]
     .filter((l) => !l.apart && there(l.a) && there(l.b)).filter((l) => {
-      const ends = [[l.a, l.as], [l.b, l.bs]].filter(([, w]) => w).map((e) => e.join());
-      if ((hasGarden(s) && ends.includes('home,south')) || ends.some((e) => used.has(e))) return false; // the garden is there · one place per side
-      ends.forEach((e) => used.add(e)); return true;
+      const pairs = [l.a, l.b].sort().join();
+      if ((hasGarden(s) && ((l.a === 'home' && l.as === 'south') || (l.b === 'home' && l.bs === 'south'))) || used.has(pairs)) return false; // the garden is there
+      return used.add(pairs);
     });
 }
 // The same, seen from one place: [{ id, here, there, shift, from }]. from: it was measured on the other one's side.
 export const neighboursOf = (s, id) => linksOf(s).filter((l) => l.a === id || l.b === id).map((l) => (l.a === id ? { id: l.b, here: l.as, there: l.bs, shift: l.shift } : { id: l.a, here: l.bs, there: l.as, shift: l.shift, from: true }));
-// next: { here, there, shift }, or null to take them apart
-export const joinPlaces = (s, id, other, next) => ({ ...s, links: [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }] });
+// All that stands in the same scene as this place, the nearest first: the same, with base = the place it is joined to. again: both are there already, only the way between them.
+export function togetherWith(s, id) {
+  const out = [], seen = [id], done = new Set(), links = linksOf(s);
+  for (const at of seen) for (const n of neighboursOf(s, at)) {
+    const key = [at, n.id].sort().join(); if (done.has(key)) continue; done.add(key);
+    out.push({ ...n, base: at, ...(seen.includes(n.id) ? { again: true } : {}) }); if (!seen.includes(n.id)) seen.push(n.id);
+  }
+  return links.length ? out : [];
+}
+// The rooms of the map (scene-map.js): an upper floor goes with its house, somebody's own page stands alone.
+export const mapPlaces = (s) => [...(isOwner() || !s.hidden.includes('home') ? ['home'] : []), ...s.list.filter((x) => !x.off && !x.page && !x.on).map((x) => x.id)];
+// links: how the rooms `ids` stand now. What is said about others stays; a place made instead of the garden is only apart when that is written down.
+export const withLinks = (s, links, ids) => ({ ...s, links: [...(s.links || []).filter((l) => !ids.includes(l.a) || !ids.includes(l.b)), ...links, ...s.list.filter((x) => x.from === 'garden' && ids.includes(x.id) && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', b: x.id, apart: true }))] });
+// The row of scenes, by what stands together: [[ids]]
+export function scenesTogether(s, ids) {
+  const group = new Map(ids.map((id) => [id, id])), root = (id) => (group.get(id) === id ? id : root(group.get(id))), tie = (a, b) => { if (group.has(a) && group.has(b)) group.set(root(b), root(a)); };
+  for (const p of FIXED) tie('home', p);
+  for (const l of linksOf(s)) tie(l.a, l.b);
+  for (const x of s.list) if (x.on) tie(x.on, x.id);
+  const sets = new Map(); for (const id of ids) sets.set(root(id), [...(sets.get(root(id)) || []), id]);
+  return [...sets.values()];
+}
 // An upper floor and what it stands on: below = [the floor right under this one, the next one down …], above = the scene on top or null.
 export function floorsOf(s, id) {
   const there = (x) => (x === 'home' ? isOwner() || !s.hidden.includes('home') : s.list.some((y) => y.id === x && !y.off)), below = [];

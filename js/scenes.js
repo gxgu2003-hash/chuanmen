@@ -20,7 +20,8 @@ export function readyScenes(scenes) {
 }
 
 // go(name): show a place of the house itself on this page. ok: false when the list could not be read, so it must not be changed.
-export function createSceneBar(host, { scenes, go, ok = true }) {
+// near(id): it stands in the scene on show: walk over there instead of loading a page at once; false: it does not. map(): the rooms from above (scene-map.js)
+export function createSceneBar(host, { scenes, go, ok = true, near = () => false, map = null }) {
   const here = content.sceneId();
   let now = here || 'home', owner = false;
   const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id); // h() puts it in the reader's language
@@ -32,10 +33,11 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
       return h('button', { type: 'button', class: on ? 'on' : '', 'data-scene': id, 'data-tap': on ? '改名字、设置谁能看' : '换场景', 'aria-current': on ? 'true' : null, title: on && mayEdit() ? '改名字、设置谁能看' : null, onclick: () => (on && mayEdit() ? settings(id) : open()) },
         nameOf(id), shut ? h('span', { class: 'sc-lock', title: '只有我能看' }, ' 🔒') : null, on && mayEdit() ? h('span', { class: 'sc-more', 'aria-hidden': 'true' }, '⋯') : null);
     };
-    const all = [...content.placesOf(scenes).map((p) => btn(p, () => (here ? leave(content.sceneUrl('', p === 'home' ? '' : p)) : go(p)))),
-      ...scenes.list.filter((s) => !s.off).map((s) => btn(s.id, () => (s.id === here ? go('home') : leave(content.sceneUrl(s.id)))))];
-    const count = all.length;
-    if (mayEdit()) all.push(h('button', { type: 'button', class: 'sc-add', title: '加一个场景', 'aria-label': '加一个场景', onclick: add }, '＋'));
+    const all = [...content.placesOf(scenes).map((p) => btn(p, () => (!here ? go(p) : near(p) || leave(content.sceneUrl('', p === 'home' ? '' : p))))),
+      ...scenes.list.filter((s) => !s.off).map((s) => btn(s.id, () => (s.id === here ? go('home') : near(s.id) || leave(content.sceneUrl(s.id)))))], count = all.length;
+    const by = new Map(all.map((b) => [b.dataset.scene, b])), rows = content.scenesTogether(scenes, [...by.keys()]);
+    all.splice(0, all.length, ...(rows.length > 1 ? rows.map((ids) => (ids.length > 1 ? h('span', { class: 'sc-group', role: 'group' }, ids.map((id) => by.get(id))) : by.get(ids[0]))) : rows.flat().map((id) => by.get(id)))); // rooms of one scene side by side
+    if (mayEdit()) all.push(h('button', { type: 'button', class: 'sc-add', title: '加一个房间', 'aria-label': '加一个房间', onclick: add }, '＋'));
     host.replaceChildren(...all);
     host.hidden = !mayEdit() && count < 2; // one place and nothing to change: no buttons needed
     host.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -80,7 +82,8 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
     if (back) content.hasOld().then((yes) => { back.hidden = !yes; }, () => {});
     const shots = mayEdit() ? h('label', { class: 'sc-cap' }, h('span', {}, '客人可以拍照'), h('input', { type: 'checkbox', checked: !scenes.noPhotos, onchange: (e) => save({ noPhotos: !e.target.checked }) })) : null;
     draw();
-    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note, cap ? h('label', { class: 'sc-cap' }, h('span', {}, '同时最多几位客人'), cap) : null, cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null, shots), own || builtIn ? h('div', { class: 'gate-links' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个场景')) : '');
+    const plan = mayEdit() ? map?.() : null;
+    box.querySelector('.lg-card').append(h('div', { class: 'sc-set' }, name, who, note, plan, cap ? h('label', { class: 'sc-cap' }, h('span', {}, '同时最多几位客人'), cap) : null, cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null, shots), own || builtIn ? h('div', { class: 'gate-links' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back, h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个房间')) : '');
   }
   return { paint };
 }

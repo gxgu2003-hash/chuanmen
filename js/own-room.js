@@ -4,7 +4,7 @@
 //
 // house = {
 //   size:   { w, l, h, a, d }      main room west to east and north to south, ceiling, entry width and depth (metres); no a, d: no entry
-//   look:   { wall, floor }        a colour; floor: a colour, the number of a material, or { kind: 'boards' | 'tiles', color }
+//   look:   { wall, floor }        a colour; floor: a colour, the number of a material, or { kind: 'boards' | 'tiles' …, color } (floor-areas.js)
 //   walls:  { <wall id>: [{ id, u0, u1, sill, head, kind, style, curtain }] }   north, east, south, step, door, west
 //   sides:  { <wall id>: 'fence' | 'rail' | 'low' | 'none' }   outdoors: what stands there instead of a wall (walls.js) · around: surroundings.js
 //   mats:   [{ c, r, m, o, t, rep, e, i, s }]   colour, roughness, metalness, opacity, picture (a key of tex), repeats, glow, strength, both sides
@@ -17,7 +17,8 @@
 //   cats, hides: [{ p, sit, on }] · lamps: [{ on, at, color, power }] · slots: { <shelf>: { on, y, x0, step, z, max } } · front: { mat, plant, note }
 // }
 import * as THREE from 'three';
-import { B, mat, shadows, bakeStatic, boardTex, tileTex } from './kit.js';
+import { B, mat, shadows, bakeStatic } from './kit.js';
+import { FLOORS, groundOf } from './floor-areas.js';
 import { T } from './walls.js';
 import { shiftIn, rect, mid } from './house.js';
 import { around } from './floors.js';
@@ -177,15 +178,7 @@ export function painter(house) {
   }
   const wall = new THREE.MeshStandardMaterial({ color: color(house.look?.wall, '#e9dcc0'), roughness: 0.95 });
   function setLook(look) { house.look = { ...house.look, ...look }; wall.color.set(color(house.look.wall, '#e9dcc0')); }
-  const grounds = new Map();
-  function ground(f) { // boards or tiles in any colour; [material, metres of floor one picture covers]
-    const c = color(f.color, '#b98a5e'), id = f.kind + c;
-    if (!grounds.has(id)) {
-      const tiles = f.kind === 'tiles', map = tiles ? tileTex(c, '#' + new THREE.Color(c).offsetHSL(0, 0, -0.05).getHexString()) : boardTex(c, 128, 8, false);
-      grounds.set(id, [new THREE.MeshStandardMaterial({ map, roughness: tiles ? 0.65 : 0.85 }), tiles ? 0.6 : 1.1]);
-    }
-    return grounds.get(id);
-  }
+  const ground = (f) => groundOf(FLOORS.some(([k]) => k === f.kind) ? f.kind : 'boards', color(f.color, '#b98a5e').toLowerCase()); // [material, metres of floor one picture covers]
   // foundation and floor, drawn again for every size
   function shell(g, s, holes = []) { // holes: where stairs come up (floors.js)
     g.traverse((o) => { if (o.userData.baked || o.userData.floor) o.geometry.dispose(); });

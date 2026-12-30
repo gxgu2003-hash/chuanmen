@@ -40,6 +40,7 @@ import { PETS, COTTAGE } from './pets.js';
 import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
+import { createSceneMap } from './scene-map.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
@@ -404,6 +405,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
+  if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
+  act(t, e);
+});
+function act(t, e) {
   if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
   if (['hs', 'taps', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   t.taps?.room.tapIt(t.taps);
@@ -417,7 +422,27 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
   if (t.kind === 'me') { if (owner()) openDays(); else if (!content.isMember() || preview || content.canBeOwner() || !content.isCloud()) { play.wave(); sayHi(); } else meetOwner(); }
-});
+}
+/* ---- a chair, a sofa, a bed: sit down, lie down, or what it opens (seats.js) ---- */
+function seatAt(x, y) {
+  if (!people || panel.isOpen() || closed) return null;
+  const hit = pick(x, y, [world.root]); if (!hit) return null;
+  for (let it = pieceOf(hit.object); it; it = it.parent) { const can = people.seat(it); if (can) return { it, can, point: hit.point }; } // the pillow on the bed is the bed
+  return null;
+}
+let seatPop = null;
+const dropSeat = () => { seatPop?.remove(); seatPop = null; };
+addEventListener('pointerdown', (e) => { if (seatPop && !seatPop.contains(e.target)) dropSeat(); }, true);
+function askSeat({ it, can, point }, t, e) {
+  const b = (label, fn) => h('button', { type: 'button', onclick: () => { dropSeat(); fn(); } }, label);
+  dropSeat();
+  seatPop = h('div', { class: 'seat-pop', role: 'group', 'aria-label': T(it.name) },
+    can.here ? b('起来', () => people.up()) : null, b('坐下', () => people.rest(it, 'sit', point)), can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
+    t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
+  document.body.append(seatPop); setHover(null);
+  const w = seatPop.offsetWidth, tall = seatPop.offsetHeight;
+  seatPop.style.left = clamp(e.clientX - w / 2, 8, innerWidth - w - 8) + 'px'; seatPop.style.top = clamp(e.clientY - tall - 14, 8, innerHeight - tall - 8) + 'px';
+}
 
 /* ---------------- 拍立得 and presents ---------------- */
 const pieceById = (id) => allPieces().find((it) => it.id === id);
@@ -868,6 +893,15 @@ const roots = areas.map((a) => a.root);
 const stay = (p, n) => () => ({ pos: p.clone(), normal: n.clone() });
 const inScene = (id, title, name, room, more) => ({ id, title, name, room, roots, noteAnchor: (p, n) => room.noteAnchor(p, n) || stay(p, n), ...more });
 for (const it of allPieces()) it.plays = !!it.group.userData.play; // the watering can already does something when clicked
+// The rooms from above (scene-map.js): which of them stand together. What always stands at the house is on it too.
+function sceneMap() {
+  const fixed = [], at = content.placesOf(scenes), box = (o) => { const b = new THREE.Box3().setFromObject(o); return [b.min.x, b.max.x, b.min.z, b.max.z]; };
+  if (at.includes('garden')) { const L = placeId === 'home' ? world.room.plan.extent(world.room.size)[1] : 6.5; fixed.push([-2.2, 6.2, L + 0.12, L + 7.6, tr('scene.garden')]); }
+  if (at.includes('studio')) fixed.push([...box(studio.root), tr('scene.studio')]);
+  if (at.includes('office')) fixed.push([...box(office.root), tr('scene.office')]);
+  return createSceneMap({ scenes, here: placeId, fixed, size: () => world.room.size,
+    save: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); paintScenes(); await near.set(content.togetherWith(scenes, placeId)); near.place(); tick(true); } });
+}
 // 编辑房间 edits the scene on show
 const editable = {
   home: inScene('home', '编辑房间', '房间', world.room, { noteAnchor: world.noteAnchor }),
@@ -882,12 +916,7 @@ const editor = createRoomEditor({
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
-  joins: {
-    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
-    now: () => near.links(),
-    free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
-    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.neighboursOf(scenes, placeId)); tick(true); },
-  },
+  map: sceneMap,
   floors: content.isCloud() ? {
     above: () => floors.above, below: () => floors.below, name: placeName,
     full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.MAX_SCENES ? '场景已经满了，先删掉一个不要的' : ''),
@@ -1025,7 +1054,7 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id) });
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: sceneMap, near: (id) => { if (!near.links().some((l) => l.id === id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
   $('#owner-room').textContent = T(editable[currentView].title);
@@ -1133,7 +1162,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene, camera, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
+  scene, camera, controls, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
@@ -1172,7 +1201,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
   await near.standOn(floors.below); // before the first look
-  const joined = near.set(content.neighboursOf(scenes, placeId)); // the room, with its size, may come before or after
+  const joined = near.set(content.togetherWith(scenes, placeId)); // the room, with its size, may come before or after
   await reload();
   await joined;
   play = createPlay({ scene, world, avatar, toast, isOwner: owner });

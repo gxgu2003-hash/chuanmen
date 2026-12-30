@@ -7,10 +7,11 @@ import * as content from './content.js';
 
 export const MAX_SAY = 200;
 const num = (v) => (Number.isFinite(v) && Math.abs(v) < 200 ? Math.round(v * 100) / 100 : null);
-const point = (p) => (Array.isArray(p) && num(p[0]) != null && num(p[1]) != null ? [num(p[0]), num(p[1])] : null);
+const point = (p) => (Array.isArray(p) && num(p[0]) != null && num(p[1]) != null ? [num(p[0]), num(p[1]), ...(num(p[2]) != null ? [num(p[2])] : [])] : null); // [x, z] or [x, z, how high]
+const rested = (s) => (point(s?.at) && ['sit', 'sleep'].includes(s.pose) ? { at: point(s.at), r: num(s.r) ?? 0, pose: s.pose } : null); // on a chair, in a bed (seats.js)
 
 // place: id of the scene · shut: private · cap: how many guests get a little person · look: how I look
-// on: { people(list), said({ key, name, text, mine }), moved(key, { at, r, path }), wave(key) }
+// on: { people(list), said({ key, name, text, mine }), moved(key, { at, r, path, rest }), wave(key) }
 // list: [{ key, name, owner, look, me, inside, t }] in the order they came (t); inside: with a little person, otherwise only looking.
 export function goLive({ place, shut, cap, look, on }) {
   const line = content.live(), key = Math.random().toString(36).slice(2, 12), mine = content.isOwner(), member = content.isMember() && !!line?.me;
@@ -58,10 +59,10 @@ export function goLive({ place, shut, cap, look, on }) {
       if (!proved.has(k)) { proved.set(k, u); count(); }
       return proved.get(k) === u ? known(k) || null : null;
     };
-    c.on('broadcast', { event: 'here' }, ({ payload: p }) => { const w = who(p), at = point(p?.at); if (w?.inside && at && !placed.has(w.key)) { placed.add(w.key); on.moved(w.key, { at, r: num(p.r) ?? 0, path: [] }); } })
+    c.on('broadcast', { event: 'here' }, ({ payload: p }) => { const w = who(p), at = point(p?.at); if (w?.inside && at && !placed.has(w.key)) { placed.add(w.key); on.moved(w.key, { at, r: num(p.r) ?? 0, path: [], rest: rested(p.rest) }); } })
       .on('broadcast', { event: 'move' }, ({ payload: p }) => {
         const w = who(p), at = point(p?.at);
-        if (at && w?.inside) { placed.add(w.key); on.moved(w.key, { at, r: num(p.r) ?? 0, path: Array.isArray(p.path) ? p.path.slice(0, 40).map(point).filter(Boolean) : [] }); }
+        if (at && w?.inside) { placed.add(w.key); on.moved(w.key, { at, r: num(p.r) ?? 0, path: Array.isArray(p.path) ? p.path.slice(0, 40).map(point).filter(Boolean) : [], rest: rested(p.rest) }); }
       })
       .on('broadcast', { event: 'wave' }, ({ payload: p }) => { const w = who(p); if (w?.inside) on.wave(w.key); })
       .on('broadcast', { event: 'say' }, ({ payload: p }) => {
@@ -81,7 +82,7 @@ export function goLive({ place, shut, cap, look, on }) {
 
   return {
     me, list: () => list, canSpeak: () => member && list.length > 1,
-    move(m) { where = { at: m.path?.length ? m.path.at(-1) : m.at, r: m.r }; send('move', m); }, // whoever comes later finds me where I am going
+    move(m) { where = { at: m.path?.length ? m.path.at(-1) : m.at, r: m.r, ...(m.rest ? { rest: m.rest } : {}) }; send('move', m); }, // whoever comes later finds me where I am going
     wave: () => send('wave', {}),
     // At most five in ten seconds. false: not sent.
     say(text) {

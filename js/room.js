@@ -9,6 +9,8 @@
 //   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
 //             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
+//             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room · kind 'loft' with { w, d, h, way, side } (furniture.js)
+//   floors:   [{ id, x0, x1, z0, z1, kind, color }]   other floors in parts of the room (floor-areas.js)
 //   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
 //   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
 //             (missing = as built; name and hint: a plain piece I turned into a place for posts; '@…' = things that are not pieces here)
@@ -21,7 +23,7 @@ import * as THREE from 'three';
 import { FRAME } from './polaroid.js';
 import { group, shadows, bakeStatic } from './kit.js';
 import { cleanMoves, setMoving } from './motion.js';
-import { KINDS, buildKind } from './furniture.js';
+import { KINDS, buildKind, LOFT, LOFT_LIMITS } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
 import { STEPS, riseOf } from './floors.js';
@@ -180,10 +182,21 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     it.skin.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); });
     it.skin.clear();
     it.style = style;
-    buildKind(it.skin, it.kind, style, it.params);
+    paintSkin(it);
+  }
+  function paintSkin(it) {
+    buildKind(it.skin, it.kind, it.style, it.params);
     shadows(it.skin); bakeStatic(it.skin);
     const hs = hotspotOf(it.skin);
     if (hs) it.skin.traverse((o) => { if (o.isMesh) o.userData.hs = hs; });
+  }
+  // A loft is built in its real size; a ready-made piece may have numbers and colours of its own (a copy of one that came with the house).
+  function setParams(it, a) {
+    if (!it.added || !it.kind) return;
+    const next = it.kind === 'loft' ? loftOf(a) : a.params && typeof a.params === 'object' ? cleanParams(it.kind, a.params) : null, key = JSON.stringify(next);
+    if (key === (it.paramKey ?? 'null')) return;
+    it.paramKey = key; it.params = next;
+    it.skin.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); }); it.skin.clear(); paintSkin(it);
   }
   const scaleOf = (o) => [num(o?.sx, 1, 0.1, 6), num(o?.sy, 1, 0.1, 6), num(o?.sz, 1, 0.1, 6)];
 
@@ -191,7 +204,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   function pose(it, layout) {
     const o = (it.added ? layout.added?.find((a) => a.id === it.id) : layout.items?.[it.id]) || {};
     const b = it.base, [sx, sy, sz] = scaleOf(o);
-    return { x: num(o.x, b.x), y: num(o.y, b.y), z: num(o.z, b.z), r: num(o.r, b.r), rx: num(o.rx, 0, -7, 7), rz: num(o.rz, 0, -7, 7), sx, sy: it.kind === 'stairs' ? riseOf(plan, size) / STEPS : sy, sz, off: !!o.off, style: o.style || it.baseStyle || null };
+    return { x: num(o.x, b.x), y: num(o.y, b.y), z: num(o.z, b.z), r: num(o.r, b.r), rx: num(o.rx, 0, -7, 7), rz: num(o.rz, 0, -7, 7), sx, sy: it.kind === 'stairs' ? riseOf(plan, size) / STEPS : sy, sz, ...(it.kind === 'loft' ? { sx: 1, sy: 1, sz: 1, rx: 0, rz: 0 } : {}), off: !!o.off, style: o.style || it.baseStyle || null };
   }
 
   /* ---------------- walls inside the room ---------------- */
@@ -235,7 +248,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     const s = plan.clean(layout.size);
     if (!plan.same(s, size)) { size = s; onSize(size); }
     content = layout.content && typeof layout.content === 'object' ? layout.content : {};
-    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a))).map((a) => [a.id, a]));
+    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a) || (a.kind === 'copy' && items.has(a.of) && !items.get(a.of).added))).map((a) => [a.id, a]));
     for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) {
       for (const o of items.values()) if (o.parent === it) { o.parent = null; root.add(o.group); }
       for (const m of motionsOf(it)) m.end();
@@ -243,23 +256,24 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     }
     for (const a of extra.values()) {
       if (items.has(a.id)) continue;
-      if (isOwn(a)) { add(a.id, '', group(root), { added: true }); painter({ mats: a.model.mats }).parts(items.get(a.id).group, a.model.parts); }
+      if (a.kind === 'copy') { add(a.id, '', group(root), { added: true }); copyOf(items.get(a.of), items.get(a.id).group); }
+      else if (isOwn(a)) { add(a.id, '', group(root), { added: true }); painter({ mats: a.model.mats }).parts(items.get(a.id).group, a.model.parts); }
       else add(a.id, KINDS[a.kind].name, group(root), { kind: a.kind, style: a.style, added: true });
       const it = items.get(a.id);
       wrap(it); it.base = { x: plan.put[0], y: plan.put[1], z: plan.put[2], r: 0 };
       shadows(it.group); if (isOwn(a)) it.asBuilt = moving(it.body, a.model); bakeStatic(it.skin || it.body);
-      it.own = isOwn(a);
+      it.own = isOwn(a) || a.kind === 'copy'; it.copy = a.kind === 'copy';
       if (it.own && /^(https?:|blob:|data:image\/)/.test(a.photo?.src || '')) { // a photo (polaroid.js): the picture on the white card
         const map = pictures.load(a.photo.src); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
         const face = new THREE.Mesh(new THREE.PlaneGeometry(FRAME.pic, FRAME.pic), new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.22 }));
         face.position.set(0, FRAME.h - FRAME.pic / 2 - (FRAME.w - FRAME.pic) / 2, FRAME.d / 2 + 0.0015); it.body.add(face);
       }
     }
-    for (const a of extra.values()) if (isOwn(a)) { // what it is called, where it may stand, and on what
+    for (const a of extra.values()) if (isOwn(a) || a.kind === 'copy') { // what it is called, where it may stand, and on what
       const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
       it.name = String(a.name || '物品').slice(0, 24); it.photo = a.photo?.src ? a.photo : null; it.gift = a.gift || null;
       it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
-      it.inset = num((a.redo || a.model).dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
+      it.inset = a.kind === 'copy' ? num(a.inset, items.get(a.of).inset, 0, 3) : num((a.redo || a.model).dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
       let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;
       const to = ok ? on : null;
       if (it.parent !== to) { it.parent = to; (to ? to.group : root).add(it.group); }
@@ -269,7 +283,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       if ((it.allKey || '') !== all) { it.all?.undo(); it.all = null; }
       reshape(it, said?.redo);
       const p = pose(it, layout), ps = it.parent ? pose(it.parent, layout) : { sx: 1, sy: 1, sz: 1 };
-      setStyle(it, p.style);
+      setStyle(it, p.style); if (it.added) setParams(it, said || {});
       if ((it.allKey || '') !== all) { const m = cleanMoves(said?.moves); it.all = all && m.length ? setMoving(it.body, m) : null; it.allKey = all; }
       it.group.position.set(p.x * ps.sx, p.y * ps.sy, p.z * ps.sz);
       it.group.rotation.y = p.r;
@@ -401,4 +415,14 @@ export function keepOwn(added, [x, y, z], stands = () => false) {
 }
 const pictures = new THREE.TextureLoader(); pictures.setCrossOrigin('anonymous');
 const isOwn = (a) => a.kind === 'own' && Array.isArray(a.model?.parts);
+export const loftOf = (a) => ({ ...Object.fromEntries(['w', 'd', 'h'].map((k) => [k, r3(num(a?.[k], LOFT[k], ...LOFT_LIMITS[k]))])), way: a?.way === 'ladder' ? 'ladder' : 'stairs', side: ['left', 'end'].includes(a?.side) ? a.side : 'right' });
+const cleanParams = (kind, p) => Object.fromEntries(Object.entries(KINDS[kind].params || {}).map(([k, d]) => [k, typeof d === 'number' ? num(p[k], d, d * 0.4, d * 2.5) : /^#[0-9a-f]{6}$/i.test(p[k]) ? p[k] : d]));
+// The shapes of a piece once more, only the shapes: what it opens and what lies in it stay with the first one.
+function copyOf(from, to) {
+  for (const c of from.first || from.body.children) {
+    if (c.userData.thing) continue;
+    const n = c.clone(true), gone = []; n.traverse((o) => { o.visible = true; o.userData = { ...(o.userData.noBake ? { noBake: true } : {}) }; if (o.isSprite || o.isLight) gone.push(o); });
+    for (const o of gone) o.removeFromParent(); to.add(n);
+  }
+}
 export const r3 = (v) => Math.round(v * 1000) / 1000;
