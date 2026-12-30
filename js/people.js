@@ -150,7 +150,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     const k = 0.0042; eyes.yaw += (e.clientX - eyes.drag[0]) * k; eyes.pitch = Math.max(-1.2, Math.min(1.1, eyes.pitch + (e.clientY - eyes.drag[1]) * k)); eyes.drag = [e.clientX, e.clientY];
   });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { if (eyes) eyes.drag = null; });
-  function look(dt) {
+  function lookAround(dt) {
     const m = mine(); let [a, b] = [...keys].reduce((s, c) => [s[0] + MOVES[c][0], s[1] + MOVES[c][1]], [0, 0]);
     controls.enabled = false;
     eyes.walking = !!(a || b);
@@ -174,7 +174,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
       const { x, y, z } = hit.point; if (Math.abs(y - floor().height(x, z)) > 0.16) return false;
       goTo(x, z); return true;
     },
-    step(dt, t, now) { if (eyes && mine()) look(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) tag(who, now); },
+    step(dt, t, now) { if (eyes && mine()) lookAround(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) tag(who, now); },
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew

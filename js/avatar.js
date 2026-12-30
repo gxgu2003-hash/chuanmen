@@ -163,10 +163,10 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     } else head.rotation.y *= 0.9;
   }
 
-  function wave(ms = 1800) { waveUntil = performance.now() + ms; look(ms + 1500); }
-  function look(ms = 2500) { lookUntil = Math.max(lookUntil, performance.now() + ms); }
+  function wave(ms = 1800) { waveUntil = performance.now() + ms; lookAt(ms + 1500); }
+  function lookAt(ms = 2500) { lookUntil = Math.max(lookUntil, performance.now() + ms); }
   function headPos(out = new THREE.Vector3()) { return head.getWorldPosition(out).add(new THREE.Vector3(0, 0.26, 0)); }
 
   setPose('stand');
-  return { group: root, setLook, setPose, update, wave, look, headPos, get pose() { return pose; } };
+  return { group: root, setLook, setPose, update, wave, look: lookAt, headPos, get pose() { return pose; } };
 }
