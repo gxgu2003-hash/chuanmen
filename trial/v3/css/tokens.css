@@ -1,0 +1,38 @@
+/* Design tokens: the only place colors, fonts and shared sizes are defined.
+   Every page links this file first. Change a value here and the whole site follows. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=ZCOOL+XiaoWei&family=Noto+Sans+SC:wght@400;500;700&display=swap');
+
+:root {
+  /* colors (carried over from the old site) */
+  --bg: #F7EFE0;          /* page background, warm off-white */
+  --sky: #EFDDC6;         /* base color for the page background gradient */
+  --ink: #2B2440;         /* main text */
+  --muted: #786B78;       /* secondary text */
+  --line: #E6D7C2;        /* hairlines and borders */
+  --accent: #F2914A;      /* the fire in the stove */
+  --accent-ink: #2A1710;  /* text on top of the accent color */
+  --card: #FFF9EE;        /* panels and cards */
+  --paper: #FBEEDA;       /* paper-like surfaces: notes, calendar, scroll */
+  --danger: #C8553D;
+  --ok: #5E8A3E;
+  --scrim: rgba(42, 40, 40, 0.55);   /* dark see-through layer over photos (counters, arrows) */
+  --scrim-ink: #FFFFFF;               /* text on the scrim */
+  --wood: #B98A5E;                    /* furniture drawn in panels (shelves, drawers) */
+  --wood-dark: #8B6B4A;
+
+  --cream: #FBEEDA;       /* text on plum */
+  --plum: rgba(43, 36, 64, 0.86);     /* buttons that lie over the 3D picture */
+
+  /* shape */
+  --radius: 20px;
+  --radius-sm: 12px;
+  --shadow: 0 6px 20px rgba(43, 36, 64, 0.16), 0 1px 3px rgba(43, 36, 64, 0.10);
+
+  /* type */
+  --font-pixel: 'ZCOOL XiaoWei', 'Songti SC', 'Noto Sans SC', serif;
+  --font-body: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}
+
+/* an address in something somebody wrote (js/links.js) */
+.ext-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; overflow-wrap: anywhere; pointer-events: auto; }
+.ext-link:hover { color: var(--accent); }

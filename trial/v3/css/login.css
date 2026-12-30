@@ -1,0 +1,118 @@
+/* owner login dialog (js/login.js) */
+.lg { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(30, 24, 20, .4); backdrop-filter: blur(3px); }
+.lg-card { position: relative; width: min(380px, 90vw); background: var(--card); border-radius: 18px; padding: 24px 22px 18px; box-shadow: var(--shadow); }
+.lg-card h3 { margin: 0 0 8px; font: 400 20px var(--font-pixel); }
+.lg-msg { font-size: 14px; color: var(--muted); line-height: 1.6; margin: 0; }
+.lg-x { position: absolute; right: 12px; top: 8px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+
+/* the way in (js/gate.js, js/login.js) */
+body.at-gate .hud, body.at-gate .owner-bar, body.at-gate .clock { display: none; }
+.gate { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 70px 20px 20px; overflow: auto; }
+.gate-card { width: min(400px, 100%); box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 26px 24px 22px; box-shadow: var(--shadow); }
+.gate-card h1 { margin: 0 0 8px; font: 400 24px var(--font-pixel); overflow-wrap: anywhere; }
+.gate-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font: 400 26px var(--font-pixel); }
+.gate-card h1 ~ .lg-msg b { color: var(--ink); overflow-wrap: anywhere; }
+.gate-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 18px; padding: 4px; background: var(--bg); border-radius: 12px; }
+.gate-tabs button { border: 0; background: none; padding: 10px; border-radius: 9px; font: 600 15px var(--font-body); color: var(--muted); cursor: pointer; }
+.gate-tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(42, 40, 40, .14); }
+.gate-form { display: grid; gap: 14px; margin-top: 18px; }
+.gate-form .pn-input { font-size: 16px; min-height: 46px; margin: 0; } /* 16px: phones do not zoom in */
+.gate-form .pn-input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.gate-form .pn-btn { justify-content: center; min-height: 48px; font-size: 16px; box-sizing: border-box; }
+.gate-form .pn-btn:disabled { opacity: .6; cursor: default; transform: none; }
+.fd { display: grid; gap: 6px; }
+.fd > span { font-size: 13px; font-weight: 600; }
+.fd-pw { position: relative; }
+.fd-pw .pn-input { padding-right: 62px; }
+.fd-eye { position: absolute; right: 2px; top: 0; bottom: 0; padding: 0 14px; border: 0; background: none; color: var(--muted); font: 13px var(--font-body); cursor: pointer; }
+.fd-eye:hover { color: var(--ink); }
+.gate-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 12px; }
+.gate-form > .gate-links { margin-top: -4px; }
+.gate-small { margin: 14px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+.lg-err { margin: 0; font-size: 14px; line-height: 1.5; color: var(--danger); }
+.gate :focus-visible, .ac-btn:focus-visible, .ac-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* which account is logged in (js/account.js) */
+.acct { position: relative; order: 5; }
+.acct:empty { display: none; }
+.gate-acct { position: absolute; right: 16px; top: 14px; }
+.ac-btn { display: flex; align-items: center; gap: 8px; max-width: 170px; padding: 4px 12px 4px 4px; border: 1px solid var(--line); border-radius: 99px; background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--ink); font: 600 13px var(--font-body); cursor: pointer; }
+.ac-btn:hover { border-color: var(--ink); }
+.ac-face { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 14px var(--font-body); }
+.ac-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-menu { position: absolute; z-index: 60; right: 0; top: calc(100% + 8px); width: 240px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 34px rgba(42, 40, 40, .2); }
+.ac-who { display: flex; align-items: center; gap: 10px; padding: 8px 8px 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ac-who div { min-width: 0; display: grid; }
+.ac-who b, .ac-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-who small { color: var(--muted); font-size: 12px; }
+.ac-row { display: block; width: 100%; padding: 11px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 15px var(--font-body); text-align: left; cursor: pointer; }
+.ac-row:hover { background: var(--bg); }
+.ac-left { padding: 8px 10px 4px; color: var(--muted); font: 12px/1.4 var(--font-body); }
+.ac-left:empty { display: none; }
+.ac-switch { position: relative; padding-right: 56px; }
+.ac-switch small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.ac-switch::before { content: ''; position: absolute; top: 12px; right: 10px; width: 34px; height: 20px; border-radius: 99px; background: #c9c2b6; }
+.ac-switch::after { content: ''; position: absolute; top: 14px; right: 26px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.ac-switch.on::before { background: var(--ok); }
+.ac-switch.on::after { right: 12px; }
+.ac-out { color: var(--danger); }
+@media (max-width: 760px) { .hud-top .acct { order: 0; margin-left: auto; } .hud-top .ac-name { display: none; } .hud-top .ac-btn { padding: 4px; } }
+
+/* 串门: the list of houses (js/neighbours.js) */
+.nb-list { display: grid; gap: 8px; margin: 12px 0; max-height: 46vh; overflow: auto; }
+.nb-house { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; background: var(--paper); }
+a.nb-house:hover { border-color: var(--accent); }
+.nb-house.here { background: none; }
+.nb-empty { border-style: dashed; background: none; }
+.nb-empty b { color: var(--muted); }
+.nb-empty .nb-roof { opacity: .35; }
+.nb-house span { margin-left: auto; font-size: 13px; color: var(--muted); }
+.nb-roof { width: 22px; height: 20px; background: var(--accent); clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%); }
+.nb-house.here .nb-roof { background: var(--line); }
+.nb-invite:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.nb-invite code { font: 700 16px ui-monospace, monospace; letter-spacing: 1px; user-select: all; }
+.nb-invite small { color: var(--muted); }
+
+/* my little person (js/avatar-setup.js) */
+.lg-card.av { width: min(440px, 94vw); max-height: calc(100dvh - 32px); box-sizing: border-box; display: flex; flex-direction: column; }
+.av-top { flex: none; display: flex; align-items: center; justify-content: center; gap: 18px; margin: 10px 0 0; padding: 4px; border-radius: 16px; background: var(--bg); }
+.av-stage { width: 171px; height: 189px; }
+.av-body { min-height: 0; overflow: auto; margin: 4px -22px 0; padding: 0 22px 10px; }
+.av-body h4 { margin: 14px 0 8px; font-size: 14px; }
+.av .su-swatch { width: 38px; height: 38px; }
+.av .gate-form { margin-top: 12px; }
+@media (max-width: 760px) { .av-stage { width: 134px; height: 148px; } }
+
+/* the scenes of a house (js/scenes.js) */
+.sc-set { display: grid; gap: 12px; margin: 14px 0 6px; }
+.sc-set .su-chips { justify-content: flex-start; }
+.sc-cap { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .sc-cap select { width: auto; }
+.sc-lock { font-size: 11px; }
+.sc-more { margin-left: 6px; opacity: .6; }
+.gate-acct { display: flex; align-items: center; gap: 10px; }
+.gate-acct .lang { border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); padding: 7px 14px; font: 13px var(--font-body); cursor: pointer; }
+/* 最近删除 (bin.js) */
+.bin { max-height: 50vh; overflow: auto; margin: 10px 0; }
+.bin h4 { margin: 14px 0 2px; font: 600 13px var(--font-body); color: var(--muted); }
+.bin-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.bin-row b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.bin-row small { color: var(--muted); }
+.bin-do { display: flex; flex: none; gap: 14px; }
+.lg-card .ad-del, .bin .ad-del { color: var(--danger); }
+
+/* daily life: my status, my day, a pet's habits (js/days-card.js) */
+.lg-card.dy { width: min(480px, 94vw); max-height: calc(100dvh - 32px); box-sizing: border-box; display: flex; flex-direction: column; }
+.dy-body { min-height: 0; overflow: auto; margin: 8px -22px 0; padding: 2px 22px 12px; }
+.dy-body h4 { margin: 16px 0 8px; font-size: 14px; } .dy-body h4:first-child { margin-top: 0; }
+.dy .pn-input { font-size: 16px; min-height: 44px; margin: 0; box-sizing: border-box; }
+.dy-body > .pn-input { width: 100%; } .dy-body > .su-chips + .pn-input { margin-top: 12px; }
+.dy-line { display: grid; grid-template-columns: 112px 1fr 40px; gap: 6px 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.dy-say { grid-column: 1 / 3; grid-row: 2; width: 100%; } .dy-line select { width: 100%; min-width: 0; }
+.dy-habits .dy-line { grid-template-columns: 1fr auto 1fr 40px; padding: 6px 0; border: 0; }
+.dy-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 20px; cursor: pointer; } .dy-x:hover { background: var(--line); color: var(--ink); } .dy-x:disabled { opacity: .3; }
+.dy-add { display: block; width: 100%; min-height: 44px; margin-top: 10px; border: 1.5px dashed var(--line); border-radius: 12px; background: none; color: var(--muted); font-size: 20px; cursor: pointer; } .dy-add:hover { border-color: var(--accent); color: var(--ink); }
+.dy-read { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .dy .gate-form { margin-top: 12px; }
+
+/* what one can do here (js/guide.js) */
+.gd-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); } .gd-row:last-child { border: 0; }
+.gd-row p { margin: 3px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; } .gd-row .pn-btn { flex: none; min-height: 40px; white-space: nowrap; } .gd > .su-chips { margin-bottom: 6px; }
