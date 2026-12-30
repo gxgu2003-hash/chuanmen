@@ -126,7 +126,7 @@ export const EN = {
   '复制这个链接': 'Copy this link',
   '这条在私密的场景里，别人打不开。先在下面那一排把场景设成公开': 'This post is in a private scene, so others cannot open it. Make the scene public in the row below first',
   '链接复制好了。谁点开都会直接看到这条，关掉还能在你家逛': 'Link copied. Anyone who opens it sees this post, and can then look around your house',
-  '你的小屋是私密的，别人打不开。先在下面那一排把它设成公开': 'Your house is private, so others cannot open it. Make it public in the row below first',
+  '你的场景现在都是私密的，别人进来什么也看不到。先在下面那一排把一个设成公开': 'All your scenes are private at the moment, so others would see nothing. Make one of them public in the row below first',
   '链接复制好了。没有账号的人也能进来逛公开的场景': 'Link copied. People without an account can visit your public scenes too',
   '登录以后就能回复': 'Log in to reply',
   '你怎么想？': 'What do you think?',

@@ -41,6 +41,6 @@ export function sharePost(post, title) {
   return send(content.shareUrl(post), title || T`${content.ownerName()}的家`, '链接复制好了。谁点开都会直接看到这条，关掉还能在你家逛');
 }
 export function shareHouse() {
-  if (content.closedPlace({ object: '' })) return toast('你的小屋是私密的，别人打不开。先在下面那一排把它设成公开', 6000);
+  if (!content.anyOpen()) return toast('你的场景现在都是私密的，别人进来什么也看不到。先在下面那一排把一个设成公开', 6000);
   return send(content.shareUrl(), T`${content.ownerName()}的家`, '链接复制好了。没有账号的人也能进来逛公开的场景');
 }

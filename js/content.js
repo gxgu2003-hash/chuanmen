@@ -47,6 +47,8 @@ export function shareUrl(post) {
 }
 // Would somebody without an account find this post? null = yes, otherwise the place that is private or put away.
 export function closedPlace(post) { const at = placeOf(saved(post.object)); return isOpen(at) ? null : at; }
+// Is there anything somebody without an account would find in my house? One private scene does not close the others.
+export const anyOpen = () => !allScenes || placesOf(allScenes).some(isOpen) || openScenes(allScenes).list.length > 0;
 export const memberName = () => C?.me()?.name || '';
 export const ownerName = () => (C ? C.world().name : '');
 export async function signIn(email, pw) { return cloud().signIn(email, pw); }
