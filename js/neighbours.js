@@ -21,13 +21,6 @@ export function showNeighbours() {
 }
 // One link is all a friend needs: it opens the sign-up with the code already in it, and they land in this house.
 const inviteText = (code) => T`来我的小屋串门，点开就能逛，喜欢的话可以开个账号：${new URL('.', location.href).href}?code=${encodeURIComponent(code)}`;
-export async function copyInvite() {
-  try {
-    const i = await content.invite();
-    if (!i || !i.uses_left) return void toast('邀请名额用完了。打开「⌂ 串门」，在最下面换一个新的', 5000);
-    await copy(inviteText(i.code));
-  } catch (e) { console.warn(e); toast('邀请链接没读出来，再试一次', 4000); }
-}
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast('邀请链接复制好了，直接发给朋友', 4000); } catch { prompt(T('复制这段发给朋友'), text); } }
 async function paintInvite(box, load = content.invite) {
   try {

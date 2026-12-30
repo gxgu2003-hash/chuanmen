@@ -55,7 +55,7 @@
   Make a room private and nobody sees it. The other rooms stay open.
 - 收起来的家具不会丢，想要的时候再放出来。
   Furniture you put away is not lost. Bring it back whenever you like.
-- 「分享我的家」的链接，没有账号的人也能打开来逛。
-  Your share link works for people without an account too.
+- 「分享这个场景」会把人直接带到你正看着的这一间，没有账号也能逛。
+  “Share this scene” takes people straight to the room you are looking at, no account needed.
 - 底部的「＋」能加新场景，阳台、院子、书房都行。
   The “+” at the bottom adds a scene: a balcony, a yard, a study.

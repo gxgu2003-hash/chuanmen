@@ -38,8 +38,8 @@ export function sceneUrl(scene = '', view = '', more = '') {
   return u.pathname + u.search.replace(/=(?=&|$)/g, '');
 }
 // The address to send to anybody, account or not: it names the house, the scene, and what is open there ('#/p/…' gets lost in some apps).
-export function shareUrl(post) {
-  const u = new URL(siteUrl('index.html').replace(/index\.html$/, '')), at = post ? placeOf(saved(post.object)) : 'home';
+export function shareUrl(post, place = 'home') { // a post, or a scene
+  const u = new URL(siteUrl('index.html').replace(/index\.html$/, '')), at = post ? placeOf(saved(post.object)) : place;
   if (C) u.searchParams.set('w', C.world().id);
   if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at);
   if (post) u.searchParams.set('p', post.id);
@@ -47,8 +47,6 @@ export function shareUrl(post) {
 }
 // Would somebody without an account find this post? null = yes, otherwise the place that is private or put away.
 export function closedPlace(post) { const at = placeOf(saved(post.object)); return isOpen(at) ? null : at; }
-// Is there anything somebody without an account would find in my house? One private scene does not close the others.
-export const anyOpen = () => !allScenes || placesOf(allScenes).some(isOpen) || openScenes(allScenes).list.length > 0;
 export const memberName = () => C?.me()?.name || '';
 export const ownerName = () => (C ? C.world().name : '');
 export async function signIn(email, pw) { return cloud().signIn(email, pw); }
@@ -276,7 +274,7 @@ function placeOf(object) {
   const o = String(object || ''), root = o.split('/')[0];
   return o.match(/^([a-z0-9]{4,16}):/)?.[1] || (STUDIO.includes(root) || o.startsWith('item-studio-') ? 'studio' : ['office', 'garden'].find((p) => root === p || o.startsWith(`item-${p}-`)) || 'home');
 }
-const isOpen = (place) => !allScenes || (FIXED.includes(place) ? !allScenes.hidden.includes(place) && !allScenes.away.includes(place) : openScenes(allScenes).list.some((s) => s.id === place));
+export const isOpen = (place) => !allScenes || (FIXED.includes(place) ? !allScenes.hidden.includes(place) && !allScenes.away.includes(place) : openScenes(allScenes).list.some((s) => s.id === place));
 const preview = () => !!C && canBeOwner() && !isOwner(); // me, looking at my own house as a visitor
 // How the house is arranged, without its private places.
 function publicRoom(room, hidden) {

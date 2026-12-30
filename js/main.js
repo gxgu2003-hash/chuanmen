@@ -24,7 +24,7 @@ import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { mountInbox } from './inbox.js';
 import { lookFor } from './comments.js';
-import { mountGuest, welcomeGuest, shareHouse, readyShare } from './guest.js';
+import { mountGuest, welcomeGuest, shareScene, readyShare } from './guest.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
 import * as unlock from './unlock.js';
@@ -37,7 +37,6 @@ import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
-import { copyInvite } from './neighbours.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -89,8 +88,7 @@ $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) mountAccount($('#account')).onPerson(() => dressMe());
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); } }); }
-if (content.account().me && content.canBeOwner()) { $('#owner-invite').addEventListener('click', copyInvite); if (content.isAdmin()) $('#owner-invite').hidden = false; else content.invite().then((i) => { $('#owner-invite').hidden = !i?.uses_left; }).catch(() => {}); }
-if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', shareHouse); if (content.canBeOwner()) readyShare(); }
+if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
 if (content.needsHouse() && !content.canBeOwner()) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => { location.href = 'index.html'; }); }
 $('#nav-mind').href = document.querySelector('#invite .invite-go').href = content.pageUrl('ideas.html');
