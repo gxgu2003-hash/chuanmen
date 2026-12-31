@@ -1,0 +1,154 @@
+/* 编辑房间 (js/room-editor.js): a side panel on a computer, a bottom sheet on a phone. The room stays visible next to it. */
+.re {
+  position: fixed; z-index: 12; top: 0; right: 0; bottom: 0; width: 360px; display: flex; flex-direction: column;
+  background: var(--card); border-left: 1px solid var(--line); box-shadow: var(--shadow); font-size: 14px;
+}
+.re[hidden] { display: none; }
+body.editing #scene { right: 360px; }
+body.editing :is(.hud, .owner-bar, .clock, .tip, .thought, .thought-cue, .note-pin) { display: none; }
+body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
+
+.re-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.re-head b { font: 400 17px var(--font-pixel); white-space: nowrap; }
+.re-gap { flex: 1; }
+.re-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); }
+.re-btn { min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 99px; background: transparent; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.re-btn.main { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.re-btn.warn { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.re-btn:disabled { opacity: .35; cursor: default; }
+
+.re-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: -4px 0 8px; }
+.re-tabs button { flex: 1 0 auto; min-height: 38px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; color: var(--muted); font-size: 13px; white-space: nowrap; }
+:lang(en) .re-tabs button { font-size: 12px; } /* seven words side by side on a phone */
+.re-tabs button.on { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+.re-hint { margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+.re-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.re-card { position: relative; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.re-pick { display: block; width: 100%; padding: 4px 4px 7px; border: 0; background: none; cursor: pointer; font-size: 12px; }
+.re-pick span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-pic { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; }
+.re-pic:not([src]) { visibility: hidden; }
+.re-bin .re-pick { opacity: .6; }
+.re-bin .re-pick:hover { opacity: 1; }
+.re-bin small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.re-del { position: absolute; top: 0; right: 0; width: 36px; height: 34px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.re-del:hover { color: var(--danger); }
+.re-add { min-height: 88px; border: 1.5px dashed var(--muted); border-radius: var(--radius-sm); background: none; cursor: pointer; font-size: 13px; color: var(--ink); }
+
+.re-add.re-wide { width: 100%; min-height: 56px; margin: 6px 0 8px; }
+.re-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.re-title b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-styles { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; }
+.re-styles button { flex: 0 0 78px; padding: 3px 3px 6px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; font-size: 11px; white-space: nowrap; }
+.re-styles button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.re-nums { display: grid; gap: 4px; }
+.re-num { display: grid; grid-template-columns: 1fr 44px 92px 44px; align-items: center; }
+.re-num button { height: 38px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; font-size: 17px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.re-num button:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.re-num button:last-of-type { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.re-num label { display: flex; align-items: center; justify-content: center; gap: 3px; height: 38px; border: solid var(--line); border-width: 1px 0; }
+.re-num input { width: 54px; border: 0; background: none; text-align: right; font: 16px var(--font-body); color: var(--ink); appearance: textfield; -moz-appearance: textfield; }
+.re-num input::-webkit-inner-spin-button { display: none; }
+.re-num i { font-style: normal; font-size: 12px; color: var(--muted); }
+.re-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .re { top: auto; left: 0; width: auto; height: 46%; border-left: 0; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+  body.editing #scene { right: 0; bottom: calc(46% - 14px); }
+  body.editing .toast { left: 50%; bottom: calc(46% + 12px); }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .re { width: 320px; }
+  body.editing #scene { right: 320px; }
+}
+
+/* can it be opened, or is it only for show */
+.re-opens { position: absolute; left: 5px; top: 7px; padding: 1px 6px; border-radius: 99px; background: var(--accent); color: var(--ink); font: 600 10px/1.5 var(--font-body); pointer-events: none; }
+.re-content { margin-bottom: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); }
+.re-content .re-hint { margin: 8px 0 0; }
+.re-pair { display: grid; grid-template-columns: 1fr 1fr; margin-top: 6px; }
+.re-pair button { min-height: 38px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font-size: 13px; }
+.re-pair button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); border-right: 0; }
+.re-pair button:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.re-pair button.on { background: var(--ink); border-color: var(--ink); color: var(--card); font-weight: 600; }
+.re-field { display: grid; grid-template-columns: 64px 1fr; align-items: center; margin-top: 8px; font-size: 13px; }
+.re-field input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: 16px var(--font-body); }
+
+/* the 2D view (js/room-plan.js): a sheet of paper over the room */
+.re-plan { position: absolute; inset: 0; width: 100%; height: 100%; background: #f7f2e7; touch-action: none; user-select: none; -webkit-user-select: none; animation: re-plan-in .25s; }
+.re-plan[hidden] { display: none; }
+@keyframes re-plan-in { from { opacity: 0; } }
+.re-plan text { font: 600 13px var(--font-body); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.pl-floor { fill: #fffdf7; stroke: none; }
+.pl-item { fill: #e9dcc4; stroke: #bda988; stroke-width: 1; }
+.pl-rug { fill: #f3ebdb; stroke: #d8c9ac; stroke-width: 1; stroke-dasharray: 3 3; }
+.re-plan .pl-name { font-size: 10px; font-weight: 400; fill: #7d6a4e; }
+.pl-wall { stroke: #4a3b30; stroke-linecap: square; }
+.pl-window { stroke: #a9d3e6; }
+.pl-door { stroke: #f7f2e7; }
+.pl-open { stroke: #b7a58a; stroke-width: 2; stroke-dasharray: 5 5; }
+.pl-grip { fill: #fff; stroke: #4a3b30; stroke-width: 2; }
+.pl-picked { stroke: #e5822a; stroke-width: 8; stroke-linecap: round; }
+.pl-dim { stroke: #2f77b5; stroke-width: 1.5; }
+.pl-room { fill: #fffdf7; opacity: .85; } .pl-room-t { fill: #4a3b30; }
+.pl-len { fill: #e5822a; } .pl-len-t { fill: #fff; }
+.pl-num { fill: #2f77b5; } .pl-num-t { fill: #fff; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .re.drawn { height: 262px; }
+  body.editing:has(.re.drawn) #scene { bottom: 248px; }
+  body.editing:has(.re.drawn) .toast { bottom: 274px; }
+}
+
+/* the grey +, things made from photos, pets */
+.re-add { color: var(--muted); }
+.re-add b { display: block; margin-bottom: 2px; font: 400 22px/1 var(--font-body); }
+.re-add:hover { color: var(--ink); }
+/* 大小 · 地板 · 阁楼 · 高度 */
+.re-pair.re-four { grid-template-columns: repeat(4, 1fr); } .re-pair.re-four button:not(:first-child):not(:last-child) { border-right: 0; border-radius: 0; }
+.re-pair.re-three { grid-template-columns: 1fr 1.35fr 1fr; }
+.re-pair.re-three button:nth-child(2):not(:last-child) { border-right: 0; border-radius: 0; }
+.re-making { display: grid; justify-items: center; gap: 12px; padding: 14px 0; text-align: center; }
+.re-making img { width: 150px; height: 112px; object-fit: cover; border-radius: var(--radius-sm); }
+.re-making i { width: 160px; height: 5px; border-radius: 99px; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat, var(--line); animation: re-making 1.3s ease-in-out infinite alternate; }
+@keyframes re-making { to { background-position: 100% 0, 0 0; } }
+.re-words textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); font: 16px/1.5 var(--font-body); resize: vertical; }
+.re-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.re-pics > div { position: relative; width: 72px; height: 72px; border-radius: var(--radius-sm); background: center / cover no-repeat var(--bg); }
+.re-pics > div button { position: absolute; right: 2px; top: 2px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--scrim); color: var(--scrim-ink); font-size: 16px; line-height: 1; cursor: pointer; }
+.re-join { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.re-join .re-title { margin: 0; justify-content: space-between; }
+.re-more { min-width: 72px; height: 72px; padding: 0 10px; border: 1.5px dashed var(--line); border-radius: var(--radius-sm); background: none; color: var(--muted); font: 13px var(--font-body); cursor: pointer; }
+.re-more:hover { color: var(--ink); }
+.re-remake { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.re-remake button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: 13px var(--font-body); cursor: pointer; }
+.re-remake button:first-child { border-color: var(--accent); }
+.re-h { margin: 16px 0 6px; font: 600 14px var(--font-body); }
+.re-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.re-chips button { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); font: 13px var(--font-body); cursor: pointer; }
+.re-chips button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.re-side { display: grid; grid-template-columns: 52px 1fr; align-items: center; margin-top: 10px; font-size: 13px; }
+.re-said { margin: 4px 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: var(--radius-sm); line-height: 1.6; white-space: pre-line; }
+
+/* floors in parts of the room (js/floor-areas.js) */
+.re-floor { display: grid; grid-template-columns: 58px 1fr; align-items: center; margin-top: 8px; font-size: 13px; }
+.re-floor > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.re-floor button, .re-any { position: relative; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; overflow: hidden; }
+.re-floor button::after { content: ''; position: absolute; inset: 0; }
+.re-floor [data-kind=boards]::after { background: repeating-linear-gradient(90deg, #0002 0 1px, transparent 1px 9px); }
+.re-floor [data-kind=herring]::after { background: repeating-linear-gradient(45deg, #0003 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, #0002 0 1px, transparent 1px 8px); }
+.re-floor [data-kind=tiles]::after { background: conic-gradient(#0001 25%, transparent 0 50%, #0001 0 75%, transparent 0) 0 0 / 18px 18px; }
+.re-floor [data-kind=carpet]::after { background: radial-gradient(#0002 1px, transparent 1.5px) 0 0 / 5px 5px; }
+.re-floor [data-kind=plain]::after { background: radial-gradient(#0003 1px, transparent 2px) 0 0 / 11px 9px; }
+.re-floor button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.re-any { display: grid; place-items: center; background: conic-gradient(#e8a598, #e8d39a, #a8c9a0, #9dbbd6, #c5a8d0, #e8a598); }
+.re-any input { position: absolute; inset: -8px; width: 60px; height: 60px; opacity: 0; cursor: pointer; }
+.pl-area { stroke: #fff; stroke-width: 1.5; }
+.pl-area-on { fill: none; stroke: #e5822a; stroke-width: 4; }
+/* a loft from above */
+.pl-loft { fill: #b9824f66; stroke: none; } .pl-loft.on { fill: #e5a35fb0; } .pl-loft-edge { stroke: #7a4f2e; stroke-width: 3; } .pl-loft-edge.on { stroke: #e5822a; stroke-width: 4; }
+.pl-stairs { cursor: grab; } .pl-stairs-box { fill: #fffaf0e0; stroke: #7a4f2e; stroke-width: 2; } .pl-stairs.on .pl-stairs-box { stroke: #e5822a; stroke-width: 3; } .pl-step { stroke: #7a4f2e80; stroke-width: 1.2; } .pl-arrow { stroke: #e5822a; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pl-erase { fill: #d6453d33; stroke: #d6453d; stroke-width: 2; stroke-dasharray: 6 4; }
+.pl-new { fill: #e5822a33; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 6 4; }
+
+.re-hint.re-warn { color: #c2452d; }
