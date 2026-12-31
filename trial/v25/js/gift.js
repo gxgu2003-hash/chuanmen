@@ -15,19 +15,20 @@ const MAX_CARD = 200;
 const text = (s) => { const e = document.createElement('span'); e.textContent = s; return e; };
 
 // A small picture of a thing. One drawing surface, let go when the card closes.
-function pictures() {
+export function pictures() {
   let gl = null, sc, cam;
   return {
-    of(model) {
+    of(model) { const g = new THREE.Group(); painter({ mats: model.mats }).parts(g, model.parts); return this.draw(g); },
+    draw(g) {
       if (!gl) {
         gl = new THREE.WebGLRenderer({ antialias: true, alpha: true }); gl.setSize(240, 180, false);
         sc = new THREE.Scene(); cam = new THREE.PerspectiveCamera(28, 4 / 3, 0.01, 60);
         sc.add(new THREE.HemisphereLight('#fff6e8', '#8a7766', 2.4)); const k = new THREE.DirectionalLight('#fff1dc', 2.2); k.position.set(2, 4, 3); sc.add(k);
       }
-      const g = new THREE.Group(); painter({ mats: model.mats }).parts(g, model.parts); sc.add(g); g.updateMatrixWorld(true);
+      sc.add(g); g.updateMatrixWorld(true);
       const s = new THREE.Box3().setFromObject(g).getBoundingSphere(new THREE.Sphere());
       cam.position.copy(s.center).add(new THREE.Vector3(0.75, 0.6, 1).normalize().multiplyScalar(Math.max(0.05, s.radius) / 0.255)); cam.lookAt(s.center);
-      gl.render(sc, cam); sc.remove(g); g.traverse((o) => o.geometry?.dispose());
+      gl.render(sc, cam); sc.remove(g); g.traverse((o) => o.geometry?.dispose()); // drawn anew when it is needed again
       return gl.domElement.toDataURL();
     },
     stop() { if (gl) { gl.dispose(); gl.forceContextLoss(); gl = null; } },

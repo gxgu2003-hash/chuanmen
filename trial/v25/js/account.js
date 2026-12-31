@@ -10,7 +10,7 @@ import { showSetPassword, modal, form, field } from './login.js';
 export function mountAccount(host) {
   const { me, email } = content.account(), name = me?.name || email || '';
   let person = null, guide = null; // main.js: opens 我的小人, 能做什么
-  const face = () => h('i', { class: 'ac-face', 'aria-hidden': 'true' }, [...name][0]?.toUpperCase() || '·');
+  const face = () => { const i = h('i', { class: 'ac-face', 'aria-hidden': 'true' }); i.textContent = [...name][0]?.toUpperCase() || '·'; return i; };
   let menu = null;
   const close = () => { menu?.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); };
   const row = (text, fn, cls = '') => h('button', { type: 'button', role: 'menuitem', class: 'ac-row ' + cls, onclick: () => { close(); fn(); } }, text);

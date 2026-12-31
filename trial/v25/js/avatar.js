@@ -15,8 +15,11 @@ export function cleanLook(l) { // whatever was saved, only what can be drawn
   if (HAIRS.some(([id]) => id === l?.hair)) out.hair = l.hair;
   if (WEARS.some(([id]) => id === l?.wear)) out.wear = l.wear;
   out.glasses = !!l?.glasses;
+  if (l?.ghost) out.ghost = true;
   return out;
 }
+// Somebody who has not dressed their little person yet: one can see through them (js/plaza.js).
+export const GHOST = { ghost: true, hair: 'short', wear: 'tee', skin: '#eaf3fa', top: '#eaf3fa', bottom: '#eaf3fa' };
 const tone = (c, k) => { const t = new THREE.Color(c); return '#' + (k < 0 ? t.multiplyScalar(1 + k) : t.lerp(new THREE.Color('#ffffff'), k)).getHexString(); }; // darker or lighter
 
 export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigger meshes, for places with many people
@@ -34,7 +37,7 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
   function setLook(l) {
     for (const g of drawn) { g.removeFromParent(); g.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); }
     drawn = [];
-    const { skin: SKIN, hair, hairColor: HAIR, wear, top: TOP, bottom: BOTTOM, glasses } = cleanLook(l), HAIR2 = tone(HAIR, 0.12), BOTTOM2 = tone(BOTTOM, -0.16), TOP2 = tone(TOP, -0.1);
+    const { skin: SKIN, hair, hairColor: HAIR, wear, top: TOP, bottom: BOTTOM, glasses, ghost } = cleanLook(l), HAIR2 = tone(HAIR, 0.12), BOTTOM2 = tone(BOTTOM, -0.16), TOP2 = tone(TOP, -0.1);
     const mesh = (parent, geo, color, opts = { flatShading: false }) => { const m = new THREE.Mesh(geo, mat(color, opts)); m.userData.own = true; parent.add(m); return m; };
     const limb = (parent, r, len, color) => { const m = mesh(parent, new THREE.CapsuleGeometry(r, len, 3, 8), color, {}); m.position.y = -len / 2 - r * 0.4; return m; };
 
@@ -91,6 +94,7 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     if (hair === 'bun') { ball(0, 0.24, -0.05, 0.095, HAIR2); mesh(r, new THREE.TorusGeometry(0.06, 0.014, 6, 16), '#f19e4a').position.set(0, 0.185, -0.045); r.children.at(-1).rotation.x = Math.PI / 2; }
     if (hair === 'tails') for (const sx of [-1, 1]) { ball(sx * 0.2, 0.05, -0.05, 0.03, '#f19e4a'); ball(sx * 0.245, -0.06, -0.05, 0.075, HAIR2, [0.75, 1.6, 0.8]).rotation.z = sx * 0.2; ball(sx * 0.265, -0.19, -0.045, 0.05, HAIR, [0.7, 1.4, 0.75]); }
     if (hair === 'curly') for (let i = 0; i < 17; i++) { const a = -0.15 + (i / 16) * (Math.PI + 0.3), low = i % 2; ball(Math.cos(a) * 0.19, (low ? -0.09 : 0.06) + Math.sin(i * 2.4) * 0.02, -0.02 - Math.sin(a) * 0.17, 0.075, i % 3 ? HAIR : HAIR2); if (i % 3 === 0) ball(Math.cos(a) * 0.12, 0.17, -0.02 - Math.sin(a) * 0.1, 0.075, HAIR2); }
+    if (ghost) { r.clear(); for (const g of drawn) g.traverse((o) => { if (o.isMesh && o.material !== mat('#2a2020', { flatShading: false })) o.material = mat('#cfe6ff', { transparent: true, opacity: 0.32, emissive: '#5aa6ee', emissiveIntensity: 0.3, roughness: 0.3, flatShading: false }); }); }
     if (bake) for (const g of drawn) { bakeStatic(g); for (const m of g.children) if (m.userData.baked) m.userData.own = true; }
     root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   }

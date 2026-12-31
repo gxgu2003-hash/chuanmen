@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>广场｜串门</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/login.css">
+<link rel="stylesheet" href="css/setup.css">
+<link rel="stylesheet" href="css/tips.css">
+<link rel="stylesheet" href="css/talk.css">
+<link rel="stylesheet" href="css/dusk.css">
+<link rel="stylesheet" href="css/live.css">
+<link rel="stylesheet" href="css/keepsakes.css">
+<link rel="stylesheet" href="css/plaza.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="plaza">
+<div id="sky"></div>
+<div id="scene" aria-label="广场（3D）"></div>
+<header class="hud hud-top">
+  <a class="brand" href="index.html">串门 <span data-i18n="nav.plaza">广场</span></a>
+  <div class="acct" id="account"></div>
+  <nav class="hud-nav"><a class="hot" href="index.html" data-i18n="plaza.home">⌂ 回我的家</a></nav>
+</header>
+<nav class="hud hud-bottom pz-bar" id="bar" aria-label="广场" hidden></nav>
+<div id="loading" class="loading"><div class="loading-box"><div class="loading-dot"></div><span data-i18n="plaza.loading">正在走去广场……</span></div></div>
+<noscript><p class="noscript">这个网站需要开启 JavaScript。</p></noscript>
+<script type="module" src="js/plaza.js"></script>
+</body>
+</html>
