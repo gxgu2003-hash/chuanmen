@@ -102,7 +102,14 @@ body.night .brand span { color: #d8cfe6; }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 22px 26px 14px; border-bottom: 1px solid var(--line); }
 .panel-title { margin: 0; font: 400 24px var(--font-pixel); color: var(--ink); }
 .panel-title::before { content: ''; display: inline-block; width: 12px; height: 12px; background: var(--obj); margin-right: 10px; vertical-align: 2px; }
-.panel-hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.panel-hint { color: var(--muted); font-size: 13px; margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; max-height: 22vh; overflow-y: auto; }
+.panel-head > div { min-width: 0; flex: 1; }
+.pn-tap { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; white-space: inherit; cursor: text; }
+.pn-tap i { font: 400 13px sans-serif; opacity: .45; margin-left: 8px; }
+.pn-tap:hover i { opacity: 1; }
+.pn-tap--new { opacity: .75; padding: 4px 0; cursor: pointer; }
+input.pn-word { font: 400 20px var(--font-pixel); width: min(100%, 300px); display: inline-block; }
+textarea.pn-word { width: 100%; resize: none; font-size: 16px; }
 .panel-close { border: 0; background: transparent; font-size: 28px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
 .panel-close:hover { color: var(--ink); }
 .panel-body { flex: 1; overflow: auto; padding: 20px 26px 32px; }

@@ -1235,7 +1235,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('p', { class: 're-hint' }, on
         ? (it.hs ? T`会打开「${OBJECTS[it.hs].name}」。` : '保存以后点它，就能在里面发帖子。')
         : (it.hs ? '点了没反应。里面的内容都留着，时间卷轴上还看得到，随时可以改回来。' : '点了没反应。')),
-      on && !it.hs ? [it.own ? null : field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 40, '可以不写')] : null);
+      on && !it.hs ? [it.own ? null : field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 200, '可以不写')] : null);
   }
 
   function itemView(it) {

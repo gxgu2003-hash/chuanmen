@@ -6,7 +6,7 @@ import { T, t } from './i18n.js';
 import { renderArticle, postCard } from './article.js';
 import { comments } from './comments.js';
 import { sharePost } from './guest.js';
-import { h as H } from './dom.js';
+import { h as H, toast } from './dom.js';
 import { labelOf } from './post-model.js';
 import { fmtDate, fmtRange, isOwner, isCloud } from './content.js';
 import { postForm } from './post-form.js';
@@ -22,8 +22,9 @@ async function loadPanel(kind) {
 }
 
 // reload(): re-reads posts/ideas/site into `data` (main.js owns the data).
+// words(objectId): for its owner, what saves another name or description, or null
 // who(objectId): the choice who may see it, for its owner, or null · shut(objectId): it is not for whoever looks
-export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose, who = () => null, shut = () => false }) {
+export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose, who = () => null, words = () => null, shut = () => false }) {
   const root = document.getElementById('panel');
   const stage = root.querySelector('.panel-stage');
   const title = root.querySelector('.panel-title');
@@ -115,6 +116,31 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     ...(extraCtx ? extraCtx() : {}),
   });
 
+  /* ---- my own name and description: a tap on them, right where they stand ---- */
+  function dress(objectId) {
+    const save = words(objectId), o = OBJECTS[objectId], told = objHint(objectId);
+    title.textContent = objName(objectId); hint.textContent = told;
+    if (!save) return;
+    const field = (el, k, was, max, label) => {
+      const box = H(k === 'name' ? 'input' : 'textarea', { class: 'pn-input pn-word', maxlength: max, 'aria-label': label, placeholder: label, rows: k === 'hint' && 3 });
+      let done = false;
+      const end = async (keep) => {
+        if (done) return; done = true;
+        const now = box.value.trim();
+        if (keep && now !== was) { box.disabled = true; try { await save({ [k]: now }); } catch (e) { console.warn('words', e); toast('没存上，再试一次'); done = box.disabled = false; return; } }
+        if (box.isConnected) dress(objectId);
+      };
+      box.value = was;
+      box.addEventListener('blur', () => end(true));
+      box.addEventListener('keydown', (e) => { if (e.isComposing) return; if (e.key === 'Escape') { e.stopPropagation(); end(false); } else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); end(true); } });
+      el.replaceChildren(box); box.focus(); box.setSelectionRange(was.length, was.length);
+    };
+    const tap = (text, label, go, cls = '') => H('button', { type: 'button', class: 'pn-tap ' + cls, title: label, onclick: go }, text, cls ? null : H('i', { 'aria-hidden': 'true' }, '✎'));
+    const raw = (k, seen) => (o.piece || o[k === 'name' ? 'named' : 'told'] ? o[k] : seen) || ''; // as I wrote it, not its translation
+    title.replaceChildren(tap(objName(objectId), '改名字', () => field(title, 'name', raw('name', objName(objectId)), 20, '名字')));
+    hint.replaceChildren(told ? tap(told, '改介绍', () => field(hint, 'hint', raw('hint', told), 200, '写点介绍')) : tap('＋ 写点介绍', '写点介绍', () => field(hint, 'hint', '', 200, '写点介绍'), 'pn-tap--new'));
+  }
+
   function show(objectId, { reading = false } = {}) {
     const o = OBJECTS[objectId];
     root.hidden = false;
@@ -122,8 +148,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     document.body.classList.add('panel-open');
     root.style.setProperty('--obj', o.color);
     root.classList.toggle('wide', !!o.wide);
-    title.textContent = objName(objectId);
-    hint.textContent = objHint(objectId);
+    dress(objectId);
     const choice = reading ? null : who(objectId); circle.hidden = !choice; circle.replaceChildren(choice || '');
     showModel(objectId);
     requestAnimationFrame(() => { resize(); if (!raf) raf = requestAnimationFrame(loop); });

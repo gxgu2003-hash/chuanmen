@@ -12,7 +12,7 @@
 //             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room; src: of the place `src` of the cottage (library.js) · kind 'loft' with { h, shape, stairs } (loft.js)
 //   floors:   [{ id, x0, x1, z0, z1, kind, color }]   other floors in parts of the room (floor-areas.js)
 //   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
-//   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
+//   content:  { <item id>: { open, name, hint }, '@<object id>': { open, title, hint } }  can it be opened, or is it only for show?
 //             (missing = as built; name and hint: a plain piece I turned into a place for posts; '@…' = things that are not pieces here)
 //   openings: [{ id, wall, kind, u, w, sill, h, style, curtain, off }]  all windows and doors, or missing = the original ones
 // }
