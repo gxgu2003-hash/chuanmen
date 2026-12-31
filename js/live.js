@@ -13,7 +13,7 @@ const rested = (s) => (point(s?.at) && ['sit', 'sleep'].includes(s.pose) ? { at:
 
 // common: not in a house but in a place of all members, the plaza ('plaza'); nobody is the owner there · hide(id): people I do not want to see (blocked)
 // place: id of the scene · shut: private · cap: how many guests get a little person · look: how I look
-// on: { people(list), said({ key, name, text, mine }), moved(key, { at, r, path, rest, room }), wave(key) } · room: which room of the scene they are in (main.js: peopleHere), '-': one they keep to themselves
+// on: { people(list), said({ key, name, text, mine }), voice(key, payload): opening a microphone, asked and answered (voice.js), moved(key, { at, r, path, rest, room }), wave(key) } · room: which room of the scene they are in (main.js: peopleHere), '-': one they keep to themselves
 // list: [{ key, name, owner, look, me, inside, t }] in the order they came (t); inside: with a little person, otherwise only looking.
 export function goLive({ place, shut, cap, look, common = '', hide = () => false, on }) {
   const line = content.live(), key = Math.random().toString(36).slice(2, 12), mine = !common && content.isOwner(), member = content.isMember() && !!line?.me;
@@ -22,7 +22,7 @@ export function goLive({ place, shut, cap, look, common = '', hide = () => false
   const self = () => [me];
   let list = self();
   on.people(list);
-  if (!line || shut) return { me, list: () => list, canSpeak: () => false, move() {}, say() {}, wave() {}, look(l) { me.look = l; on.people(list); }, stop() {} };
+  if (!line || shut) return { me, list: () => list, canSpeak: () => false, move() {}, say() {}, voice() {}, wave() {}, look(l) { me.look = l; on.people(list); }, stop() {} };
 
   const scene = `${common || content.worldId()}:${place}`, id = line.me?.id || '', voices = new Map(), proved = new Map(), seen = new Map(), placed = new Set(), asked = new Set();
   let here = [], talking = false;
@@ -67,6 +67,7 @@ export function goLive({ place, shut, cap, look, common = '', hide = () => false
         if ((at || p?.room === '-') && w?.inside) { placed.add(w.key); on.moved(w.key, { at, room: roomIn(p.room), r: num(p.r) ?? 0, path: Array.isArray(p.path) ? p.path.slice(0, 40).map(point).filter(Boolean) : [], rest: rested(p.rest) }); }
       })
       .on('broadcast', { event: 'wave' }, ({ payload: p }) => { const w = who(p); if (w?.inside) on.wave(w.key); })
+      .on('broadcast', { event: 'voice' }, ({ payload: p }) => { const w = who(p); if (w?.member && w.inside) on.voice?.(w.key, p); })
       .on('broadcast', { event: 'say' }, ({ payload: p }) => {
         const w = who(p), text = String(p?.text || '').trim().slice(0, MAX_SAY);
         if (w?.member && text) on.said({ key: w.key, name: w.name, text });
@@ -86,6 +87,7 @@ export function goLive({ place, shut, cap, look, common = '', hide = () => false
     me, list: () => list, canSpeak: () => member && list.length > 1,
     move(m) { where = { at: m.path?.length ? m.path.at(-1) : m.at, r: m.r, ...(m.room ? { room: m.room } : {}), ...(m.rest ? { rest: m.rest } : {}) }; send('move', m); }, // whoever comes later finds me where I am going
     wave: () => send('wave', {}),
+    voice: (p) => { if (member) send('voice', p); },
     // At most five in ten seconds. false: not sent.
     say(text) {
       text = text.trim().slice(0, MAX_SAY);

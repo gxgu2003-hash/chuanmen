@@ -7,6 +7,7 @@ import { createAvatar } from './avatar.js';
 import { floorPlan } from './walk.js';
 import { goLive } from './live.js';
 import { createHere } from './here.js';
+import { createVoice } from './voice.js';
 import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
 
@@ -15,7 +16,7 @@ const EYE = 1.12;
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
 // and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null }) {
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
@@ -63,7 +64,8 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   let list0 = [];
   const paintList = () => here.people(list0.map((p) => { const who = folk.get(p.key), r = who && at.out && !p.me && who.pos && roomFor(who); return r && r !== '-' && r !== at.room && at.knows(r) ? { ...p, where: nameOf(r) } : p; }), list0.find((p) => p.me));
 
-  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot, stars });
+  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot, stars, mic: at.common ? () => voice.speak() : null, hear: () => voice.hear() });
+  const voice = at.common ? createVoice({ send: (p) => line.voice(p), people: () => list0.filter((p) => p.inside).map((p) => ({ key: p.key, name: p.name, me: p.me, pos: folk.get(p.key)?.pos })), hush: (k) => hush(folk.get(k)?.u), draw: (s) => here.voice(s) }) : null; // only in the plaza
   const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, common: at.common, hide: at.hide, on: {
     people(list) {
       const before = new Set(folk.keys());
@@ -83,8 +85,10 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       if (!m.at) { who.pos = null; who.path = []; who.rest = null; if (who.owner) settle(); else who.avatar.group.visible = false; return paintList(); }
       const { at: p, r, path, rest } = told(m, at.in, -(at.turn || 0)); go(who, p, r, path, rest); if (was !== who.room) paintList();
     },
+    voice: (key, p) => voice?.got(key, p, line.me.key),
     wave: (key) => folk.get(key)?.avatar.wave(),
     said(m) {
+      if (!m.mine && hush(folk.get(m.key)?.u)) return;
       here.said(m);
       const who = folk.get(m.key); if (!who?.inside) return;
       who.bubble.textContent = m.text; who.bubble.hidden = false; who.until = performance.now() + 4500 + m.text.length * 90;
@@ -248,7 +252,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
-    where: () => mine()?.pos || null, again: () => line.again?.(),
+    where: () => mine()?.pos || null, voice, again: () => line.again?.(),
     here: () => list0.map((p) => ({ u: p.me ? content.account().me?.id : p.u, name: p.name, me: p.me, pos: folk.get(p.key)?.pos || null })),
     touched(ray) { // the little person a tap met: { u, name, me, distance }
       let best = null;

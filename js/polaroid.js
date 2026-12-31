@@ -7,10 +7,10 @@ import { T, isEn } from './i18n.js';
 import { modal } from './login.js';
 
 export const MAX_ALBUM = 200, MAX_LINE = 40;
-const SIDE = 800;
+const SIDE = 800, PLAZA = 'plaza'; // world of a photo taken on the plaza
 const text = (s) => { const e = document.createElement('span'); e.textContent = s; return e; }; // people's own words are never taken for interface text
 export const dayOf = (at) => new Date(at).toLocaleDateString(isEn ? 'en-US' : 'zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
-const whose = (p) => (p.world === content.account().me?.world ? T('在我家') : T`在${p.who || T('朋友')}的家`);
+const whose = (p) => (p.world === PLAZA ? T('在广场') : p.world === content.account().me?.world ? T('在我家') : T`在${p.who || T('朋友')}的家`);
 export function card(p, ...more) { return h('figure', { class: 'pl-card' }, h('img', { src: p.src, alt: '', crossorigin: 'anonymous' }), ...(more.length ? more : [h('figcaption', {}, text(p.text || ''))]), h('small', {}, text(`${dayOf(p.at)} · ${whose(p)}`))); }
 
 // What a photo is in the room (room.js draws the picture on it).
@@ -74,7 +74,7 @@ export async function showAlbum({ hang = null, pick = null } = {}) {
 }
 // One photo, large. gift: { from, text, at } when it was a present.
 export function showPhoto(p, more = [], gift = null) {
-  const there = p.world && p.world !== content.worldId() ? h('a', { class: 'pn-btn', href: placeUrl(p) }, p.world === content.account().me?.world ? '回我家看看' : '再去 TA 家看看') : null;
+  const there = p.world && p.world !== PLAZA && p.world !== content.worldId() ? h('a', { class: 'pn-btn', href: placeUrl(p) }, p.world === content.account().me?.world ? '回我家看看' : '再去 TA 家看看') : null;
   const box = modal(card(p), gift ? giftLine(gift) : null, h('div', { class: 'gate-form' }, there, ...more));
   box.querySelector('.lg-card').classList.add('pl-new'); return box;
 }
