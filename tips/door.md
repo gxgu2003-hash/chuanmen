@@ -47,10 +47,10 @@
   Under “Add one”, a photo or a sentence is enough for the AI to make something new.
 - 任何一件家具都能设成「能点开」，把它的故事放进去。
   Any piece of furniture can be made to open, with its story inside.
-- 「墙和楼层」里能在屋子中间加一面墙，也能往上再盖一层。
-  Under “Walls and floors” you can divide the room, or build another floor on top.
-- 「环境」里能把窗外换成雪山、森林、海边或者城市。
-  Under “Surroundings” you can put mountains, a forest, the sea or a city outside.
+- 编辑房间时能在屋子中间加一面墙，也能往上再盖一层。
+  In the editor you can divide the room, or build another floor on top.
+- 编辑房间时能把窗外换成雪山、森林、海边或者城市。
+  In the editor you can put mountains, a forest, the sea or a city outside.
 - 场景名字旁边的「⋯」可以改名、设成私密，或者删除。
   The “⋯” beside a scene's name lets you rename it, make it private or delete it.
 - 不想让人看的房间设成私密就好，别的房间照样能逛。

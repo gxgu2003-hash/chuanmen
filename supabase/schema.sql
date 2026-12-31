@@ -93,6 +93,20 @@ begin
   end if;
   return case when r.code is null then null else jsonb_build_object('code', r.code, 'uses_left', r.uses_left) end;
 end $$;
+-- What of the trial version is on for everybody (js/features.js): the admin publishes one thing at a time.
+create or replace function public.features() returns jsonb
+language sql stable security definer set search_path = '' as $$ select coalesce(jsonb_agg(substr(key, 9) order by key), '[]') from public.settings where key like 'feature:%' and value = 1 $$;
+create or replace function public.set_feature(f text, live boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'not the admin'; end if;
+  if f !~ '^[a-z]{2,20}$' then raise exception 'what'; end if;
+  insert into public.settings values ('feature:' || f, live::int) on conflict (key) do update set value = excluded.value;
+  return public.features();
+end $$;
+revoke execute on function public.features(), public.set_feature(text, boolean) from public, anon;
+grant execute on function public.features() to anon, authenticated;
+grant execute on function public.set_feature(text, boolean) to authenticated;
 create or replace function public.set_member_invites(n int) returns int
 language plpgsql security definer set search_path = '' as $$
 begin

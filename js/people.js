@@ -13,13 +13,14 @@ import { h, toast } from './dom.js';
 const PACE = 1.15, EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
-// garden: may one walk there · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, world, avatar, look, place, shut, cap, garden, flyTo, settle, paused, shoot = null }) {
+// at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
+// and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null }) {
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
-  let plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
+  let { world } = at, plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
   const floor = () => (plan ||= floorPlan({
-    rooms: [{ room: world.room, bounds: world.room.plan.bounds(world.room.size), y: () => 0 }, ...(garden ? [{ room: world.garden, bounds: world.garden.plan.bounds(world.garden.size), y: world.garden.plan.ground }] : [])],
+    rooms: [{ room: world.room, bounds: world.room.plan.bounds(world.room.size), y: () => 0 }, ...(at.garden ? [{ room: world.garden, bounds: world.garden.plan.bounds(world.garden.size), y: world.garden.plan.ground }] : [])],
     walls: world.walls, hole: (x, z) => world.blocked([x, z], [x, z]),
   }));
 
@@ -37,9 +38,10 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     who.label.remove(); who.bubble.remove(); folk.delete(who.key);
     if (!who.owner) { who.avatar.group.removeFromParent(); } else if (who.pos && ![...folk.values()].some((p) => p.owner && p.pos)) settle();
   }
-  const door = () => { // where one comes in
-    for (const w of world.room.outer()) for (const o of w.openings || []) if (o.kind === 'door') { const u = (o.u0 + o.u1) / 2; return [w.a[0] + w.dir[0] * u - w.n.x * 0.55, w.a[1] + w.dir[1] * u - w.n.z * 0.55]; }
-    const p = world.room.plan.put; return [p[0], p[2]];
+  const door = (from = null) => { // where one comes in; from: the door nearest to that place
+    const all = []; for (const w of world.room.outer()) for (const o of w.openings || []) if (o.kind === 'door') { const u = (o.u0 + o.u1) / 2; all.push([w.a[0] + w.dir[0] * u - w.n.x * 0.55, w.a[1] + w.dir[1] * u - w.n.z * 0.55]); }
+    if (from) all.sort((a, b) => Math.hypot(a[0] - from[0], a[1] - from[1]) - Math.hypot(b[0] - from[0], b[1] - from[1]));
+    if (all.length) return all[0]; const p = world.room.plan.put; return [p[0], p[2]];
   };
   function begin(who) { // my first step: from where my little person sits, or from the door
     if (who.pos) return who.pos;
@@ -49,10 +51,19 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     return who.pos;
   }
   const mine = () => folk.get(line.me.key);
-  const tell = (more = {}) => { const m = mine(); if (m?.inside && m.pos) line.move({ at: [m.pos.x, m.pos.z, m.pos.y], r: m.r, ...(m.rest ? { rest: m.rest } : {}), ...more }); };
+  // Places and turns as the channel tells them, and back
+  const told = (m, f, turn) => (f ? { ...m, at: m.at && f(m.at), r: m.r == null ? m.r : m.r + turn, ...(m.path ? { path: m.path.map(f) } : {}), ...(m.rest ? { rest: { ...m.rest, at: f(m.rest.at), r: m.rest.r + turn } } : {}) } : m);
+  const tell = (more = {}) => {
+    const m = mine(); if (!m?.inside || !m.pos) return;
+    if (at.secret) return line.move({ room: '-' });
+    line.move({ ...told({ at: [m.pos.x, m.pos.z, m.pos.y], r: m.r, ...(m.rest ? { rest: m.rest } : {}), ...more }, at.out, at.turn), ...(at.out ? { room: at.room } : {}) });
+  };
+  const roomFor = (who) => (who.me ? at.room : who.room || at.place), nearby = (who) => !at.out || roomFor(who) === at.room, away = (who) => !!at.out && (roomFor(who) === '-' || !at.knows(roomFor(who)) || !at.sees(roomFor(who)));
+  let list0 = [];
+  const paintList = () => here.people(list0.map((p) => { const who = folk.get(p.key), r = who && at.out && !p.me && who.pos && roomFor(who); return r && r !== '-' && r !== at.room && at.knows(r) ? { ...p, where: nameOf(r) } : p; }), list0.find((p) => p.me));
 
-  const here = createHere({ place, cap, shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot });
-  const line = goLive({ place, shut, cap, look, on: {
+  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot });
+  const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, on: {
     people(list) {
       const before = new Set(folk.keys());
       for (const p of list) {
@@ -63,14 +74,13 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
         if (p.me && came && who.pos) setTimeout(tell, 50); // somebody left, now there is room for me
       }
       for (const k of before) { const who = folk.get(k); if (!who.owner) here.gone(who.label.textContent); drop(who); }
-      here.people(list, list.find((p) => p.me));
+      list0 = list; paintList();
     },
-    moved(key, { at, r, path, rest }) {
+    moved(key, m) {
       const who = folk.get(key); if (!who) return;
-      if (!who.pos || Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) > 1.6) who.pos = new THREE.Vector3(at[0], floor().height(...at), at[1]);
-      if (rest && !path.length && Math.hypot(who.pos.x - rest.at[0], who.pos.z - rest.at[1]) > 1.2) who.pos.set(rest.at[0], rest.at[2] ?? 0, rest.at[1]);
-      who.path = path.length ? path : [rest ? rest.at : at]; who.leg = null; who.end = r; who.rest = rest || null; who.down = false;
-      who.pace = path.length ? PACE : Math.min(3, Math.max(PACE, Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) / 0.22));
+      const was = who.room; who.room = m.room || null;
+      if (!m.at) { who.pos = null; who.path = []; who.rest = null; if (who.owner) settle(); else who.avatar.group.visible = false; return paintList(); }
+      const { at: p, r, path, rest } = told(m, at.in, -(at.turn || 0)); go(who, p, r, path, rest); if (was !== who.room) paintList();
     },
     wave: (key) => folk.get(key)?.avatar.wave(),
     said(m) {
@@ -80,6 +90,14 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
       if (!who.me) who.avatar.look(3000);
     },
   } });
+  const level = (who, x, z, y) => (nearby(who) ? floor().height(x, z, y) : y ?? 0); // of another room only what they say themselves is known
+  function go(who, at, r, path, rest) {
+      if (!who.pos || Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) > 1.6) who.pos = new THREE.Vector3(at[0], level(who, ...at), at[1]);
+      if (rest && !path.length && Math.hypot(who.pos.x - rest.at[0], who.pos.z - rest.at[1]) > 1.2) who.pos.set(rest.at[0], rest.at[2] ?? 0, rest.at[1]);
+      who.path = path.length ? path : [rest ? rest.at : at]; who.leg = null; who.end = r; who.rest = rest || null; who.down = false;
+      who.pace = path.length ? PACE : Math.min(3, Math.max(PACE, Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) / 0.22));
+  }
+  let line; line = connect();
 
   /* ---------- walking ---------- */
   function goTo(x, z, y, rest = null) { // rest: to sit or lie down there
@@ -110,7 +128,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     }
     if (who.rest && !who.path.length) return settleDown(who, dt, t);
     if (!who.path.length && who.end != null) { who.r += Math.atan2(Math.sin(who.end - who.r), Math.cos(who.end - who.r)) * Math.min(1, dt * 8); }
-    { const guess = who.high ?? who.pos.y, h = floor().height(who.pos.x, who.pos.z, guess); who.pos.y += ((Math.abs(h - guess) < 0.5 ? h : guess) - who.pos.y) * Math.min(1, dt * 12); if (!moving) who.high = null; }
+    { const guess = who.high ?? who.pos.y, h = level(who, who.pos.x, who.pos.z, guess); who.pos.y += ((Math.abs(h - guess) < 0.5 ? h : guess) - who.pos.y) * Math.min(1, dt * 12); if (!moving) who.high = null; }
     show(who, moving || (who.me && eyes?.walking) ? 'walk' : 'stand', t);
   }
   function settleDown(who, dt, t) { // the last bit, onto the chair or the bed
@@ -122,7 +140,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   }
   function show(who, pose, t) {
     const g = who.avatar.group;
-    g.position.copy(who.pos); g.rotation.y = who.r; g.visible = who.inside && !(who.me && eyes) && !(eyes && g.position.distanceTo(mine().pos) < 0.42);
+    g.position.copy(who.pos); g.rotation.y = who.r; g.visible = who.inside && !away(who) && !(who.me && eyes) && !(eyes && g.position.distanceTo(mine().pos) < 0.42);
     if (who.avatar.pose !== pose) who.avatar.setPose(pose);
     if (g.visible && !who.owner) who.avatar.update(t, camera);
   }
@@ -187,7 +205,27 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
   }
 
   setTimeout(() => { const m = mine(); if (m && !m.owner && content.isMember()) { begin(m); tell(); m.avatar.wave(); } }, 900); // a visitor comes in by the door
+  // Another room is on show (main.js: enter), or the rooms stand differently. left: toAll() of before. Everybody stays where they are in the scene; I come in by the door nearest to where I was.
+  const toAll = () => (at.out ? new Map([...folk].filter(([, p]) => p.pos).map(([k, p]) => [k, told({ at: [p.pos.x, p.pos.z, p.pos.y], r: p.r, path: p.path, end: p.end, rest: p.rest }, at.out, at.turn)])) : null);
+  function moveOver(next, left = toAll()) {
+    const same = next.place === at.place && next.shut === at.shut && next.cap === at.cap, moved = next.room !== at.room, m0 = mine(), walked = !!m0?.pos, stay = !moved && m0?.pos && { pos: m0.pos, r: m0.r }, old = left?.get(line.me.key);
+    if (eyes) leave(false);
+    if (!same) { line.stop(); for (const who of [...folk.values()]) drop(who); }
+    at = next; ({ world } = at); plan = null; keys.clear();
+    if (!same) { here.set(at); line = connect(); } else for (const who of folk.values()) {
+      const s = left?.get(who.key); if (who.me || !s || !who.pos) continue;
+      const t = told(s, at.in, -(at.turn || 0)); who.pos.set(t.at[0], t.at[2], t.at[1]); who.r = t.r; who.path = t.path; who.leg = null; who.end = null; if (t.rest) who.rest = t.rest;
+    }
+    const m = mine(); if (!m) return;
+    if (stay && !same) Object.assign(m, stay);
+    if (moved && (walked || (content.isMember() && !m.owner))) {
+      const p = old && at.in ? at.in(old.at) : null, d = door(p), q = floor().around(d[0], d[1], 0.45) || d;
+      Object.assign(m, { path: [], leg: null, end: null, rest: null, down: false, on: null, high: null, pos: new THREE.Vector3(q[0], floor().height(...q), q[1]), r: Math.atan2(world.room.plan.put[0] - q[0], world.room.plan.put[2] - q[1]) });
+    }
+    if (m.pos) setTimeout(tell, 60); paintList();
+  }
   return {
+    enter: moveOver, toAll,
     // hit: what the tap met. The floor: walk there.
     tap(hit) {
       if (!hit?.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y < 0.7) return false;
@@ -210,7 +248,7 @@ export function createPeople({ scene, camera, canvas, controls, world, avatar, l
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
     look: (l) => line.look(l), wave: () => line.wave(),
-    get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },
+    get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, room: at.out ? roomFor(p) : null, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },
     goTo, floor, door, guests: () => [...folk.values()].filter((p) => !p.owner && p.inside).length,
   };
 }

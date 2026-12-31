@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 import { modal } from './login.js';
 import { T } from './i18n.js';
-import { NEXT } from './trial.js';
+import { isOn } from './features.js';
 
 // [name, what it is, key of the action main.js gives, or nothing]
 const HOME = [
@@ -14,8 +14,9 @@ const HOME = [
   ['在东西里写帖子', '点房间里任何一件东西，都能在里面发照片和文字。', 'post'],
   ['编辑房间', '挪家具、换颜色、拆墙，也可以用照片或几句话让 AI 做一件新的。', 'edit'],
   ['让东西动起来', '编辑房间时点一件东西，选「让 AI 改这件」，写下它该怎么动，比如旋转木马慢慢转。', 'edit'],
-  ['一间房铺几种地板', '编辑房间，点「房间」，再点「地板」，用手指拖出一块，换成木地板、瓷砖或地毯。', 'edit'],
-  ['搭一个阁楼', '编辑房间 → 房间 → 阁楼，在平面图上拖出你要的形状，楼梯沿着边拖。家具能放上去，小人也走得上去。', 'edit'],
+  ['一间房铺几种地板', isOn('design') ? '编辑房间 → 硬装 → 地板，用手指拖出一块，换成木地板、瓷砖或地毯。' : '编辑房间，点「房间」，再点「地板」，用手指拖出一块，换成木地板、瓷砖或地毯。', 'edit'],
+  ...(isOn('design') ? [['改墙、门和窗', '编辑房间 → 硬装，是一张平面图。点墙、门、窗、楼梯就能改，按住就能拖，点空的地方能加东西。', 'edit']] : []),
+  ['搭一个阁楼', isOn('design') ? '编辑房间 → 硬装 → 阁楼，在平面图上拖出你要的形状，楼梯沿着边拖。家具能放上去，小人也走得上去。' : '编辑房间 → 房间 → 阁楼，在平面图上拖出你要的形状，楼梯沿着边拖。家具能放上去，小人也走得上去。', 'edit'],
   ['坐下和躺下', '点椅子、沙发或床，小人就过去坐下或躺下。'],
   ['加一个房间', '卧室、院子、店面都行。拍照、写几句话，或者自己搭。', 'scene'],
   ['把几个房间放在一起', '点房间名字旁边的 ⋯ ，选它在哪个场景，再在小地图上拖它的位置。放在哪儿就一直在哪儿。', 'privacy'],
@@ -45,7 +46,7 @@ export function showGuide({ can, away }) {
   const paint = () => {
     const here = (on === 'away') === away; // the buttons only lead to what is on this page
     body.replaceChildren(h('div', { class: 'su-chips' }, tab('home', '在我家'), tab('away', '去朋友家')),
-      ...(on === 'away' ? AWAY : HOME.filter(([name]) => NEXT || !['搭一个阁楼', '把几个房间放在一起'].includes(name))).map(([name, what, key]) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, name), h('p', {}, what)),
+      ...(on === 'away' ? AWAY : HOME.filter(([name]) => isOn({ 搭一个阁楼: 'loft', 把几个房间放在一起: 'map' }[name]) || !['搭一个阁楼', '把几个房间放在一起'].includes(name))).map(([name, what, key]) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, name), h('p', {}, what)),
         here && can[key] ? h('button', { type: 'button', class: 'pn-btn', 'aria-label': T`去看看：${T(name)}`, 'data-tap': '去看看', onclick: () => { box.remove(); can[key](); } }, '去看看') : null)));
     body.scrollTop = 0;
   };
