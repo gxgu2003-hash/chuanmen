@@ -10,7 +10,7 @@ import { createHere } from './here.js';
 import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
 
-const PACE = 1.15, EYE = 1.12;
+const EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
@@ -18,6 +18,7 @@ const PACE = 1.15, EYE = 1.12;
 export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null }) {
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
+  const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
   let { world } = at, plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
   const floor = () => (plan ||= floorPlan({
     rooms: [{ room: world.room, bounds: world.room.plan.bounds(world.room.size), y: () => 0 }, ...(at.garden ? [{ room: world.garden, bounds: world.garden.plan.bounds(world.garden.size), y: world.garden.plan.ground }] : [])],
@@ -26,7 +27,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
 
   function add(p) {
     const own = p.owner, a = own ? avatar : createAvatar(p.look, { bake: true });
-    const who = { key: p.key, me: p.me, owner: own, inside: p.inside, look: JSON.stringify(p.look || null), avatar: a, pos: null, r: 0, path: [], leg: null, end: null, rest: null, down: false, pace: PACE, // rest: where they sit or lie when they get there; down: they do
+    const who = { key: p.key, u: p.u || '', me: p.me, owner: own, inside: p.inside, look: JSON.stringify(p.look || null), avatar: a, pos: null, r: 0, path: [], leg: null, end: null, rest: null, down: false, pace: PACE, // rest: where they sit or lie when they get there; down: they do
       label: h('span', { class: 'pp-name' }), bubble: h('div', { class: 'pp-say', hidden: true }), until: 0 };
     who.label.textContent = p.name;
     layer.append(who.label, who.bubble);
@@ -45,7 +46,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   };
   function begin(who) { // my first step: from where my little person sits, or from the door
     if (who.pos) return who.pos;
-    const g = avatar.group.position, at = who.owner && avatar.group.visible ? [g.x, g.z, g.y] : door(), q = floor().around(at[0], at[1], who.owner ? 0.4 : 0.9, at[2]) || at;
+    const g = avatar.group.position, at = who.owner && avatar.group.visible ? [g.x, g.z, g.y] : door(), q = floor().around(at[0], at[1], who.owner ? 0.4 : world.room.plan.wide || 0.9, at[2]) || at;
     who.pos = new THREE.Vector3(q[0], floor().height(...q), q[1]);
     who.r = who.owner && avatar.group.visible ? avatar.group.rotation.y : Math.atan2(world.room.plan.put[0] - q[0], world.room.plan.put[2] - q[1]);
     return who.pos;
@@ -63,7 +64,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   const paintList = () => here.people(list0.map((p) => { const who = folk.get(p.key), r = who && at.out && !p.me && who.pos && roomFor(who); return r && r !== '-' && r !== at.room && at.knows(r) ? { ...p, where: nameOf(r) } : p; }), list0.find((p) => p.me));
 
   const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot, stars });
-  const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, on: {
+  const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, common: at.common, hide: at.hide, on: {
     people(list) {
       const before = new Set(folk.keys());
       for (const p of list) {
@@ -193,7 +194,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     if (eyes.walking) {
       if (m.rest) { const q = floor().around(m.pos.x, m.pos.z, 0.6, m.pos.y); if (q) m.pos.set(q[0], q[2], q[1]); m.rest = null; m.down = false; } // stand up
       m.path = []; m.leg = null; m.end = null;
-      const n = Math.hypot(a, b), s = Math.sin(eyes.yaw), c = Math.cos(eyes.yaw), dx = ((s * b - c * a) / n) * 1.7 * dt, dz = ((c * b + s * a) / n) * 1.7 * dt, f = floor();
+      const n = Math.hypot(a, b), s = Math.sin(eyes.yaw), c = Math.cos(eyes.yaw), v = Math.max(1.7, PACE) * dt, dx = ((s * b - c * a) / n) * v, dz = ((c * b + s * a) / n) * v, f = floor();
       const go = (ax, az) => { const h = f.step(m.pos.x + ax, m.pos.z + az, m.pos.y); if (h === null) return false; m.pos.x += ax; m.pos.z += az; m.high = h; return true; };
       const far = 0.3 / Math.hypot(dx, dz); if (!go(dx, dz) && !(m.pos.y > 0.6 && go(dx * far, dz * far)) && !go(dx, 0)) go(0, dz); // over the gap between stairs and loft; along the wall
     }
@@ -247,6 +248,13 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
+    where: () => mine()?.pos || null, again: () => line.again?.(),
+    here: () => list0.map((p) => ({ u: p.me ? content.account().me?.id : p.u, name: p.name, me: p.me, pos: folk.get(p.key)?.pos || null })),
+    touched(ray) { // the little person a tap met: { u, name, me, distance }
+      let best = null;
+      for (const p of folk.values()) { const hit = p.avatar.group.visible && p.pos && ray.intersectObject(p.avatar.group, true)[0]; if (hit && (!best || hit.distance < best.distance)) best = { u: p.me ? content.account().me?.id : p.u, name: p.label.textContent, me: p.me, distance: hit.distance }; }
+      return best;
+    },
     look: (l) => line.look(l), wave: () => line.wave(),
     get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, room: at.out ? roomFor(p) : null, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },
     goTo, floor, door, guests: () => [...folk.values()].filter((p) => !p.owner && p.inside).length,

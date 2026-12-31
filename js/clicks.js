@@ -22,7 +22,7 @@ export function nameOf(el) {
   for (const s of [plain(copy.textContent), ...own, plain(el.getAttribute('aria-label')), plain(el.title)]) { const r = s && real(s); if (r) return r; }
   return null;
 }
-const areaOf = (el) => (document.body.classList.contains('admin') || /admin/.test(location.pathname) ? '发布台' : AREAS.find(([s]) => el.closest(s))?.[1] || (/ideas/.test(location.pathname) ? '精神世界' : '其他'));
+const areaOf = (el) => (document.body.classList.contains('admin') || /admin/.test(location.pathname) ? '发布台' : AREAS.find(([s]) => el.closest(s))?.[1] || (/ideas/.test(location.pathname) ? '精神世界' : /plaza/.test(location.pathname) ? '广场' : '其他'));
 function note(area, name, tap) {
   const k = `${area}|${name}`, w = wait.get(k) || { area, name, taps: 0 };
   if (!tap && seen.has(k)) return;

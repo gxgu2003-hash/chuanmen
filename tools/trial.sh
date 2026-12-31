@@ -11,7 +11,7 @@ git -C "$top" worktree add -q --detach "$tmp/w" origin/main
 cd "$tmp/w"; rm -rf trial
 if [ "$n" != off ]; then
   mkdir -p "trial/v$n"
-  git archive "$from" index.html ideas.html admin.html card.html admin.webmanifest icon-512.png css js tips $(git ls-tree --name-only "$from" | grep -xE 'content|assets') | tar -x -C "trial/v$n"
+  git archive "$from" index.html plaza.html ideas.html admin.html card.html admin.webmanifest icon-512.png css js tips $(git ls-tree --name-only "$from" | grep -xE 'content|assets') | tar -x -C "trial/v$n"
   printf '<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>串门 试用版</title><script>location.replace("v%s/" + location.search + location.hash)</script><a href="v%s/">试用版</a>\n' "$n" "$n" > trial/index.html
 else # whoever still has a link to it gets to the real site
   for v in $(git ls-tree --name-only HEAD:trial 2>/dev/null | grep -E '^v[0-9]+$'); do mkdir -p "trial/$v"; printf '<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>串门</title><script>location.replace("../../" + location.search + location.hash)</script><a href="../../">串门</a>\n' > "trial/$v/index.html"; done

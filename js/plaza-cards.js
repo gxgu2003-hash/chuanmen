@@ -1,0 +1,150 @@
+// What opens in the plaza: the two boards under the tree, the notices of the community center, a thing somebody put up, a person, private talks.
+// There are no rules, points or rankings here, only places: people decide what happens. ask: the plaza itself (plaza.js), nothing is drawn here.
+import * as content from './content.js';
+import { h, safeUrl, toast } from './dom.js';
+import { T, bilingual } from './i18n.js';
+import { modal } from './login.js';
+
+export const KIND_NAMES = { event: '活动', shop: '店铺', words: '说几句话', board: '留言板' };
+const own = (s, tag = 'span', cls = '') => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = s; return e; }; // what somebody wrote is never taken for interface text
+const face = (name) => own([...name][0]?.toUpperCase() || '·', 'i', 'ac-face');
+const day = (iso) => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export const why = (e) => { console.warn(e); const m = String(e?.message || ''); return /full/.test(m) ? '已经放满了，先拿走一样' : /too_many/.test(m) ? '今天发得太多了，过一会儿再来' : /not_there/.test(m) ? 'TA 现在不在广场，发不过去' : /bad_place/.test(m) ? '这里放不下，换个地方' : /piece|octet|size/.test(m) ? '这件东西太复杂了，换一件' : /link/.test(m) ? '链接要以 http 开头' : '没成功，过一会儿再试一次'; };
+
+// ask: { me, admin, all(): what is in the plaza, reload(), name(u), here(): who is here now, walk(x, z), put(thing or null), move(thing), dress(), again(), unread(n) }
+export function createCards(ask) {
+  let box = null, stop = null;
+  const shut = () => { stop?.(); stop = null; box?.remove(); box = null; };
+  function open(title, ...kids) {
+    shut(); const body = h('div', { class: 'pz-body' }, ...kids); box = modal(title.nodeType ? title : h('h3', {}, title), body); box.querySelector('.lg-card').classList.add('pz'); return body;
+  }
+  const btn = (label, fn, main = false) => h('button', { type: 'button', class: 'pn-btn' + (main ? ' pn-btn--main' : ''), onclick: fn }, label), link = (label, fn) => h('button', { type: 'button', class: 'pn-link', onclick: fn }, label);
+  const doing = (b, fn) => async (e) => { const el = b || e.currentTarget; if (el.disabled) return; el.disabled = true; try { await fn(); } catch (x) { toast(why(x), 4500); } el.disabled = false; };
+  const by = (u) => h('button', { type: 'button', class: 'pz-by', 'data-tap': '广场里的一个人', onclick: () => person(u) }, face(ask.name(u)), own(ask.name(u)));
+  const things = (place) => ask.all().things.filter((t) => t.place === place && !t.gone), present = () => new Set(ask.here().map((p) => p.u));
+  const house = (u) => content.houses().find((w) => w.owner === u), inPlaza = (u) => ask.all().people.includes(u);
+
+  /* ---------- people ---------- */
+  function members() {
+    const now = present(), away = new Set(ask.all().blocked), list = content.houses().filter((w) => w.name && !away.has(w.owner)).sort((a, b) => now.has(b.owner) - now.has(a.owner) || a.name.localeCompare(b.name));
+    open('社区成员板', h('p', { class: 'pz-note' }, T`${list.length} 位成员。点名字，去 TA 家看看，或者说句话。`),
+      h('div', { class: 'pz-list' }, list.map((w) => h('button', { type: 'button', class: 'pz-row', 'data-tap': '广场里的一个人', onclick: () => person(w.owner) }, face(w.name), own(w.name), w.mine ? h('em', {}, '我') : now.has(w.owner) ? h('em', { class: 'on' }, '在广场') : null))),
+      ask.all().blocked.length ? h('div', { class: 'pz-do' }, link('我拉黑的人', blocked)) : null);
+  }
+  function blocked() {
+    open('我拉黑的人', h('p', { class: 'pz-note' }, '你们互相看不到对方放的东西，也不能私聊。'), h('div', { class: 'pz-list' }, ask.all().blocked.map((u) => h('div', { class: 'pz-row' }, face(ask.name(u)), own(ask.name(u)), btn('取消拉黑', async (e) => doing(e.currentTarget, async () => { await content.plaza('block', { p: u, apart: false }); await ask.reload(); ask.again(); ask.all().blocked.length ? blocked() : members(); })())))));
+  }
+  function person(u) {
+    const w = house(u), name = ask.name(u), at = ask.here().find((p) => p.u === u && p.pos), barred = ask.all().barred.includes(u);
+    if (u === ask.me) return open(own(name, 'h3'), h('p', { class: 'pz-note' }, '这是你自己。'), h('div', { class: 'pz-do' }, btn('换个样子', () => { shut(); ask.dress(); }, true), h('a', { class: 'pn-btn', href: 'index.html' }, '回我的家')));
+    open(own(name, 'h3'), at ? h('p', { class: 'pz-note' }, 'TA 现在就在广场上。') : null,
+      h('div', { class: 'pz-do' }, w ? h('a', { class: 'pn-btn pn-btn--main', href: content.pageUrl('index.html', w.id) }, '去 TA 家') : null, inPlaza(u) ? btn('私聊', () => talk(u)) : null, at ? btn('走过去', () => { shut(); ask.walk(at.pos.x, at.pos.z + 0.8); }) : null),
+      inPlaza(u) || w ? null : h('p', { class: 'pz-note' }, 'TA 还没来过广场。'),
+      h('div', { class: 'pz-do' }, link('拉黑', () => sureBlock(u)), link('举报', () => report(u, {})),
+        ask.admin ? link(barred ? '让 TA 回到广场' : '请 TA 离开广场', async (e) => doing(e.currentTarget, async () => { await content.plaza('bar', { p: u, shut: !barred }); await ask.reload(); person(u); })()) : null));
+  }
+  function sureBlock(u) {
+    open(T`拉黑 ${ask.name(u)}？`, h('p', {}, '你们会互相看不到对方的小人和放的东西，也不能私聊。TA 不会收到通知。以后可以在社区成员板里取消。'),
+      h('div', { class: 'pz-do' }, btn('拉黑', async (e) => doing(e.currentTarget, async () => { await content.plaza('block', { p: u, apart: true }); await ask.reload(); ask.again(); shut(); toast('已经拉黑'); })(), true), btn('算了', () => person(u))));
+  }
+  function report(u, { thing = null, chat = false }) {
+    const text = h('textarea', { class: 'pn-input', rows: 3, maxlength: 300, placeholder: '发生了什么？', 'aria-label': '发生了什么？' });
+    open(T`举报 ${ask.name(u)}`, h('p', { class: 'pz-note' }, chat ? '管理员会看到你写的话，和 TA 最近发给你的 4 条消息。TA 不会知道是谁举报的。' : '管理员会看到你写的话。TA 不会知道是谁举报的。'), text,
+      h('div', { class: 'pz-do' }, btn('发给管理员', async (e) => { if (!text.value.trim()) return text.focus(); await doing(e.currentTarget, async () => { await content.plaza('report', { p: u, why: text.value, thing, talk: chat }); shut(); toast('收到了，管理员会来看', 4000); })(); }, true), link('同时拉黑 TA', () => sureBlock(u))));
+    text.focus();
+  }
+
+  /* ---------- Give & Gain ---------- */
+  function give() {
+    const all = things('give').reverse(), left = (t) => Math.max(1, Math.ceil((new Date(t.until) - Date.now()) / 864e5));
+    open('Give & Gain 板', h('p', { class: 'pz-note' }, '写下你能给什么、想要什么。看到合适的，私聊 TA。'), h('button', { type: 'button', class: 'pz-plus', onclick: () => editGive() }, '＋ 写一张'),
+      h('div', { class: 'pz-cards' }, all.length ? all.map((t) => {
+        const a = own(t.title, 'dd'), b = own(t.text, 'dd'), mine = t.by === ask.me;
+        return h('div', { class: 'pz-card' + (t.old ? ' old' : '') }, h('dl', {}, t.title ? [h('dt', {}, '我能给'), a] : null, t.text ? [h('dt', {}, '我想要'), b] : null), bilingual([a, b], { small: true }),
+          h('div', { class: 'pz-do' }, by(t.by), h('small', { class: 'pz-note' }, t.old ? '已经到期，只有你看得到' : T`还有 ${left(t)} 天`)),
+          h('div', { class: 'pz-do' }, mine ? [btn(t.old ? '再放 30 天' : '改', () => editGive(t)), link('拿下来', () => gone(t, give))] : [btn('我有兴趣', () => talk(t.by, t), true), ask.admin ? link('拿下来', () => gone(t, give)) : link('举报', () => report(t.by, { thing: t.id }))]));
+      }) : h('p', { class: 'pz-note' }, '还没有人写。第一张可以是你的。')));
+  }
+  function editGive(t = null) {
+    const area = (label, v, hint, max) => { const e = h('textarea', { class: 'pn-input', rows: 2, maxlength: max, placeholder: hint }); e.value = v; return [h('label', {}, label, e), e]; };
+    const [la, a] = area('我能给', t?.title || '', '比如：会修自行车', 200), [lb, b] = area('我想要', t?.text || '', '比如：想学做饭', 300);
+    open(t ? '改这张卡' : '写一张', h('div', { class: 'pz-form' }, la, lb, h('p', { class: 'pz-note' }, '两样写一样也行。放 30 天，到期可以再放。这里不谈钱。'), h('div', { class: 'pz-do' }, btn('贴上去', async (e) => { if (!a.value.trim() && !b.value.trim()) return a.focus(); await doing(e.currentTarget, async () => { await content.plaza('put', { t: { id: t?.id, place: 'give', title: a.value, text: b.value } }); await ask.reload(); give(); })(); }, true), btn('取消', give))));
+    a.focus();
+  }
+  async function gone(t, then) {
+    try { await content.plaza('gone', { i: t.id, away: true }); await ask.reload(); then(); toast(t.by === ask.me ? '拿走了。7 天内能在「放东西」里放回来' : '拿走了', 4500); } catch (e) { toast(why(e), 4500); }
+  }
+
+  /* ---------- the community center: about 串门 itself ---------- */
+  function center() {
+    const all = things('center').reverse();
+    open('社区公告', h('p', { class: 'pz-note' }, '和串门有关的事：线下活动、新功能、通知。'), ask.admin ? h('button', { type: 'button', class: 'pz-plus', onclick: () => edit({ place: 'center' }, center) }, '＋ 写公告') : null,
+      h('div', { class: 'pz-cards' }, all.length ? all.map((t) => { const a = own(t.title, 'b'), b = own(t.text, 'p', 'pz-text'); return h('div', { class: 'pz-card' }, a, b, bilingual([a, b], { small: true }), out(t.link), h('div', { class: 'pz-do' }, h('small', { class: 'pz-note' }, day(t.at)), t.by === ask.me ? link('改', () => edit(t, center)) : null, ask.admin ? link('拿下来', () => gone(t, center)) : null)); }) : h('p', { class: 'pz-note' }, '现在还没有公告。')));
+  }
+  const out = (url) => { const u = safeUrl(url, { mail: false }); if (!/^https?:/i.test(u)) return null; let host = u; try { host = new URL(u).hostname; } catch { return null; } return h('a', { class: 'pn-btn', href: u, target: '_blank', rel: 'noopener noreferrer nofollow', 'data-tap': '广场东西里的链接' }, own(host + ' ↗')); };
+
+  /* ---------- a thing somebody put up ---------- */
+  function thing(t) {
+    const mine = t.by === ask.me, title = own(t.title || T(KIND_NAMES[t.kind] || String(t.piece?.name || '物品')), 'h3'), words = t.text ? own(t.text, 'p', 'pz-text') : null;
+    const body = open(title, t.kind && t.kind !== 'words' ? h('p', { class: 'pz-note' }, KIND_NAMES[t.kind]) : null, words, bilingual([title, words], { small: true }), out(t.link), t.kind === 'board' ? board(t) : null, h('div', {}, by(t.by)),
+      h('div', { class: 'pz-do' }, mine ? [btn('改内容', () => edit(t, (n) => (n ? thing(n) : shut()))), btn('挪一挪', () => { shut(); ask.move(t); }), link('拿走', () => gone(t, shut))]
+        : [btn(t.kind === 'event' ? '我想参加' : '我有兴趣', () => talk(t.by, t), t.kind !== 'board'), ask.admin ? link('拿走', () => gone(t, shut)) : null, link('举报', () => report(t.by, { thing: t.id }))]));
+    return body;
+  }
+  function board(t) {
+    const list = h('div', { class: 'pz-lines' }), box2 = h('input', { class: 'pn-input', maxlength: 200, placeholder: '写一句', 'aria-label': '写一句', autocomplete: 'off', enterkeyhint: 'send' });
+    const paint = () => { const now = ask.all().things.find((x) => x.id === t.id) || t; list.replaceChildren(...((now.lines || []).length ? now.lines.map((l) => { const p = h('p', {}, own(ask.name(l.by), 'b'), own(l.text)); return h('div', { class: 'pz-line' }, p, l.by === ask.me || t.by === ask.me || ask.admin ? h('button', { type: 'button', 'aria-label': '擦掉这一句', title: '擦掉这一句', onclick: (e) => doing(e.currentTarget, async () => { await content.plaza('line_drop', { l: l.id }); await ask.reload(); paint(); })() }, '×') : null); }) : [h('p', { class: 'pz-note' }, '还没有人写。')])); list.scrollTop = list.scrollHeight; };
+    const send = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, '写上去'); setTimeout(paint);
+    return h('div', { class: 'pz-form' }, list, h('form', { class: 'pz-send', onsubmit: (e) => { e.preventDefault(); if (box2.value.trim()) doing(send, async () => { await content.plaza('line', { i: t.id, t: box2.value }); box2.value = ''; await ask.reload(); paint(); })(); } }, box2, send));
+  }
+  // What a tap on it does. t: an existing one, or a new one that already has its piece and its place. then(saved thing or null)
+  function edit(t, then) {
+    let kind = t.kind || null; const news = t.place === 'center', isBoard = t.piece?.kind === 'board'; if (isBoard && !t.id) kind = 'board';
+    const title = h('input', { class: 'pn-input', maxlength: news ? 80 : 40, value: t.title || '' }), text = h('textarea', { class: 'pn-input', rows: 4, maxlength: 600 }), url = h('input', { class: 'pn-input', type: 'url', maxlength: 300, placeholder: 'https://', value: t.link || '' }); text.value = t.text || '';
+    const HINT = { event: '什么时候、在哪里、做什么？比如：周日下午三点，在树下喝茶', shop: '你的店是做什么的？', words: '想说什么？', board: '想让大家聊什么？' };
+    const chips = h('div', { class: 'su-chips' }), more = h('div', { class: 'pz-form' });
+    const paint = () => {
+      chips.replaceChildren(...[[null, '只是摆着'], ...Object.entries(KIND_NAMES)].filter(([k]) => !(isBoard && k === null)).map(([k, name]) => h('button', { type: 'button', class: 'su-chip' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), onclick: () => { kind = k; paint(); } }, name)));
+      more.hidden = !news && !kind; text.placeholder = T(news ? '写什么？' : HINT[kind] || '');
+    };
+    paint(); let done = false;
+    const save = btn(t.id ? '保存' : news ? '贴上去' : '放好了', async (e) => {
+      if ((news || kind) && !title.value.trim()) return title.focus();
+      let l = url.value.trim(); if (l && !/^https?:\/\//i.test(l)) l = 'https://' + l;
+      await doing(e.currentTarget, async () => {
+        const plain = !news && !kind, n = { id: t.id, place: t.place, x: t.x, z: t.z, r: t.r, piece: t.piece, kind: news ? null : kind, title: plain ? '' : title.value, text: plain ? '' : text.value, link: plain ? '' : l };
+        const id = await content.plaza('put', { t: n }); done = true; await ask.reload(); shut(); then(ask.all().things.find((x) => x.id === id) || null);
+      })();
+    }, true);
+    open(news ? '公告' : '别人点它，会看到什么？', news ? null : chips, more, h('div', { class: 'pz-do' }, save, btn('取消', () => shut())));
+    more.append(h('label', {}, '标题', title), h('label', {}, '内容（可以不写）', text), h('label', {}, '链接（可以不写）', url));
+    stop = () => { if (!done && !t.id) then(null); }; const mine = box; new MutationObserver((_, o) => { if (!mine.isConnected) { o.disconnect(); if (box === mine) { stop?.(); stop = null; box = null; } } }).observe(document.body, { childList: true });
+  }
+
+  /* ---------- private talks ---------- */
+  const read = () => content.plaza('talks_mine');
+  async function talks() {
+    const list = h('div', { class: 'pz-list' }, h('p', { class: 'pz-note' }, '正在打开…')); open('私信', list);
+    let all = []; try { all = await read(); } catch (e) { list.replaceChildren(h('p', { class: 'pz-note' }, why(e))); return; }
+    const who = new Map(); for (const m of all) { const w = who.get(m.p) || { n: 0 }; w.last = m; if (!m.mine && !m.seen) w.n++; who.set(m.p, w); }
+    list.replaceChildren(...(who.size ? [...who].sort((a, b) => new Date(b[1].last.at) - new Date(a[1].last.at)).map(([u, w]) => h('button', { type: 'button', class: 'pz-row', 'data-tap': '一段私信', onclick: () => talk(u) }, face(ask.name(u)), h('span', {}, own(ask.name(u), 'b'), own(w.last.text, 'small')), w.n ? own(w.n, 'i', 'pz-n') : h('em', {}, day(w.last.at)))) : [h('p', { class: 'pz-note' }, '还没有私信。点一个人，或者在他们放的东西上点「我有兴趣」，就能聊。')]));
+  }
+  function talk(u, about = null) {
+    const list = h('div', { class: 'pz-talk', role: 'log' }), box2 = h('input', { class: 'pn-input', maxlength: 1000, placeholder: '写点什么', 'aria-label': '写点什么', autocomplete: 'off', enterkeyhint: 'send' }), send = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, '发送');
+    const said = about && (about.title || about.text); let last = '';
+    const topicNow = said ? h('p', { class: 'pz-note' }, T('关于：'), own(said.slice(0, 80))) : null;
+    const body = open(own(ask.name(u), 'h3'), h('p', { class: 'pz-note' }, '只有你们两个看得到。'), list, topicNow,
+      h('form', { class: 'pz-send', onsubmit: (e) => { e.preventDefault(); const s = box2.value.trim(); if (s) doing(send, async () => { await content.plaza('say', { p: u, t: s, about: about?.id || null }); about = null; topicNow?.remove(); box2.value = ''; await paint(); })(); } }, box2, send),
+      h('div', { class: 'pz-do' }, link('看看 TA', () => person(u)), link('拉黑', () => sureBlock(u)), link('举报', () => report(u, { chat: true }))));
+    async function paint() {
+      let all; try { all = (await read()).filter((m) => m.p === u); } catch (e) { console.warn(e); return; }
+      if (!list.isConnected) return; const as = String(all.length) + all.at(-1)?.at; if (as === last) return; last = as;
+      const kids = []; let was = 0, topic = '';
+      for (const m of all) { const at = +new Date(m.at); if (at - was > 36e5) kids.push(own(day(m.at), 'small')); was = at; if (m.about && m.about !== topic) kids.push(h('small', {}, T('关于：'), own(m.about))); topic = m.about || topic; const p = own(m.text, 'p', m.mine ? 'mine' : ''); kids.push(p); if (!m.mine) kids.push(bilingual(p, { small: true })); }
+      list.replaceChildren(...(kids.length ? kids : [h('small', {}, '打个招呼吧。')])); list.scrollTop = list.scrollHeight;
+      if (all.some((m) => !m.mine && !m.seen)) content.plaza('seen', { p: u }).then(() => ask.unread(), () => {});
+    }
+    paint(); const timer = setInterval(() => (body.isConnected ? !document.hidden && paint() : clearInterval(timer)), 5000); stop = () => clearInterval(timer); if (matchMedia('(hover: hover)').matches) box2.focus();
+  }
+  return { open, shut, members, give, center, thing, person, edit, talks, talk, gone, btn, link, own, isOpen: () => !!box?.isConnected };
+}

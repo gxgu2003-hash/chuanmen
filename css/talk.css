@@ -64,8 +64,8 @@
 /* messages (js/inbox.js) */
 .tk-one.hit > p { animation: tk-hit 2.6s ease-out; }
 @keyframes tk-hit { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
-#nav-inbox i { margin-left: 5px; padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font: 600 11px/1.6 var(--font-body); }
-#nav-inbox i[hidden] { display: none; }
+#nav-inbox i, #nav-plaza i, .pz-bar i { margin-left: 5px; padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font: 600 11px/1.6 var(--font-body); }
+#nav-inbox i[hidden], #nav-plaza i[hidden], .pz-bar i[hidden] { display: none; }
 .ib-list { display: grid; gap: 8px; max-height: min(58vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
 .ib-row { display: grid; gap: 3px; width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 14px/1.5 var(--font-body); text-align: left; }
 button.ib-row { cursor: pointer; }

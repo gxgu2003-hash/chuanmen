@@ -225,6 +225,7 @@ export async function myThings() {
   for (const { id, data } of rows) if (/^room(:[a-z0-9]{4,16})?$/.test(id)) for (const part of [data, data?.garden, data?.studio, data?.office]) for (const a of part?.added || []) if (a?.kind === 'own' && !a.gone && !a.photo && Array.isArray(a.model?.parts)) out.push({ id: a.id, name: String(a.name || '物品'), cat: a.cat, model: a.redo || a.model });
   return out;
 }
+export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
 export const give = (data, card) => cloud().give(C.world().id, data, card);
 export async function myGifts() { return C && canBeOwner() ? C.myGifts() : []; }
 export const takeGift = (id) => cloud().takeGift(id);
