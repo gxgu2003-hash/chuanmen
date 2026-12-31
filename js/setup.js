@@ -45,7 +45,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   const view = createView();
   const plan = () => {
     const r = state.room;
-    return makeHouse({ size: state.size, look: state.look, sides: state.sides, around: state.around, wanted: state.wanted, openings: r?.openings || standardOpenings(state.size), items: (r?.items || []).map(strip), mats: r?.mats, covers: r?.covers, taken: r?.taken, away: state.away });
+    return makeHouse({ size: state.size, look: state.look, sides: state.sides, around: state.around, wanted: state.wanted, openings: r?.openings || standardOpenings(state.size), items: (r?.items || []).map(strip), mats: r?.mats, covers: r?.covers, taken: r?.taken, extra: r?.extra, away: state.away });
   };
   const strip = ({ type, dim, color, photos, world, ...it }) => it;
   let shown = null;
@@ -327,7 +327,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       if (scene) content.useScene(scene.id);
       const { size, items, added, openings, sides, around, inner, look, ...rest } = (await content.loadRoom()) || {}; // the garden and what I made clickable stay as they are
       const mine = keepOwn(added, house.page ? [1.5, 0, 1.5] : [house.size.w / 2, 0, house.size.l * 0.6]); // what was made from photos moves in too
-      const arranged = { ...rest, ...room, ...(mine.length ? { added: mine } : {}) };
+      const arranged = { ...rest, ...room, ...(mine.length ? { added: [...(room.added || []), ...mine] } : {}) };
       if (first || scene?.isNew) { await content.saveRoom(arranged); await content.saveHouse(house); }
       else await content.replaceHouse(house, arranged); // how it was is kept: 撤回 in 编辑房间 (remake.js)
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
@@ -370,7 +370,7 @@ function createView() {
       for (const w of world.walls) { bakeStatic(w.full); bakeStatic(w.stub); }
       for (const c of world.cats) c.visible = false;
       world.setLayout(room);
-    } else world.setLayout({ size: house.size, items: { ...posesIn(house), ...merge(house, room) }, openings: openingsIn(house), sides: { north: 'wall', east: 'wall', south: 'wall', west: 'wall', ...house.sides }, around: house.around || 'grass' });
+    } else world.setLayout({ size: house.size, items: { ...posesIn(house), ...merge(house, room) }, openings: room.openings || openingsIn(house), added: room.added, inner: room.inner, floors: room.floors, sides: { north: 'wall', east: 'wall', south: 'wall', west: 'wall', ...house.sides }, around: house.around || 'grass' });
     world.setFront(house.front);
     aim();
   }

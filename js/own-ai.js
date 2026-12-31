@@ -4,12 +4,25 @@
 import { T, isEn } from './i18n.js';
 import { h, toast } from './dom.js';
 import { roomOf, thingOf } from './from-photos.js';
+import { WINDOW_STYLES, DOOR_STYLES, SIDE_STYLES } from './walls.js';
+import { AROUND } from './surroundings.js';
+import { FLOORS } from './floor-areas.js';
+import { WAYS, LOW, HIGH } from './loft.js';
+import { KINDS } from './furniture.js';
+
+// What can be chosen comes from the lists of 编辑房间 itself, so a new look is in the text at once. A new kind of thing (as lofts and inner walls once were)
+// needs its own words here and its own lines in from-photos.js (roomOf). bun test/prompt.js
+const ids = (list) => list.map(([id]) => `"${id}"`).join(' | ');
 
 const TYPES = 'bed, desk, computer, chair, bookshelf, wardrobe, clothes_rack, drawers, storage_boxes, fridge, sofa, table, tv, record_player, speaker, instrument, printer_3d, notebook, knitting, calendar, map, picture, mirror, lamp, plant, rug, curtain, kitchen, bag, box, planter, tree, other';
 const SHAPES = `Shapes ("parts"): each has its own thing's coordinates in metres: x to the right seen from its front, y up from its lower edge at 0, z toward its front; the middle of its footprint is x = 0, z = 0. So the back of a cupboard, the headboard of a bed and the backrest of a chair are at z = -d/2. Stay inside w, h and d.
 - shape: "box", "cylinder", "cone" (a cylinder narrower at the top) or "ball". size: [x, y, z] before turning; a cylinder and a cone stand upright, y is their length. at: [x, y, z], the middle of the shape. turn: [x, y, z] in degrees, mostly [0, 0, 0].
 - color: "#rrggbb" in daylight. finish: "matte", "shiny", "metal", "glass", or "glow" for lit lamps and screens.
 - Shapes touch, nothing floats, and no two surfaces lie in exactly the same plane. No readable text, no people.`;
+const MOVES = `- moves: an empty list, unless I say that it moves or should move. Then at most 8 entries, and what moves is built as separate shapes. parts: the numbers of the shapes that move, counted from 0 in the order of the list. at: a point in the thing's own coordinates.
+  how: "spin" turns round and round about the axis through at; "swing" goes to and fro about it, by degrees to each side (a door turns at its hinge, a pendulum hangs from its at); "slide" goes by metres along the axis and back; "grow" becomes larger by a share and back (0.1 is a tenth); "blink" shows and hides.
+  axis: "x" to the right, "y" up, "z" to the front. speed: how often a minute, minus for the other way; calm: a merry-go-round 4, a windmill 8, a pendulum 40. by: 0 for spin and blink. phase: 0 to 1, where in its round it starts. tap: true if it should only move after a tap.
+  A shape may be in several entries; the entry that carries the others comes first. Everything fixed to a moving shape is in the same entry.`;
 const name = () => (isEn ? 'in English, at most 3 words' : 'in Chinese, at most 8 characters');
 const END = `Answer with the JSON only, in one code block, complete and valid: no comments, no "...", nothing left out. If you can make files, a .json file is just as good.`;
 const said = (text, photos) => `${text.trim() ? `This is what I want:\n${text.trim()}\n\n` : ''}${photos ? `I am sending you photos of it together with this text. Follow the photos${text.trim() ? '; where my words differ from them, my words count' : ''}.\n\n` : ''}`;
@@ -22,10 +35,12 @@ export function promptFor(what, { text = '', photos = false, place = '' } = {}) 
 
 ${said(text, photos)}The JSON:
 { "found": true, "name": "…", "animal": "${pet ? 'cat" | "dog" | "other' : 'other'}", "place": "${pet ? 'floor' : 'table" | "floor" | "wall'}", "w": 0.12, "h": 0.1, "d": 0.09,
-  "parts": [ { "of": "body", "shape": "cylinder", "size": [0.08, 0.1, 0.08], "at": [0, 0.05, 0], "turn": [0, 0, 0], "color": "#3f7fc4", "finish": "matte" } ] }
+  "parts": [ { "of": "body", "shape": "cylinder", "size": [0.08, 0.1, 0.08], "at": [0, 0.05, 0], "turn": [0, 0, 0], "color": "#3f7fc4", "finish": "matte" } ]${pet ? '' : `,
+  "moves": [ { "parts": [3, 4], "how": "spin", "axis": "y", "at": [0, 0.05, 0], "speed": 4, "by": 0, "phase": 0, "tap": false } ]`} }
 
 - name: ${pet ? 'its name if I said it, otherwise empty' : name()}. w, h, d: its real size in metres: width seen from the front, height, depth from back to front${pet ? ' (from tail to nose), standing on all its feet' : ''}.
-${pet ? `- parts: 10 to 28, in a calm standing pose. Its head is at +z, its tail at -z, its feet touch y = 0. of: "head" for everything that moves with the head (skull, snout, ears, eyes, nose), "tail" for the tail, "body" for the rest. Use balls stretched to size, so it looks soft; two dark eyes that can be seen from the front, and a nose; a patch is a ball a little larger than what lies under it.` : `- place: "table" for small things that stand on a table or shelf, "floor" for what stands on the floor, "wall" for what hangs on a wall (its back is at z = -d/2). parts: 4 to 24; of is always "body".`}
+${pet ? `- parts: 10 to 28, in a calm standing pose. Its head is at +z, its tail at -z, its feet touch y = 0. of: "head" for everything that moves with the head (skull, snout, ears, eyes, nose), "tail" for the tail, "body" for the rest. Use balls stretched to size, so it looks soft; two dark eyes that can be seen from the front, and a nose; a patch is a ball a little larger than what lies under it.` : `- place: "table" for small things that stand on a table or shelf, "floor" for what stands on the floor, "wall" for what hangs on a wall (its back is at z = -d/2). parts: 4 to 24; of is always "body".
+${MOVES}`}
 
 ${SHAPES}
 
@@ -35,21 +50,28 @@ ${END}
   return `Design a small, toy-like 3D model of a room (or of a balcony, terrace or garden) as JSON for a website. I will live in it and friends will visit: it should feel like the place I mean, with the right things in the right places and colours.
 
 ${said(text, photos)}${place === 'outdoor' ? 'It is an outdoor place.\n\n' : place === 'indoor' ? 'It is an indoor room.\n\n' : ''}The JSON:
-{ "is_room": true, "place": "indoor" | "outdoor", "around": "grass" | "snow" | "forest" | "sea" | "city",
+{ "is_room": true, "place": "indoor" | "outdoor", "around": ${ids(AROUND)},
   "sides": { "north": "wall", "west": "wall", "east": "wall", "south": "wall" },
-  "w": 3.6, "l": 4.2, "h": 2.6, "wall_color": "#f1e8d6", "floor": { "kind": "boards" | "tiles" | "plain", "color": "#b98457" },
-  "openings": [ { "wall": "north", "kind": "window" | "door", "center": 1.8, "width": 1.2, "sill": 0.9, "height": 1.2, "style": "two" | "grid" | "arch" | "round" | "tall", "curtain": true } ],
-  "items": [ { "name": "…", "type": "bed", "w": 1.5, "h": 0.9, "d": 2, "x": 0.8, "z": 1.05, "facing": "south", "wall": "none", "on": -1, "y": 0, "color": "#c9a27a",
+  "w": 3.6, "l": 4.2, "h": 3, "wall_color": "#f1e8d6", "floor": { "kind": "boards" | "tiles" | "plain", "color": "#b98457" },
+  "floor_areas": [ { "kind": ${ids(FLOORS)}, "color": "#d8cbb4", "x0": 0, "x1": 1.6, "z0": 2.4, "z1": 4.2 } ],
+  "openings": [ { "wall": "north", "kind": "window" | "door", "center": 1.8, "width": 1.2, "sill": 0.9, "height": 1.2, "style": "two", "curtain": true } ],
+  "inner_walls": [ { "from": [0, 2.4], "to": [1.6, 2.4], "half": false, "openings": [ { "kind": "door", "center": 0.8, "width": 0.8, "sill": 0, "height": 2, "style": "open" } ] } ],
+  "lofts": [ { "height": 1.9, "style": ${ids(KINDS.loft.styles)}, "areas": [ { "x0": 0, "x1": 2, "z0": 0, "z1": 1.5 } ], "stairs": { "way": ${ids(WAYS.map((w) => [w]))}, "x": 1.6, "z": 1.5 } } ],
+  "items": [ { "name": "…", "type": "bed", "w": 1.5, "h": 0.9, "d": 2, "x": 0.8, "z": 1.05, "facing": "south", "wall": "none", "on": -1, "up": false, "y": 0, "color": "#c9a27a",
     "parts": [ { "shape": "box", "size": [1.5, 0.3, 2], "at": [0, 0.15, 0], "turn": [0, 0, 0], "color": "#9a6b43", "finish": "matte" } ] } ] }
 
 The room, in metres:
 - A rectangle: x runs from 0 at the west wall to w at the east wall, z from 0 at the north wall to l at the south wall. w and l between 2 and 6, h between 2 and 3.4. It is seen from the south-east, from above: put the tall and important things along the north and west walls, keep south and east low or empty.
-- place "outdoor" for a balcony, terrace or garden: no roof. sides: indoors all "wall"; outdoors each side is "wall", "fence" (wood), "rail" (bars), "low" (a low wall) or "none". around: what lies around the place.
-- openings: only in a side that is a wall. center: distance along the wall, from the west end for north and south, from the north end for east and west. sill: height of the lower edge, 0 for doors. An indoor room has exactly one front door, best in the south or east wall, and at least one window.
+- place "outdoor" for a balcony, terrace or garden: no roof. sides: indoors all "wall"; outdoors each side is one of ${ids(SIDE_STYLES)} (fence: wood, rail: bars, low: a low wall, none: open). around: what lies around the place.
+- openings: only in a side that is a wall. center: distance along the wall, from the west end for north and south, from the north end for east and west. sill: height of the lower edge, 0 for doors. An indoor room has exactly one front door, best in the south or east wall, and at least one window. style of a window: ${ids(WINDOW_STYLES)} (tall: down to the floor). style of a door: ${ids(DOOR_STYLES)} (open: only an opening).
+- floor_areas: parts of the floor with a floor of their own, for example tiles in the kitchen corner. Leave the list empty if one floor is enough.
+- inner_walls: walls inside the room, for example around a bathroom or a walk-in closet. from and to: [x, z], best along x or z and starting at another wall. half: true for a low one of 1 m. openings as above, center measured from "from"; every part closed off by full walls needs a door. Keep them few and mostly along the north and west, so that one can look in. Empty if not needed.
+- lofts: a floor of its own inside the room that one can walk on, with a railing and stairs. Build one whenever I ask for a loft, a mezzanine, a gallery, a sleeping platform, a high bed or a second level: never as an item. height: how high one stands on it, ${LOW} to ${HIGH}, at least 0.7 below h, so h is 3 to 3.4 then. areas: one or more rectangles that touch each other, in the room's x and z; several make an L or a ring. stairs: x and z are a point on an edge of the loft, away from the walls; way: "out" straight ahead, "left" or "right" along the edge, "ladder" for little space. They need about 1.8 m of free floor, a ladder 0.9 m. Empty if I want none.
 - items: 8 to 18, big ones first. name: ${name()}. type: one of ${TYPES}.
   w, h, d: width seen from its own front, height, depth. x, z: the middle of its footprint. facing: where its front looks (north, east, south or west); things against a wall look away from it.
+  up: true if it stands on a loft; then its whole footprint lies on one. Things under a loft are lower than it.
   wall: which wall it hangs on, otherwise "none". on: if it stands on another item, that item's place in the list counting from 0 (it must come earlier), otherwise -1. y: height of its lower edge above the floor.
-- Check the footprints: nothing on the floor overlaps, except a rug under others and a chair a little under its table. Everything stays inside the room, 0.8 m stay free inside the door, nothing tall stands in front of a window. Use a small set of colours that belong together.
+- Check the footprints: nothing on the floor overlaps, except a rug under others and a chair a little under its table. Everything stays inside the room, 0.8 m stay free inside the door, nothing tall stands in front of a window, nothing stands in an inner wall or where the stairs of a loft go. Use a small set of colours that belong together.
 
 ${SHAPES}
 - 3 to 10 parts for every item, more for the ones that matter most. Build what makes it that very piece: legs and top of a table, drawer fronts, books on a shelf, pillow and blanket on a bed.

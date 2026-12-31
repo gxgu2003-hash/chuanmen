@@ -7,6 +7,7 @@
 // Pages must `await ready` once before calling the synchronous helpers (isOwner, noteCounts, loadAvailability …).
 import { SUPABASE, PERSONAL_SITE } from './config.js';
 import { cleanLibrary, settleLibrary, takeOut, moved, libObject } from './library.js';
+import { stampNew, firstShown } from './news.js';
 
 let C = null; // the cloud module once it is up
 // On my own computer, add ?local to the address to try things without touching the live database.
@@ -446,6 +447,7 @@ function publicRoom(room, hidden) {
 // 'books', and the one in the house is '~books'; on the house's page names stay as they are saved.
 const seen = (o) => (!scene || !o || /^t-|^~/.test(o) ? o : o.startsWith(scene + ':') ? o.slice(scene.length + 1) : /^[a-z0-9]{4,16}:/.test(o) ? o : '~' + o);
 const saved = (o) => (!scene || !o || /^t-|^[a-z0-9]{4,16}:/.test(o) ? o : o.startsWith('~') ? o.slice(1) : `${scene}:${o}`);
+export const savedName = (o) => { const s = saved(o); return s?.startsWith('~') ? s.slice(1) : s; }; // the same name on every page
 // How I arranged the room (see js/room.js); null = the original arrangement.
 export async function loadRoom(id = scene) { return C ? C.loadRoom(id) : readKey(inScene(KEYS.room, id), null); }
 // Another scene is written without leaving this one: the room first, then what is in it.
@@ -456,8 +458,8 @@ export async function saveOther(id, { house, room }) {
 }
 export async function saveRoom(room) {
   if (!isOwner()) throw new Error('not the owner');
-  if (room?.lib) { const { lib, ...rest } = room; if (C && lib.ops?.length) return saveMoving(rest, lib.ops); room = rest; }
-  if (C) return C.saveRoom(room, scene, scene || !allScenes ? [] : forOthers(allScenes, room));
+  if (room?.lib) { const { lib, ...rest } = room; if (C && lib.ops?.length) { stampNew(await C.loadRoom(scene), rest, lib.ops.filter((o) => o.out && o.to).map((o) => o.to.slice(o.to.indexOf('item-') + 5))); return saveMoving(rest, lib.ops); } room = rest; }
+  if (C) { if (room?.content) stampNew(await C.loadRoom(scene), room); return C.saveRoom(room, scene, scene || !allScenes ? [] : forOthers(allScenes, room)); }
   writeKey(inScene(KEYS.room, scene), room);
 }
 /* ---------- 我的库 (library.js) ---------- */
@@ -551,7 +553,7 @@ export async function loadAllPostsForAdmin() {
 
 export async function savePost(post) {
   post = { ...post, object: saved(post.object) };
-  if (C) return C.savePost(clean(post));
+  if (C) return C.savePost(clean(firstShown((await C.loadPosts()).find((p) => p.id === post.id), post)));
   const local = readLocal(KEYS.posts).filter((p) => p.id !== post.id);
   local.push({ ...clean(post), _savedAt: Date.now() });
   writeLocal(local, KEYS.posts);
