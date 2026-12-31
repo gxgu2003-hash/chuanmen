@@ -9,7 +9,7 @@ import { buildStudio, STUDIO_ORIGIN } from './studio.js';
 import { buildOffice, OFFICE_ORIGIN } from './office.js';
 import { housePlan, studioPlan } from './house.js';
 import { drawLid, holeOf, riseOf } from './floors.js';
-import { SIDES, placeOf, stand, linksAt, boxesOf, turned } from './together.js';
+import { SIDES, placeOf, stand, linksAt, touching, boxesOf, turned } from './together.js';
 
 const solid = (w) => w.style === 'wall', door = (o) => o.kind === 'door';
 // What always stands at the house: [[x0, x1, z0, z1, name of the place]]. parts: which of garden, studio and office there are.
@@ -103,7 +103,7 @@ export function createJoined(scene, world, load, here) {
     const pairs = linksAt(places, spot), seen = [here];
     for (const id of seen) for (const l of pairs) { if (l.done || (l.a !== id && l.b !== id)) continue; l.done = true; const o = l.a === id ? { id: l.b, base: id, here: l.as, there: l.bs } : { id: l.a, base: id, here: l.bs, there: l.as }; links.push(o); if (!seen.includes(o.id)) seen.push(o.id); }
     for (const l of pairs) if (!l.done) links.push({ id: l.b, base: l.a, here: l.as, there: l.bs });
-    for (const l of links) join(l);
+    for (const l of links) { l.shift = touching(places.get(l.base), spot.get(l.base), places.get(l.id), spot.get(l.id))?.shift || 0; join(l); }
     surround();
     drawn = key();
   }
