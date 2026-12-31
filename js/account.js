@@ -3,6 +3,7 @@ import { T, aiTranslate } from './i18n.js';
 import * as content from './content.js';
 import { h } from './dom.js';
 import { showFeedback, showSubscribe } from './feedback.js';
+import { isOn } from './features.js';
 import { showSetPassword, modal, form, field } from './login.js';
 
 export function mountAccount(host) {
@@ -18,7 +19,7 @@ export function mountAccount(host) {
     menu = h('div', { class: 'ac-menu', role: 'menu' },
       h('div', { class: 'ac-who' }, face(), h('div', {}, h('b', {}, me?.name || '还没取名字'), h('small', {}, email))),
       me && (!mine || setup) ? row('回我的家', () => { location.href = 'index.html'; }) : null,
-      guide ? row('能做什么', guide) : null,
+      guide && !isOn('book') ? row('能做什么', guide) : null,
       person && mine ? row('我的小人', person) : null,
       me ? row('改名字', rename) : null,
       row('改密码', showSetPassword),
@@ -40,8 +41,15 @@ export function mountAccount(host) {
   host.replaceChildren(btn);
   document.addEventListener('pointerdown', (e) => { if (menu && !host.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { close(); btn.focus(); } });
-  return { onPerson: (fn) => { person = fn; }, onGuide: (fn) => { guide = fn; } };
+  return { onPerson: (fn) => { person = fn; }, onGuide: (fn) => { guide = fn; if (isOn('book')) host.after(book(fn)); } };
 }
+
+// The guide is a little book that lies under my picture.
+const book = (open) => h('button', { type: 'button', class: 'ac-book', 'aria-label': '指南', title: '指南', 'data-tap': '指南', onclick: open, html: `<svg viewBox="0 0 56 50" width="50" height="45" aria-hidden="true">
+  <path fill="#a8541f" d="M4 27 27 40 53 23 53 28 27 46 4 33Z"/><path fill="#fff6e3" d="M6 27.5 27 39.5 51 24 51 27.5 27 43.5 6 31.5Z"/><path stroke="#dcc9a6" stroke-width=".8" fill="none" d="M7 29.3 27 41 50 25.8"/>
+  <path class="cover" fill="#f19e4a" d="M4 27 30 10 53 23 27 40Z"/><path fill="#d47f30" d="M4 27 27 40 27 46 24.5 44.6 24.5 41 4 29.5Z"/>
+  <path fill="none" stroke="#ffd9a3" stroke-width="1.2" d="M10 26.6 30.2 13.4 47 23 27 36.2Z"/><path fill="#fff6e3" d="M28.6 18.5 30.6 23 37 24.6 30.4 26.6 28.4 31 26.4 26.4 20 25 26.6 22.8Z"/>
+  <path fill="#c0443a" d="M41 30.9 45 28.3 45 37 43 36 41 39.6Z"/></svg>` });
 
 function rename() {
   const { me } = content.account(), name = field('名字', 'text', 'nickname', { maxlength: '24', value: me.name });

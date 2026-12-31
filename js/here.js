@@ -3,6 +3,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
 import { MAX_SAY } from './live.js';
+import { lookLabel } from './features.js';
 
 const STAYS = 45000;
 // say(text) → false when it was not sent · eyes: null where there is no 第一视角
@@ -10,7 +11,7 @@ export function createHere({ cap, shut, say, eyes = null, shoot = null, stars = 
   const log = h('div', { class: 'hr-log', role: 'log', 'aria-live': 'polite' });
   const see = eyes && h('button', { type: 'button', class: 'hr-btn', 'data-tap': '第一视角', onclick: eyes }, '第一视角');
   const cam = shoot && h('button', { type: 'button', class: 'hr-btn hr-cam', onclick: shoot }, '拍立得');
-  const what = stars && h('button', { type: 'button', class: 'hr-btn hr-stars', 'data-tap': '能点什么', title: '看看哪些东西能点开', onclick: stars }, h('i', { 'aria-hidden': 'true' }, '✦'), h('span', {}, '能点什么'));
+  const what = stars && h('button', { type: 'button', class: 'hr-btn hr-stars', 'data-tap': lookLabel(), title: '看看哪些东西能点开', onclick: stars }, h('i', { 'aria-hidden': 'true' }, '✦'), h('span', {}, lookLabel()));
   const count = h('button', { type: 'button', class: 'hr-btn hr-count', hidden: true, 'aria-expanded': 'false', onclick: () => { names.hidden = !names.hidden; count.setAttribute('aria-expanded', String(!names.hidden)); } });
   const names = h('div', { class: 'hr-names', hidden: true });
   const box = h('input', { class: 'hr-text', type: 'text', maxlength: MAX_SAY, placeholder: '说句话，在场的人都能看到', 'aria-label': '说句话，在场的人都能看到', enterkeyhint: 'send', autocomplete: 'off' });
