@@ -84,20 +84,20 @@ export function createCards(ask) {
     try { await content.plaza('gone', { i: t.id, away: true }); await ask.reload(); then(); toast(t.by === ask.me ? '拿走了。7 天内能在「放东西」里放回来' : '拿走了', 4500); } catch (e) { toast(why(e), 4500); }
   }
 
-  /* ---------- the big tree: cards and photos anybody hangs up ---------- */
-  function tree(id = null) {
-    const all = things('tree').reverse(), mine = all.filter((t) => t.by === ask.me).length;
-    const body = open('大树', h('p', { class: 'pz-note' }, '挂一张卡片，写句话，或者放张照片。大家都看得到。每人能挂 3 张。'), h('div', { class: 'pz-grid' },
-      h('button', { type: 'button', class: 'pz-plus', onclick: () => (mine >= 3 ? toast('你挂满 3 张了，先拿下来一张', 4000) : hangUp()) }, '＋ 挂一张'),
-      all.map((t) => { const words = t.text ? own(t.text, 'p', 'pz-text') : null, src = photoOf(t); return h('div', { class: 'pz-card', 'data-id': t.id }, src ? h('img', { class: 'pz-pic sq', src, alt: '' }) : null, words, words ? bilingual([words], { small: true }) : null, h('div', {}, by(t.by)), h('div', { class: 'pz-do' }, t.by === ask.me || ask.admin ? link('拿下来', () => gone(t, tree)) : null, t.by === ask.me ? null : link('举报', () => report(t.by, { thing: t.id })))); })));
-    const at = id && body.querySelector(`[data-id="${id}"]`); if (at) { at.classList.add('on'); at.scrollIntoView({ block: 'center' }); }
+  /* ---------- the big tree: cards and photos anybody hangs up; each hangs there to be tapped (plaza-place.js) ---------- */
+  function tree(id) {
+    const all = things('tree'), i = all.findIndex((t) => t.id === id), t = all[i]; if (!t) return;
+    const words = t.text ? own(t.text, 'p', 'pz-text') : null, src = photoOf(t), turn = (d) => () => tree(all[(i + d + all.length) % all.length].id);
+    open('树上的卡片', src ? h('img', { class: 'pz-pic', src, alt: '' }) : null, words, words ? bilingual([words], { small: true }) : null, h('div', { class: 'pz-do' }, by(t.by), h('small', { class: 'pz-note' }, day(t.at))),
+      h('div', { class: 'pz-do' }, all.length > 1 ? [btn('上一张', turn(-1)), btn('下一张', turn(1))] : null, t.by === ask.me || ask.admin ? link('拿下来', () => gone(t, shut)) : null, t.by === ask.me ? null : link('举报', () => report(t.by, { thing: t.id }))));
   }
   function hangUp() {
+    if (things('tree').filter((t) => t.by === ask.me).length >= 3) return toast('你挂满 3 张了，先拿下来一张', 4000);
     const text = h('textarea', { class: 'pn-input', rows: 3, maxlength: 120, placeholder: '写句话', 'aria-label': '写句话' }), seen = h('div', {}); let photo = '';
     const use = async (src) => { try { photo = await small(src, 400, 55000); seen.replaceChildren(h('img', { class: 'pz-pic sq', src: photo, alt: '' }), link('不要这张', () => { photo = ''; seen.replaceChildren(); })); } catch (e) { console.warn(e); toast('这张照片打不开，换一张', 4000); } };
     const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => { const f = file.files[0]; file.value = ''; if (!f) return; const u = URL.createObjectURL(f); await use(u); URL.revokeObjectURL(u); } });
-    open('挂一张', h('div', { class: 'pz-form' }, text, seen, h('div', { class: 'pz-do' }, btn('放张照片', () => file.click()), btn('从相册选', () => showAlbum({ pick: (p) => use(p.src) })), file),
-      h('div', { class: 'pz-do' }, btn('挂上去', async (e) => { if (!text.value.trim() && !photo) return text.focus(); await doing(e.currentTarget, async () => { const id = await content.plaza('put', { t: { place: 'tree', text: text.value, piece: photo ? { photo } : {} } }); await ask.reload(); tree(id); toast('挂上去了，在树上能看到', 3500); })(); }, true), btn('取消', () => tree()))));
+    open('挂一张', h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '写句话，或者放张照片，挂在大树上。大家都看得到。每人能挂 3 张。'), text, seen, h('div', { class: 'pz-do' }, btn('放张照片', () => file.click()), btn('从相册选', () => showAlbum({ pick: (p) => use(p.src) })), file),
+      h('div', { class: 'pz-do' }, btn('挂上去', async (e) => { if (!text.value.trim() && !photo) return text.focus(); await doing(e.currentTarget, async () => { const id = await content.plaza('put', { t: { place: 'tree', text: text.value, piece: photo ? { photo } : {} } }); await ask.reload(); shut(); ask.showCard(id); toast('挂上去了，在树上能看到', 3500); })(); }, true), btn('取消', () => shut()))));
     text.focus();
   }
 
@@ -187,5 +187,5 @@ export function createCards(ask) {
     }
     paint(); const timer = setInterval(() => (body.isConnected ? !document.hidden && paint() : clearInterval(timer)), 5000); stop = () => clearInterval(timer); if (matchMedia('(hover: hover)').matches) box2.focus();
   }
-  return { by, doing, report, why, tree, again, open, shut, members, give, center, thing, person, edit, talks, talk, gone, btn, link, own, isOpen: () => !!box?.isConnected };
+  return { by, doing, report, why, tree, hangUp, again, open, shut, members, give, center, thing, person, edit, talks, talk, gone, btn, link, own, isOpen: () => !!box?.isConnected };
 }
