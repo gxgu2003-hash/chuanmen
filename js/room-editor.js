@@ -38,11 +38,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // scenes: { <id>: { id, title, room, root (everything a finger can land on), noteAnchor } }
-export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, lands = null, four = false, album = null, remake = null, map = null, joins = null, drawLofts = false, design = false, library = null, floors = null, showPets = () => {}, usualPets = () => [] }) {
+export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, lands = null, album = null, remake = null, map = null, joins = null, drawLofts = false, design = false, library = null, floors = null, showPets = () => {}, usualPets = () => [] }) {
   let area = scenes.home, room = area.room, plan = room.plan; // the scene being edited; set in start()
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening' | 'wall', id }
-  let part = 'soft', solid = false; // design: 硬装 or 软装; 'around': 周围 (four); 'lib': 我的库 (library-view.js); solid: 硬装 in the room itself, not on the plan
+  let part = 'soft', solid = false; // design: 硬装 or 软装; 'around': 场景, what lies around and where the rooms stand; 'lib': 我的库 (library-view.js); solid: 硬装 in the room itself, not on the plan
   let tab = 'floor', adding = false, leaving = false, busy = false;
   let petId = '', making = null; // the pet that is open; what is being made from photos or words
   let order = null; // something to be made by AI: { what: 'item' | 'pet', photos: [{ file, url }], note, plan: null | { name, description } }
@@ -1024,7 +1024,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function paint() {
     paintHead();
     rows = [];
-    if (part === 'around' && !(planned() && four)) part = 'soft';
+    if (part === 'around' && !planned()) part = 'soft';
     if (planned() && open) { if (part !== 'hard') flat.setMode('flat'); else if (flat.mode === 'flat') flat.setMode('hard'); }
     const drawn = open && !adding && !making && (planned() ? part === 'hard' && !solid : tab === 'house' && !sel && part !== 'lib');
     if (flat.mode === 'hard' && sel?.type !== 'edge') flat.pickEdge(null);
@@ -1106,7 +1106,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   };
   function listView() {
     const fits = (id) => (id === 'pet' ? area.id === 'home' : photo && (id === 'top' || (id === 'wall' && !plan.fixed)) ? true : id === 'house' || id === 'inner' ? !plan.fixed : id === 'place' ? !plan.fixed || area.id === 'garden' : id === 'window' ? !plan.fixed && walled() : id === 'door' ? !plan.fixed : id === 'floor' || [...room.items.values()].some((it) => it.cat === id));
-    const soft = planned() ? [['place', '周围']] : [], shown = TABS.filter(([id]) => fits(id) && !(planned() && ['house', 'inner', 'window', 'door', ...(four ? ['place'] : [])].includes(id))).map(([id, name]) => [id, soft.find((x) => x[0] === id)?.[1] || name]).sort((a, b) => (planned() ? (a[0] === 'place') - (b[0] === 'place') : 0));
+    const shown = TABS.filter(([id]) => fits(id) && !(planned() && ['house', 'inner', 'window', 'door', 'place'].includes(id)));
     if (!shown.some(([id]) => id === tab)) tab = shown[0][0];
     const tabs = h('div', {}, planned() || lib ? parts2() : null, remakeBar(), h('div', { class: 're-tabs' }, shown.map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; petId = ''; paint(); } }, name))));
     const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
@@ -1133,7 +1133,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   const builtInHere = (it) => planned() && builtIn(it);
   /* ---- 硬装 and 软装 (design). 硬装 is one floor plan: size, walls, doors, windows, floors, lofts and stairs are all changed on it. ---- */
-  const parts2 = () => { const b = (id, name) => h('button', { type: 'button', class: part === id ? 'on' : '', 'aria-pressed': String(part === id), 'data-tap': { hard: '硬装', around: '周围' }[id] || '软装', onclick: () => { if (part === id) return; part = id; solid = false; sel = null; petId = ''; lib?.open(); flat.setMode(id === 'hard' ? 'hard' : 'flat'); outline(); paint(); } }, name); const l = lib && b('lib', '我的库'); return h('div', { class: 're-pair re-parts' + (planned() ? { 3: ' re-three', 4: ' re-four' }[2 + !!l + !!four] || '' : '') }, planned() ? b('hard', '硬装') : null, b('soft', planned() ? '软装' : '这间'), planned() && four ? b('around', '周围') : null, l); };
+  const parts2 = () => { const b = (id, name) => h('button', { type: 'button', class: part === id ? 'on' : '', 'aria-pressed': String(part === id), 'data-tap': { hard: '硬装', around: '场景' }[id] || '软装', onclick: () => { if (part === id) return; part = id; solid = false; sel = null; petId = ''; lib?.open(); flat.setMode(id === 'hard' ? 'hard' : 'flat'); outline(); paint(); } }, name); const l = lib && b('lib', '我的库'); return h('div', { class: 're-pair re-parts' + (planned() ? { 3: ' re-three', 4: ' re-four' }[3 + !!l] || '' : '') }, planned() ? [b('around', '场景'), b('hard', '硬装')] : null, b('soft', planned() ? '软装' : '这间'), l); };
   const plusCard = (label, fn, sign = '＋') => h('button', { type: 'button', class: 're-add', onclick: fn }, h('b', {}, sign), label);
   const toPlan = (m = 'hard') => { sel = null; solid = false; flat.setMode(m); outline(); paint(); };
   function buildAt(kind, spot) { // spot: where one tapped; without one it finds a place itself
@@ -1398,5 +1398,5 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   if (library) lib = createLibraryView(library, usual());
   // another room is on show (main.js: enter)
   const moved = () => { thumbs.forget(); sel = null; area = scenes.home; room = area.room; plan = room.plan; outline(); };
-  return { canFix, fix: (id) => startAdjust(id), start, close, dirty, tap, step, moved, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
+  return { start, close, dirty, tap, step, moved, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
 }
