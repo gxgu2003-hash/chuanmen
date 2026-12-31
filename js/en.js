@@ -815,5 +815,8 @@ export const EN = {
   '哪些东西能点': 'What can be opened',
   '点左下角的「能点什么」，能点开的东西会亮起来 10 秒。写着 new 的星星是这一天里新加的，点开看过就灭。': 'Tap “What opens?” below on the left: everything that opens lights up for 10 seconds. A star that says “new” came within the last day and goes out once you have opened it.',
   '能点什么': 'What opens?',
+  '点开就能改名字和介绍': 'Change names and descriptions right there',
+  '点开家里的任何东西，直接点上面的名字或介绍就能改。冰箱、书柜这些原来就有的也可以。': 'Open anything in your house and tap its name or description to change it. This also works for what was there from the start, like the fridge or the bookcase.',
+  '写点介绍': 'Add a description', '＋ 写点介绍': '＋ Add a description', '改名字': 'Change the name', '改介绍': 'Change the description',
   '看看哪些东西能点开': 'See what can be opened',
 };
