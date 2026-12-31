@@ -5,6 +5,7 @@ const [A, C] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000
 for (const [i, u] of [A, C].entries()) await db.query('insert into auth.users (id, email) values ($1, $2)', [u, i + '@x.test']);
 const code = (await db.query('select code from invites')).rows[0].code;
 await as(A, `select join_village('${code}', 'a')`);
+await db.query('insert into ai_caps values ($1, 2000000)', [A]); // the first member is the admin, who has Pro (5 dollars): here the usual 2
 
 let answer, asked = 0, booksWork = true, handler;
 class APIError extends Error { constructor(status, m) { super(m); this.status = status; } }

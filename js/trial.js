@@ -51,7 +51,7 @@ export async function trialClient(sb) {
     from: (table) => (table === 'site' ? site(sb) : sb.from(table)),
     rpc(name, args) {
       if (name in quiet) return Promise.resolve({ data: quiet[name], error: null });
-      if (['join_village', 'new_invite', 'set_member_invites', 'set_ai_cap'].includes(name)) return Promise.resolve(refuse('trial'));
+      if (['join_village', 'new_invite', 'set_member_invites', 'set_ai_cap', 'set_plan'].includes(name)) return Promise.resolve(refuse('trial'));
       return sb.rpc(name, args);
     },
   };

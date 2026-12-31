@@ -58,8 +58,14 @@ async function enter() {
   const want = new URLSearchParams(location.search).get('w');
   here = houses.find((x) => x.id === want) || houses.find((x) => x.id === home.id);
   sb.rpc('came', { w: here.id }).then(({ error }) => { if (error) console.warn('came', error.message); }); // that I was here today, not what I do
-  await Promise.all([refreshNotes(), refreshCalendar(), refreshPlay()]);
+  await Promise.all([refreshNotes(), refreshCalendar(), refreshPlay(), sb.rpc('my_plan').then(({ data, error }) => { plan = error ? null : data; if (error) console.warn('plan', error.message); })]);
 }
+// { pro, asked }, or null: not known, then nothing new is forbidden (js/plan.js)
+let plan = null;
+export const myPlan = () => plan;
+export async function askPro(why) { plan = ok(await sb.rpc('ask_pro', { why })); }
+export async function planList() { return ok(await sb.rpc('plan_list')); }
+export async function setPlan(p, live) { return ok(await sb.rpc('set_plan', { p, live })); }
 // What I changed in the trial version (trial.js, carry.js): brought into my real house before anything of it is read.
 let carried = null;
 export const fromTheTrial = () => carried;
