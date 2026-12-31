@@ -124,6 +124,7 @@ export async function sendTaps(list) { ok(await sb.rpc('tapped', { list })); }
 export async function tapsReport() { return ok(await sb.rpc('taps_report')); }
 export async function setAiCap(p, dollars) { return Number(ok(await sb.rpc('set_ai_cap', { p, dollars }))); }
 export async function setFeature(f, on) { setLive(ok(await sb.rpc('set_feature', { f, live: on }))); } // the admin publishes one thing (features.js), or takes it back
+export async function plaza(f, args) { return ok(await sb.rpc('plaza_' + f, args)); } // the plaza (schema.sql: plaza_…)
 export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
 /* ---------- owner of the house on show ---------- */

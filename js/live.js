@@ -11,11 +11,12 @@ const point = (p) => (Array.isArray(p) && num(p[0]) != null && num(p[1]) != null
 const roomIn = (v) => (typeof v === 'string' && /^(-|[a-z0-9]{4,16})$/.test(v) ? v : null);
 const rested = (s) => (point(s?.at) && ['sit', 'sleep'].includes(s.pose) ? { at: point(s.at), r: num(s.r) ?? 0, pose: s.pose } : null); // on a chair, in a bed (seats.js)
 
+// common: not in a house but in a place of all members, the plaza ('plaza'); nobody is the owner there · hide(id): people I do not want to see (blocked)
 // place: id of the scene · shut: private · cap: how many guests get a little person · look: how I look
 // on: { people(list), said({ key, name, text, mine }), moved(key, { at, r, path, rest, room }), wave(key) } · room: which room of the scene they are in (main.js: peopleHere), '-': one they keep to themselves
 // list: [{ key, name, owner, look, me, inside, t }] in the order they came (t); inside: with a little person, otherwise only looking.
-export function goLive({ place, shut, cap, look, on }) {
-  const line = content.live(), key = Math.random().toString(36).slice(2, 12), mine = content.isOwner(), member = content.isMember() && !!line?.me;
+export function goLive({ place, shut, cap, look, common = '', hide = () => false, on }) {
+  const line = content.live(), key = Math.random().toString(36).slice(2, 12), mine = !common && content.isOwner(), member = content.isMember() && !!line?.me;
   const me = { key, name: line ? line.me?.name || '' : content.ownerName(), owner: mine, look, me: true, inside: member || !line, t: 0 };
   let room = null, open = false, last = '', times = [], where = null;
   const self = () => [me];
@@ -23,7 +24,7 @@ export function goLive({ place, shut, cap, look, on }) {
   on.people(list);
   if (!line || shut) return { me, list: () => list, canSpeak: () => false, move() {}, say() {}, wave() {}, look(l) { me.look = l; on.people(list); }, stop() {} };
 
-  const scene = `${content.worldId()}:${place}`, id = line.me?.id || '', voices = new Map(), proved = new Map(), seen = new Map(), placed = new Set(), asked = new Set();
+  const scene = `${common || content.worldId()}:${place}`, id = line.me?.id || '', voices = new Map(), proved = new Map(), seen = new Map(), placed = new Set(), asked = new Set();
   let here = [], talking = false;
   room = line.channel('place:' + scene, { config: { private: true, presence: { key } } });
   const send = (event, payload) => { if (talking && here.length) voices.get(id).send({ type: 'broadcast', event, payload: { ...payload, k: key } }).catch?.(() => {}); };
@@ -33,14 +34,14 @@ export function goLive({ place, shut, cap, look, on }) {
   const announce = () => { calls.forEach(clearTimeout); calls = [200, 900, 2500, 6000].map((ms) => setTimeout(() => send('here', where || {}), ms + Math.random() * 200)); };
   function count() {
     const now = Date.now();
-    here = Object.entries(room.presenceState()).filter(([k]) => k !== key).map(([k, all]) => ({ k, m: all.find((x) => x.u && x.u === proved.get(k)) || all[0] || {} })).slice(0, 80);
+    here = Object.entries(room.presenceState()).filter(([k]) => k !== key).map(([k, all]) => ({ k, m: all.find((x) => x.u && x.u === proved.get(k)) || all[0] || {} })).filter(({ m }) => !hide(String(m.u || ''))).slice(0, 80);
     if (!me.t) me.t = Math.max(now, ...here.map(({ m }) => (+m.t || 0) + 1)); // after everybody who is here already, whatever their clocks say
     const all = here.map(({ k, m }) => {
       const u = String(m.u || ''), theirs = proved.get(k) === u, sure = !u || (theirs && !!line.nameOf(u)); // confirmed, and I know their name
       if (u) voice(u);
       if (!seen.has(k)) { seen.set(k, now); if (!sure) setTimeout(() => room && count(), 10100); }
       if (theirs && !sure && !asked.has(u)) { asked.add(u); line.askName(u).then(() => room && count()); }
-      return { key: k, u, sure, name: line.nameOf(u).slice(0, 24), owner: !!m.o && u === line.owner, member: !!u, look: m.l, t: +m.t || 0, me: false };
+      return { key: k, u, sure, name: line.nameOf(u).slice(0, 24), owner: !common && !!m.o && u === line.owner, member: !!u, look: m.l, t: +m.t || 0, me: false };
     }).filter((p) => p.sure || now - seen.get(p.key) < 10000); // not confirmed yet: keeps its place among the guests for a moment
     let guests = 0;
     const everybody = [...all, { ...me, member, sure: true }].sort((a, b) => a.t - b.t || (a.key < b.key ? -1 : 1));
@@ -93,6 +94,7 @@ export function goLive({ place, shut, cap, look, on }) {
       times.push(now); send('say', { text }); on.said({ key, name: me.name, text, mine: true });
       return true;
     },
+    again() { if (me.t) { last = ''; count(); } }, // somebody was blocked, or no longer
     look(l) { me.look = l; last = ''; if (me.t) { track(); count(); } else on.people(list); },
     stop,
   };

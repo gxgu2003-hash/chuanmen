@@ -681,14 +681,26 @@ revoke execute on function public.ai_cap(), public.ai_cap_of(uuid), public.set_a
 grant execute on function public.ai_left(), public.set_ai_cap(uuid, numeric) to authenticated;
 grant execute on function public.ai_take(uuid, bigint), public.ai_settle(uuid, date, bigint) to service_role;
 
+-- ---------- the plaza (js/plaza.js): one place for all members who say they are 18 or older ----------
+-- Nobody reads or writes these tables themselves, only through the functions here and further down. barred: the admin asked them to leave.
+create table if not exists public.plaza_people (member uuid primary key references public.members (user_id) on delete cascade, since timestamptz not null default now(), barred boolean not null default false);
+alter table public.plaza_people enable row level security;
+revoke all on public.plaza_people from anon, authenticated;
+create or replace function public.in_plaza() returns boolean
+language sql stable security definer set search_path = '' as $$ select public.is_member() and exists (select 1 from public.plaza_people where member = auth.uid() and not barred) $$;
+revoke execute on function public.in_plaza() from public, anon;
+grant execute on function public.in_plaza() to authenticated;
+
 -- ---------- people who are here at the same time (js/live.js) ----------
 -- Two kinds of private live channels, for open scenes only; nothing that is said is kept in a table:
 --   place:<house>:<scene>          who is here (presence); everybody who may see the scene
 --   by:<house>:<scene>:<person>    what this person does and says; only they can send on it, so nobody can speak as somebody else
+-- The plaza has the same two, with 'plaza' in the place of the house, for whoever is in it.
 create or replace function public.live_open(t text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case when t ~ '^(place:[0-9a-f-]{36}:[a-z0-9]{1,16}|by:[0-9a-f-]{36}:[a-z0-9]{1,16}:[0-9a-f-]{36})$'
-    then exists (select 1 from public.worlds where id::text = split_part(t, ':', 2) and public.scene_open(id, split_part(t, ':', 3))) else false end
+    then exists (select 1 from public.worlds where id::text = split_part(t, ':', 2) and public.scene_open(id, split_part(t, ':', 3)))
+    when t ~ '^(place:plaza:square|by:plaza:square:[0-9a-f-]{36})$' then public.in_plaza() else false end
 $$;
 create or replace function public.live_mine(t text) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -767,6 +779,160 @@ begin
 end $$;
 revoke execute on function public.day_now(uuid) from public;
 grant execute on function public.day_now(uuid) to anon, authenticated;
+
+-- ---------- what stands in the plaza, and private talks there ----------
+-- place: 'square', a thing somebody put up, 3 for each member · 'give', a card on the Give & Gain board (title: can give, text: looking for), 5 each,
+-- gone after 30 days unless renewed · 'center', a notice in the community center, only the admin. Taken away: kept 7 days (gone_at), so it can come back.
+create table if not exists public.plaza_things (
+  id uuid primary key default gen_random_uuid(), member uuid not null references public.members (user_id) on delete cascade,
+  place text not null check (place in ('square', 'give', 'center')), x real not null default 0, z real not null default 0, r real not null default 0,
+  piece jsonb not null default '{}' check (jsonb_typeof(piece) = 'object' and octet_length(piece::text) <= 120000),
+  kind text check (kind in ('event', 'shop', 'words', 'board')), title text not null default '' check (char_length(title) <= 200),
+  body text not null default '' check (char_length(body) <= 600), link text not null default '' check (link = '' or (char_length(link) <= 300 and link ~* '^https?://[^\s<>"]+$')),
+  created_at timestamptz not null default now(), changed_at timestamptz not null default now(), until timestamptz, gone_at timestamptz, gone_by uuid);
+create index if not exists plaza_things_member on public.plaza_things (member);
+-- What anybody writes on a board somebody put up (kind 'board').
+create table if not exists public.plaza_lines (id uuid primary key default gen_random_uuid(), thing uuid not null references public.plaza_things (id) on delete cascade,
+  member uuid not null references public.members (user_id) on delete cascade, body text not null check (char_length(btrim(body)) between 1 and 200), created_at timestamptz not null default now());
+create index if not exists plaza_lines_thing on public.plaza_lines (thing);
+create table if not exists public.plaza_talks (id uuid primary key default gen_random_uuid(), sender uuid not null references public.members (user_id) on delete cascade, reader uuid not null references public.members (user_id) on delete cascade,
+  body text not null check (char_length(btrim(body)) between 1 and 1000), about text not null default '' check (char_length(about) <= 80), created_at timestamptz not null default now(), seen boolean not null default false);
+create index if not exists plaza_talks_reader on public.plaza_talks (reader, created_at);
+create index if not exists plaza_talks_sender on public.plaza_talks (sender, created_at);
+create table if not exists public.plaza_blocks (member uuid not null references public.members (user_id) on delete cascade, other uuid not null references public.members (user_id) on delete cascade, primary key (member, other));
+alter table public.plaza_things enable row level security; alter table public.plaza_lines enable row level security; alter table public.plaza_talks enable row level security; alter table public.plaza_blocks enable row level security;
+revoke all on public.plaza_things, public.plaza_lines, public.plaza_talks, public.plaza_blocks from anon, authenticated;
+
+-- Has one of the two blocked the other? Then neither sees or reaches the other.
+create or replace function public.plaza_apart(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$ select exists (select 1 from public.plaza_blocks where (member = a and other = b) or (member = b and other = a)) $$;
+-- { in, barred, unread: how many people wrote, mark: changes whenever something in the plaza did }
+create or replace function public.plaza_me() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('in', public.in_plaza(), 'barred', exists (select 1 from public.plaza_people where member = auth.uid() and barred),
+    'unread', case when public.in_plaza() then (select count(distinct sender) from public.plaza_talks where reader = auth.uid() and not seen and not public.plaza_apart(sender, reader)) else 0 end,
+    'mark', case when public.in_plaza() then (select md5(concat((select concat(count(*), max(changed_at), count(*) filter (where gone_at is null and (until is null or until > now()))) from public.plaza_things),
+      (select concat(count(*), max(created_at)) from public.plaza_lines), (select count(*) from public.plaza_people where not barred), (select count(*) from public.plaza_blocks where auth.uid() in (member, other))))) end)
+$$;
+create or replace function public.plaza_enter(grown boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() then raise exception 'members only'; end if;
+  if grown is not true then raise exception 'grown_ups_only'; end if;
+  insert into public.plaza_people (member) values (auth.uid()) on conflict do nothing;
+  return public.plaza_me();
+end $$;
+create or replace function public.plaza_all() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  return jsonb_build_object(
+    'people', (select coalesce(jsonb_agg(member), '[]') from public.plaza_people where not barred and not public.plaza_apart(member, me)),
+    'blocked', (select coalesce(jsonb_agg(other), '[]') from public.plaza_blocks where member = me),
+    'barred', (select coalesce(jsonb_agg(member), '[]') from public.plaza_people where barred and public.is_admin()),
+    'things', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'by', t.member, 'place', t.place, 'x', t.x, 'z', t.z, 'r', t.r, 'piece', t.piece, 'kind', t.kind, 'title', t.title, 'text', t.body, 'link', t.link, 'at', t.created_at, 'until', t.until,
+        'gone', t.gone_at is not null, 'old', t.gone_at is null and t.until is not null and t.until < now(),
+        'lines', case when t.kind = 'board' then (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'by', l.member, 'text', l.body, 'at', l.created_at) order by l.created_at), '[]') from public.plaza_lines l where l.thing = t.id and not public.plaza_apart(l.member, me)) end) order by t.created_at), '[]')
+      from public.plaza_things t where not public.plaza_apart(t.member, me) and not exists (select 1 from public.plaza_people p where p.member = t.member and p.barred)
+        and ((t.gone_at is null and (t.until is null or t.until > now())) or (t.member = me and t.gone_at is null) or (t.member = me and t.gone_by = me and t.gone_at > now() - interval '7 days'))));
+end $$;
+create or replace function public.plaza_room(p uuid, w text, but uuid) returns boolean -- may they put up one more of this kind?
+language sql stable security definer set search_path = '' as $$
+  select w = 'center' or (select count(*) from public.plaza_things where member = p and place = w and gone_at is null and id is distinct from but and (until is null or until > now())) < case w when 'give' then 5 else 3 end
+$$;
+-- t: { id: only to change one of mine, place, x, z, r, piece, kind, title, text, link }
+create or replace function public.plaza_put(t jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); w text := t ->> 'place'; i uuid := nullif(t ->> 'id', '')::uuid; px real := coalesce((t ->> 'x')::real, 0); pz real := coalesce((t ->> 'z')::real, 0);
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  if w is null or w not in ('square', 'give', 'center') or (w = 'center' and not public.is_admin()) then raise exception 'not_allowed'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || me::text, 0));
+  delete from public.plaza_things where gone_at < now() - interval '7 days' or until < now() - interval '60 days';
+  if i is not null and not exists (select 1 from public.plaza_things where id = i and member = me and place = w and gone_at is null) then raise exception 'not_allowed'; end if;
+  if not public.plaza_room(me, w, i) then raise exception 'full'; end if;
+  if w = 'square' and (px * px + pz * pz > 280 or (abs(px) < 5.4 and pz < -6.6 and not public.is_admin())) then raise exception 'bad_place'; end if; -- outside, or in the community center
+  if w <> 'square' and char_length(btrim(concat(t ->> 'title', t ->> 'text'))) = 0 then raise exception 'empty'; end if;
+  if i is null then insert into public.plaza_things (member, place) values (me, w) returning id into i; end if;
+  update public.plaza_things set x = px, z = pz, r = coalesce((t ->> 'r')::real, 0), piece = case when w = 'square' then coalesce(t -> 'piece', '{}') else '{}' end, kind = case when w = 'square' then t ->> 'kind' end,
+    title = btrim(coalesce(t ->> 'title', '')), body = btrim(coalesce(t ->> 'text', '')), link = btrim(coalesce(t ->> 'link', '')), changed_at = now(), until = case when w = 'give' then now() + interval '30 days' end where id = i;
+  return i;
+end $$;
+-- Take away (mine, or anybody's for the admin), or put back what I took away myself.
+create or replace function public.plaza_gone(i uuid, away boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare t public.plaza_things;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || auth.uid()::text, 0));
+  select * into t from public.plaza_things where id = i;
+  if t.id is null or not (t.member = auth.uid() or (away and public.is_admin())) or (not away and t.gone_by is distinct from auth.uid()) then raise exception 'not_allowed'; end if;
+  if not away and not public.plaza_room(t.member, t.place, i) then raise exception 'full'; end if;
+  update public.plaza_things set gone_at = case when away then now() end, gone_by = case when away then auth.uid() end, changed_at = now() where id = i;
+end $$;
+create or replace function public.plaza_line(i uuid, t text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare own uuid;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  select member into own from public.plaza_things where id = i and kind = 'board' and gone_at is null;
+  if own is null or public.plaza_apart(own, auth.uid()) then raise exception 'not_allowed'; end if;
+  if (select count(*) from public.plaza_lines where member = auth.uid() and created_at > now() - interval '1 hour') >= 20 or (select count(*) from public.plaza_lines where thing = i) >= 200 then raise exception 'too_many'; end if;
+  insert into public.plaza_lines (thing, member, body) values (i, auth.uid(), btrim(t));
+end $$;
+create or replace function public.plaza_line_drop(l uuid) returns void -- who wrote it, whose board it is, the admin
+language sql security definer set search_path = '' as $$
+  delete from public.plaza_lines n where n.id = l and public.in_plaza() and (n.member = auth.uid() or public.is_admin() or exists (select 1 from public.plaza_things t where t.id = n.thing and t.member = auth.uid()))
+$$;
+-- A private talk. Only the two of them can read it. about: the thing or card it began with.
+create or replace function public.plaza_say(p uuid, t text, about uuid default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  if p = me or not exists (select 1 from public.plaza_people where member = p and not barred) or public.plaza_apart(p, me) then raise exception 'not_there'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || me::text, 0));
+  if (select count(*) from public.plaza_talks where sender = me and created_at > now() - interval '1 hour') >= 60 then raise exception 'too_many'; end if;
+  if not exists (select 1 from public.plaza_talks where (sender = me and reader = p) or (sender = p and reader = me)) -- at most 15 new people a day
+    and (select count(distinct reader) from public.plaza_talks k where sender = me and created_at > now() - interval '1 day' and not exists (select 1 from public.plaza_talks b where b.sender = k.reader and b.reader = me)) >= 15 then raise exception 'too_many'; end if;
+  insert into public.plaza_talks (sender, reader, body, about) values (me, p, btrim(t), coalesce((select left(coalesce(nullif(title, ''), body), 80) from public.plaza_things where id = about), ''));
+end $$;
+create or replace function public.plaza_talks_mine() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('p', case when k.sender = auth.uid() then k.reader else k.sender end, 'mine', k.sender = auth.uid(), 'text', k.body, 'about', k.about, 'at', k.created_at, 'seen', k.seen) order by k.created_at), '[]')
+  from (select * from public.plaza_talks where auth.uid() in (sender, reader) and not public.plaza_apart(sender, reader) and public.in_plaza() order by created_at desc limit 600) k
+$$;
+create or replace function public.plaza_seen(p uuid) returns void
+language sql security definer set search_path = '' as $$ update public.plaza_talks set seen = true where reader = auth.uid() and sender = p and not seen $$;
+create or replace function public.plaza_block(p uuid, apart boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() or p = auth.uid() then raise exception 'not_allowed'; end if;
+  if apart then insert into public.plaza_blocks values (auth.uid(), p) on conflict do nothing; else delete from public.plaza_blocks where member = auth.uid() and other = p; end if;
+end $$;
+-- A report reaches the admin as a message (feedback). talk: with the last things this person wrote to me.
+create or replace function public.plaza_report(p uuid, why text, thing uuid default null, talk boolean default false) returns void
+language plpgsql security definer set search_path = '' as $$
+declare said text;
+begin
+  if not public.in_plaza() or p = auth.uid() or not exists (select 1 from public.members where user_id = p) then raise exception 'not_allowed'; end if;
+  if (select count(*) from public.feedback where author = auth.uid() and page = 'report' and created_at > now() - interval '1 day') >= 10 then raise exception 'too_many'; end if;
+  if thing is not null then select concat_ws(' / ', nullif(title, ''), nullif(body, ''), nullif(link, '')) into said from public.plaza_things where id = thing and member = p;
+  elsif talk then select string_agg(body, E'\n') into said from (select left(body, 120) as body from public.plaza_talks where sender = p and reader = auth.uid() order by created_at desc limit 4) k; end if;
+  insert into public.feedback (author, kind, text, page) values (auth.uid(), 'other', left(concat('举报 · Report: ', public.person_name(p), E'\n', left(btrim(coalesce(why, '')), 300), E'\n', said), 1000), 'report');
+end $$;
+create or replace function public.plaza_bar(p uuid, shut boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() or p = auth.uid() then raise exception 'admin only'; end if;
+  insert into public.plaza_people (member, barred) values (p, shut) on conflict (member) do update set barred = excluded.barred;
+end $$;
+revoke execute on function public.plaza_apart(uuid, uuid), public.plaza_room(uuid, text, uuid) from public, anon, authenticated;
+revoke execute on function public.plaza_me(), public.plaza_enter(boolean), public.plaza_all(), public.plaza_put(jsonb), public.plaza_gone(uuid, boolean), public.plaza_line(uuid, text), public.plaza_line_drop(uuid),
+  public.plaza_say(uuid, text, uuid), public.plaza_talks_mine(), public.plaza_seen(uuid), public.plaza_block(uuid, boolean), public.plaza_report(uuid, text, uuid, boolean), public.plaza_bar(uuid, boolean) from public, anon;
+grant execute on function public.plaza_me(), public.plaza_enter(boolean), public.plaza_all(), public.plaza_put(jsonb), public.plaza_gone(uuid, boolean), public.plaza_line(uuid, text), public.plaza_line_drop(uuid),
+  public.plaza_say(uuid, text, uuid), public.plaza_talks_mine(), public.plaza_seen(uuid), public.plaza_block(uuid, boolean), public.plaza_report(uuid, text, uuid, boolean), public.plaza_bar(uuid, boolean) to authenticated;
 
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))

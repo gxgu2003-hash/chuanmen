@@ -106,13 +106,17 @@ $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), c
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.offsetHeight) + 'px')).observe($('.hud-top')); // css/dusk.css
 $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
+if (isOn('plaza') && content.isCloud() && content.account().me) { // the square of all members (plaza.js); the number: how many people wrote to me there
+  $('#nav-plaza').hidden = false;
+  content.plaza('me').then((m) => { const n = $('#nav-plaza i'); n.textContent = m.unread; n.hidden = !m.unread; }).catch((e) => console.warn('plaza', e));
+}
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onPerson(() => dressMe()); if (content.isMember()) { menu.onGuide(openGuide); offerGuide(); } }
 async function openGuide() {
   localStorage.setItem('cm-guide', '1');
   const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
   const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null, photo: seen('.hr-cam'), gift: () => showGive({ name: content.ownerName() }) }
-    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#scenes .on') || seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
+    : { plaza: seen('#nav-plaza'), calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#scenes .on') || seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
   (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
 }
 // Said once on every device, when the house has been looked at for a moment.
