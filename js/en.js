@@ -313,6 +313,7 @@ export const EN = {
   '第一轮验证': 'First round',
   '自动复制没成功，长按下面的文字复制': 'Copying did not work. Select the text below and copy it',
   '至少一条帖子或一个物品故事': 'At least one post or one story of a thing',
+  '房间能换场景': 'Move a room to another place', '点底下的房间名字，在「放在哪里」选另一个场景，整间搬过去，里面的东西都跟着走。最早的「家」也能搬。': 'Tap the name of the room at the bottom and choose another place under “Where it stands”. The whole room moves there with everything in it, your first room too.', '换到哪个场景': 'Move to', '它和「家」连在一起。家换到哪个场景，它就跟到哪里。': 'It belongs to the first room. Where that one moves, it goes too.', '{}：{}': '{}: {}', '楼上跟着楼下走，去楼下那间换场景。': 'Upstairs goes with downstairs. Move the room below.',
   '我的账户': 'My account', '这个月的 AI 额度': 'AI allowance this month', '修改': 'Change', '订阅': 'Subscription', '即将开放': 'Coming soon', '还剩 ${}（共 ${}）': '${} left of ${}',
   '订阅，即将开放': 'Subscriptions are coming',
   '记下了，开了告诉你': 'Noted. We will tell you',
