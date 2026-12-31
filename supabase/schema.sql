@@ -644,7 +644,7 @@ create table if not exists public.ai_usage (
   used bigint not null default 0 check (used >= 0), primary key (member, month));
 alter table public.ai_usage enable row level security;
 revoke all on public.ai_usage from anon, authenticated;
-create or replace function public.ai_cap() returns bigint language sql immutable set search_path = '' as $$ select 2000000::bigint $$; -- 2 dollars, for everybody the admin gave no other limit
+create or replace function public.ai_cap() returns bigint language sql immutable set search_path = '' as $$ select 1000000::bigint $$; -- 1 dollar, for everybody the admin gave no other limit
 create table if not exists public.ai_caps (member uuid primary key references public.members (user_id) on delete cascade, cap bigint not null check (cap between 0 and 100000000));
 alter table public.ai_caps enable row level security;
 revoke all on public.ai_caps from anon, authenticated;
