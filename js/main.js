@@ -88,7 +88,7 @@ async function reload(all = null) {
 // Names and titles in the language this reader does not read: once translated, every list, tooltip and button shows them (i18n.js: learn).
 function learnNames() {
   const { site, allPosts, things, room } = data;
-  learn([site.title, site.bio, ...allPosts.flatMap((p) => [labelOf(p), textOf(p).text.slice(0, 60), ...(p.tags || [])]), ...things.map((t) => t.name), ...Object.values(room?.content || {}).flatMap((c) => [c?.name, c?.hint]),
+  learn([site.title, site.bio, ...allPosts.flatMap((p) => [labelOf(p), textOf(p).text.slice(0, 60), ...(p.tags || [])]), ...things.map((t) => t.name), ...Object.values(room?.content || {}).flatMap((c) => [c?.name, c?.title, c?.hint]),
     ...(room?.added || []).map((a) => a?.name), ...scenes.list.map((s) => s.name)]).then((news) => { if (news) sceneBar.paint(); }).catch(() => {});
 }
 // A visitor earned an earlier story (a return visit, a note they left …): tell them, and show it on the scroll.
@@ -327,6 +327,12 @@ scene.add(avatar.group);
 let returnPose = null;
 const panel = createPanel({
   shut: (id) => content.isShut(scenes, id),
+  words: (id) => (isOn('words') && owner() && OBJECTS[id] && !/[~:]/.test(id) ? async ({ name, hint }) => { // only what is in this room
+    const at = placeId, room = structuredClone((await content.loadRoom()) || {}), piece = OBJECTS[id].piece, key = piece ? id.slice(5) : '@' + id; if (at !== placeId) throw new Error('on the way');
+    const now = { ...room.content?.[key], ...(name != null && (name || !piece) ? { [piece ? 'name' : 'title']: name } : {}), ...(hint != null ? { hint } : {}) };
+    room.content = { ...room.content, [key]: now };
+    await content.saveRoom(room); data.room = room; layouts.set(extra, room); showRoom(room);
+  } : null),
   who: (id) => (friendly && owner() && content.isCloud() && ['posts', 'things', 'collection', 'calendar'].includes(OBJECTS[id]?.kind) ? whoCan({ level: () => content.thingLevel(scenes, id),
     set: async (level) => { const all = content.withThingLevel(scenes, id, level); await content.saveScenes(all); Object.assign(scenes, all); }, note: () => '' }) : null),
   findHotspot: groupOf,
@@ -503,7 +509,7 @@ function setHover(t) {
   hovered = t ? { ...t, key } : null;
   document.body.classList.toggle('hovering', !!t);
   if (!t) { tip.hidden = true; return; }
-  if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = objHint(t.id) || tr('tip.thing'); }
+  if (t.kind === 'hs') { highlight(t.id, true); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = objName(t.id); tip.querySelector('span').textContent = short(objHint(t.id)) || tr('tip.thing'); }
   if (t.kind === 'cat') { const c = catInfo(t.i); tip.innerHTML = `<b>${esc(T(c.name))}</b><span>${owner() ? T('看看它的日常') : c.personality === 'shy' ? tr('tip.mia') : tr('tip.cat')}</span>`; }
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
@@ -1017,6 +1023,7 @@ function drawNotes() {
   }
   paintOwnerBar();
 }
+const short = (s) => (s.length > 40 ? s.slice(0, 40) + '…' : s);
 function openNote(id) { finder.clear(); panel.openObject('notepad', { noteId: id }); }
 const finder = createNoteFinder({
   el: $('#note-pin'), camera, flyTo, updateWalls, open: openNote,

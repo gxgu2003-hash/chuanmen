@@ -440,7 +440,7 @@ const preview = () => !!C && canBeOwner() && !isOwner(); // me, looking at my ow
 function publicRoom(room, hidden) {
   const { garden, studio, office, content, ...home } = room || {}, parts = { garden, studio, office }, out = hidden.includes('home') ? (home.around ? { around: home.around } : {}) : { ...home };
   for (const p in parts) if (parts[p] && !hidden.includes(p)) out[p] = parts[p];
-  if (content) out.content = Object.fromEntries(Object.entries(content).filter(([id]) => !hidden.includes(placeOf('item-' + id))));
+  if (content) out.content = Object.fromEntries(Object.entries(content).filter(([id]) => !hidden.includes(placeOf(id[0] === '@' ? id.slice(1) : 'item-' + id))));
   return out;
 }
 // Every scene has its own furniture. Saved, an added scene's bookcase is '<scene>:books'. On that scene's page it is simply

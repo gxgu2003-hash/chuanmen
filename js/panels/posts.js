@@ -26,7 +26,7 @@ export function render(el, ctx) {
 }
 
 function soon(ctx) {
-  const hint = objHint(ctx.objectId);
+  const hint = !ctx.object?.told && !ctx.object?.piece && objHint(ctx.objectId); // what I wrote myself stands above already
   return hint ? `<p class="muted">${esc(t('panel.soon', hint))}</p>` : '';
 }
 function emptyNote(ctx) {

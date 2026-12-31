@@ -65,15 +65,24 @@ export function registerScenes(at, list, places) {
     if (!s.id) SCENES['~home'] = { name: s.name, built: true };
     for (const o of usual) {
       if (s.id ? o.scene !== 'home' || o.id === 'garden' : !places.includes(o.id === 'garden' ? 'garden' : o.scene)) continue;
-      const copy = { ...OBJECTS[o.id], name: `${s.name} · ${o.name}`, scene: s.id || '~home' };
+      const copy = { ...OBJECTS[o.id], ...FIRST[o.id], name: `${s.name} · ${(FIRST[o.id] || o).name}`, scene: s.id || '~home' };
       OBJECTS[prefix(s.id) + o.id] = copy; POSTABLE.push({ id: prefix(s.id) + o.id, ...copy });
     }
   }
 }
+// My own name and description for one of the objects above, written right in its panel (main.js: words): layout.content['@computer'] = { title, hint }.
+const worded = []; // how they were, to begin again from
+function word(id, name, hint) {
+  const o = OBJECTS[id], i = POSTABLE.findIndex((p) => p.id === id), p = POSTABLE[i]; if (!o || o.piece || !(name || hint)) return;
+  const more = { ...(name ? { name, named: true } : {}), ...(hint ? { hint, told: true } : {}) }, mine = OBJECTS[id] = { ...o, ...more }, listed = p && (POSTABLE[i] = { ...p, ...more });
+  worded.push(() => { if (OBJECTS[id] === mine) OBJECTS[id] = o; const at = POSTABLE.indexOf(listed); if (p && at >= 0) POSTABLE[at] = p; });
+}
 export function registerRoom(layout) {
+  while (worded.length) worded.pop()();
   for (const id of Object.keys(OBJECTS)) if (OBJECTS[id].piece) delete OBJECTS[id];
   for (let i = POSTABLE.length - 1; i >= 0; i--) if (POSTABLE[i].piece) POSTABLE.splice(i, 1);
   for (const s of [{ here: true, room: layout }, ...elsewhere]) for (const [key, c] of Object.entries(s.room?.content || {})) {
+    if (key[0] === '@') { word((s.here ? '' : prefix(s.id)) + key.slice(1), c?.title && (s.here ? '' : s.name + ' · ') + String(c.title), String(c?.hint || '')); continue; }
     if (!c?.name || SINGLE.includes(c.like)) continue; // kept after it is closed again, so its posts still know where they belong
     const o = { color: '#a07a56', kind: 'posts', ...(FIRST[c.like] || {}), name: String(c.name), hint: String(c.hint || ''), scene: !s.here ? s.id || '~home' : ['garden', 'studio', 'office'].find((g) => key.startsWith(g + '-')) || 'home', piece: true };
     const id = (s.here ? '' : prefix(s.id)) + itemObjectId(key);
@@ -112,8 +121,8 @@ const EN = {
   seal: ['Seals', 'Seals I carved'], jewelry: ['Jewelry stand', 'Handmade necklaces'], collection: ['Display board', 'Medals, merch, souvenirs'],
   office: ['Work desk', 'Things I made at work'],
 };
-export const objName = (id) => (isEn && EN[id] ? EN[id][0] : say(OBJECTS[id]?.name) || id);
-export const objHint = (id) => (isEn && EN[id] ? EN[id][1] : say(OBJECTS[id]?.hint) || '');
+export const objName = (id) => (isEn && EN[id] && !OBJECTS[id]?.named ? EN[id][0] : say(OBJECTS[id]?.name) || id);
+export const objHint = (id) => (isEn && EN[id] && !OBJECTS[id]?.told ? EN[id][1] : say(OBJECTS[id]?.hint) || '');
 
 // The shelves / drawers of a container object: [{ id: 'books/2', key: '2', name }]
 export const partsOf = (objectId) => (OBJECTS[objectId]?.parts || []).map(([key, zh, en]) => ({ id: `${objectId}/${key}`, key, name: isEn ? en : zh }));

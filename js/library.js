@@ -83,7 +83,7 @@ export function storing(at, list, { newId, mark = false }) {
     const hs = it.hs || null, c = content[it.id] ?? (hs ? content['@' + hs] : null) ?? null, open = !!at.room.objectOf(it), p = at.room.pose(it, at.area === 'home' ? at.layout : at.layout[at.area] || {});
     const alone = !hs || (!spoken.has(hs) && ![...at.room.items.values()].some((i) => i.hs === hs && !going.has(i.id) && !isAway(at, i))), single = SINGLE.includes(hs || c?.like);
     if (hs && alone) spoken.add(hs);
-    const opens = hs ? (alone || single ? { open, name: it.name, hint: OBJECTS[hs]?.hint || '', like: hs } : null) : c?.name ? copy(c) : null, id = newId('lib');
+    const opens = hs ? (alone || single ? { open, name: content['@' + hs]?.title || it.name, hint: OBJECTS[hs]?.hint || '', like: hs } : null) : c?.name ? copy(c) : null, id = newId('lib');
     ops.push({ in: { id, name: it.name, cat: it.kind === 'loft' ? 'loft' : it.cat, piece: copy(piece), ...(opens ? { opens } : {}), ...(it.parent ? {} : { from: { place: at.place, x: r3(p.x), y: r3(p.y), z: r3(p.z), r: r3(p.r) } }) },
       was: opens && !single ? objectIn(at.place, hs || 'item-' + it.id) : null, ...(mark ? { mark: { place: at.place, id: it.id } } : {}), took: it.id });
   }
