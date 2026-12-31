@@ -74,6 +74,9 @@ a.nb-house:hover { border-color: var(--accent); }
 .nb-house span { margin-left: auto; font-size: 13px; color: var(--muted); }
 .nb-roof { width: 22px; height: 20px; background: var(--accent); clip-path: polygon(50% 0, 100% 45%, 86% 45%, 86% 100%, 14% 100%, 14% 45%, 0 45%); }
 .nb-house.here .nb-roof { background: var(--line); }
+.nb-plaza { margin-top: 12px; padding: 16px 14px; background: #eef2dc; border-color: #c7d2a4; } .nb-plaza + .nb-list { margin-top: 8px; } .nb-plaza small { display: block; color: var(--muted); font-size: 13px; } .nb-plaza div { min-width: 0; } .nb-plaza span { white-space: nowrap; } .nb-n + span { margin-left: 0; }
+.nb-tree { flex: none; width: 26px; height: 30px; background: radial-gradient(circle at 50% 38%, #6d8a45 0 44%, transparent 45%), linear-gradient(#7a5640, #7a5640) 50% 100% / 5px 12px no-repeat; }
+.nb-n { flex: none; margin-left: auto; padding: 0 7px; border-radius: 99px; background: var(--danger); color: #fff; font: 600 11.5px/1.7 var(--font-body); } .nb-n[hidden] { display: none; }
 .nb-invite:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .nb-invite code { font: 700 16px ui-monospace, monospace; letter-spacing: 1px; user-select: all; }
 .nb-invite small { color: var(--muted); }

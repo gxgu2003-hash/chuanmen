@@ -52,17 +52,22 @@ $$;
 -- Joining with an invite code makes the member and their house. Joining twice gives the same house.
 create or replace function public.join_village(p_code text, p_name text) returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare w uuid; first boolean; host uuid;
+declare w uuid; first boolean; host uuid; event uuid;
 begin
   if auth.uid() is null then raise exception 'not logged in'; end if;
   select id into w from public.worlds where owner = auth.uid();
   if w is not null then return w; end if;
   update public.invites set uses_left = uses_left - 1 where code = upper(btrim(p_code)) and uses_left > 0 returning by into host;
-  if not found then raise exception 'bad code'; end if;
+  if not found then -- the link of an event in the plaza (plaza_events): 10 new people each, and no more than 30 in a month for one host
+    update public.plaza_events e set uses_left = e.uses_left - 1 from public.plaza_things t where t.id = e.thing and e.code = upper(btrim(p_code)) and e.uses_left > 0 and public.plaza_open(t)
+      and (select count(*) from public.members m where m.invited_by = t.member and m.created_at > now() - interval '30 days') < 30 returning t.member, t.id into host, event;
+    if event is null then raise exception 'bad code'; end if;
+  end if;
   lock table public.members in share row exclusive mode;
   first := not exists (select 1 from public.members);
   insert into public.members (user_id, name, is_admin, invited_by) values (auth.uid(), btrim(p_name), first, coalesce(host, (select user_id from public.members where is_admin limit 1)));
   insert into public.worlds (owner) values (auth.uid()) returning id into w;
+  if event is not null then insert into public.plaza_goers (event, member) values (event, auth.uid()); end if;
   return w;
 end $$;
 
@@ -782,15 +787,17 @@ grant execute on function public.day_now(uuid) to anon, authenticated;
 
 -- ---------- what stands in the plaza, and private talks there ----------
 -- place: 'square', a thing somebody put up, 3 for each member · 'give', a card on the Give & Gain board (title: can give, text: looking for), 5 each,
--- gone after 30 days unless renewed · 'center', a notice in the community center, only the admin. Taken away: kept 7 days (gone_at), so it can come back.
+-- gone after 30 days unless renewed · 'center', a notice in the community center, only the admin · 'tree', a card on the big tree, 3 each: words (body), a photo (piece.photo). Taken away: kept 7 days (gone_at), so it can come back.
 create table if not exists public.plaza_things (
   id uuid primary key default gen_random_uuid(), member uuid not null references public.members (user_id) on delete cascade,
-  place text not null check (place in ('square', 'give', 'center')), x real not null default 0, z real not null default 0, r real not null default 0,
+  place text not null check (place in ('square', 'give', 'center', 'tree')), x real not null default 0, z real not null default 0, r real not null default 0,
   piece jsonb not null default '{}' check (jsonb_typeof(piece) = 'object' and octet_length(piece::text) <= 120000),
   kind text check (kind in ('event', 'shop', 'words', 'board')), title text not null default '' check (char_length(title) <= 200),
   body text not null default '' check (char_length(body) <= 600), link text not null default '' check (link = '' or (char_length(link) <= 300 and link ~* '^https?://[^\s<>"]+$')),
   created_at timestamptz not null default now(), changed_at timestamptz not null default now(), until timestamptz, gone_at timestamptz, gone_by uuid);
 create index if not exists plaza_things_member on public.plaza_things (member);
+alter table public.plaza_things drop constraint if exists plaza_things_place_check;
+alter table public.plaza_things add constraint plaza_things_place_check check (place in ('square', 'give', 'center', 'tree'));
 -- What anybody writes on a board somebody put up (kind 'board').
 create table if not exists public.plaza_lines (id uuid primary key default gen_random_uuid(), thing uuid not null references public.plaza_things (id) on delete cascade,
   member uuid not null references public.members (user_id) on delete cascade, body text not null check (char_length(btrim(body)) between 1 and 200), created_at timestamptz not null default now());
@@ -803,16 +810,54 @@ create table if not exists public.plaza_blocks (member uuid not null references 
 alter table public.plaza_things enable row level security; alter table public.plaza_lines enable row level security; alter table public.plaza_talks enable row level security; alter table public.plaza_blocks enable row level security;
 revoke all on public.plaza_things, public.plaza_lines, public.plaza_talks, public.plaza_blocks from anon, authenticated;
 
+-- An event is a thing of kind 'event' with a time (tz: where its host is, so that every week means the same hour there). code: its link also lets new people sign up (join_village), uses_left of them.
+create table if not exists public.plaza_events (thing uuid primary key references public.plaza_things (id) on delete cascade, starts timestamptz not null, tz text not null default 'UTC', weekly boolean not null default false,
+  code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)), uses_left int not null default 10);
+-- Who is coming; out: the host asked them to leave this event.
+create table if not exists public.plaza_goers (event uuid not null references public.plaza_events (thing) on delete cascade, member uuid not null references public.members (user_id) on delete cascade, out boolean not null default false,
+  since timestamptz not null default now(), primary key (event, member));
+-- 以物换物: a copy of a thing or a room that its owner would swap (data: seen by nobody until a swap is agreed), and what others offer for it. Both keep their own and get a copy of the other's.
+create table if not exists public.plaza_offers (id uuid primary key default gen_random_uuid(), member uuid not null references public.members (user_id) on delete cascade, kind text not null check (kind in ('thing', 'room')),
+  name text not null check (char_length(btrim(name)) between 1 and 40), want text not null default '' check (char_length(want) <= 200), pic text not null check (octet_length(pic) <= 90000 and pic like 'data:image/jpeg;base64,%'),
+  data jsonb not null check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 900000), created_at timestamptz not null default now(), changed_at timestamptz not null default now(), gone_at timestamptz, gone_by uuid);
+create table if not exists public.plaza_bids (id uuid primary key default gen_random_uuid(), offer uuid not null references public.plaza_offers (id) on delete cascade, member uuid not null references public.members (user_id) on delete cascade,
+  kind text not null check (kind in ('thing', 'room')), name text not null check (char_length(btrim(name)) between 1 and 40), words text not null default '' check (char_length(words) <= 200),
+  pic text not null check (octet_length(pic) <= 90000 and pic like 'data:image/jpeg;base64,%'), data jsonb not null check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 900000),
+  state text not null default 'wait' check (state in ('wait', 'yes', 'no')), created_at timestamptz not null default now(), done_at timestamptz, owner_got boolean not null default false, bidder_got boolean not null default false);
+create index if not exists plaza_offers_member on public.plaza_offers (member);
+create index if not exists plaza_bids_offer on public.plaza_bids (offer);
+create index if not exists plaza_bids_member on public.plaza_bids (member);
+alter table public.plaza_events enable row level security; alter table public.plaza_goers enable row level security; alter table public.plaza_offers enable row level security; alter table public.plaza_bids enable row level security;
+revoke all on public.plaza_events, public.plaza_goers, public.plaza_offers, public.plaza_bids from anon, authenticated;
+
+-- When it is next: a weekly event moves on three hours after it began.
+create or replace function public.plaza_next(starts timestamptz, tz text, weekly boolean) returns timestamptz
+language sql stable set search_path = '' as $$
+  select case when not weekly or starts + interval '3 hours' > now() then starts
+    else ((starts at time zone tz) + interval '7 days' * ceil(extract(epoch from now() - interval '3 hours' - starts) / 604800)) at time zone tz end
+$$;
+-- Is it still up, and its owner in the plaza?
+create or replace function public.plaza_open(t public.plaza_things) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select t.id is not null and t.gone_at is null and (t.until is null or t.until > now()) and exists (select 1 from public.plaza_people where member = t.member and not barred)
+$$;
+
 -- Has one of the two blocked the other? Then neither sees or reaches the other.
 create or replace function public.plaza_apart(a uuid, b uuid) returns boolean
 language sql stable security definer set search_path = '' as $$ select exists (select 1 from public.plaza_blocks where (member = a and other = b) or (member = b and other = a)) $$;
--- { in, barred, unread: how many people wrote, mark: changes whenever something in the plaza did }
+-- { in, barred, unread: how many people wrote, mark: changes whenever something in the plaza did, soon: events I am coming to within a day, trade: swaps that wait for me }
 create or replace function public.plaza_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('in', public.in_plaza(), 'barred', exists (select 1 from public.plaza_people where member = auth.uid() and barred),
     'unread', case when public.in_plaza() then (select count(distinct sender) from public.plaza_talks where reader = auth.uid() and not seen and not public.plaza_apart(sender, reader)) else 0 end,
     'mark', case when public.in_plaza() then (select md5(concat((select concat(count(*), max(changed_at), count(*) filter (where gone_at is null and (until is null or until > now()))) from public.plaza_things),
-      (select concat(count(*), max(created_at)) from public.plaza_lines), (select count(*) from public.plaza_people where not barred), (select count(*) from public.plaza_blocks where auth.uid() in (member, other))))) end)
+      (select concat(count(*), max(created_at)) from public.plaza_lines), (select count(*) from public.plaza_people where not barred), (select count(*) from public.plaza_blocks where auth.uid() in (member, other)),
+      (select concat(count(*), max(since), count(*) filter (where out)) from public.plaza_goers), (select concat(count(*), max(changed_at)) from public.plaza_offers)))) end,
+    'soon', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'starts', n.at) order by n.at), '[]') from public.plaza_events e join public.plaza_things t on t.id = e.thing, lateral (select public.plaza_next(e.starts, e.tz, e.weekly) as at) n
+      where n.at between now() - interval '1 hour' and now() + interval '1 day' and public.plaza_open(t) and public.is_member() and not public.plaza_apart(t.member, auth.uid())
+        and (t.member = auth.uid() or exists (select 1 from public.plaza_goers g where g.event = e.thing and g.member = auth.uid() and not g.out))),
+    'trade', case when public.in_plaza() then (select count(*) from public.plaza_bids b join public.plaza_offers o on o.id = b.offer where not public.plaza_apart(b.member, o.member)
+      and ((o.member = auth.uid() and ((b.state = 'wait' and o.gone_at is null) or (b.state = 'yes' and not b.owner_got))) or (b.member = auth.uid() and b.state = 'yes' and not b.bidder_got))) else 0 end)
 $$;
 create or replace function public.plaza_enter(grown boolean) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -828,12 +873,17 @@ declare me uuid := auth.uid();
 begin
   if not public.in_plaza() then raise exception 'not_in'; end if;
   return jsonb_build_object(
+    'offers', (select coalesce(jsonb_agg(o.name order by o.created_at desc), '[]') from public.plaza_offers o where o.gone_at is null and not public.plaza_apart(o.member, me) and exists (select 1 from public.plaza_people p where p.member = o.member and not p.barred)),
     'people', (select coalesce(jsonb_agg(member), '[]') from public.plaza_people where not barred and not public.plaza_apart(member, me)),
     'blocked', (select coalesce(jsonb_agg(other), '[]') from public.plaza_blocks where member = me),
     'barred', (select coalesce(jsonb_agg(member), '[]') from public.plaza_people where barred and public.is_admin()),
     'things', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'by', t.member, 'place', t.place, 'x', t.x, 'z', t.z, 'r', t.r, 'piece', t.piece, 'kind', t.kind, 'title', t.title, 'text', t.body, 'link', t.link, 'at', t.created_at, 'until', t.until,
         'gone', t.gone_at is not null, 'old', t.gone_at is null and t.until is not null and t.until < now(),
-        'lines', case when t.kind = 'board' then (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'by', l.member, 'text', l.body, 'at', l.created_at) order by l.created_at), '[]') from public.plaza_lines l where l.thing = t.id and not public.plaza_apart(l.member, me)) end) order by t.created_at), '[]')
+        'lines', case when t.kind = 'board' then (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'by', l.member, 'text', l.body, 'at', l.created_at) order by l.created_at), '[]') from public.plaza_lines l where l.thing = t.id and not public.plaza_apart(l.member, me)) end,
+        'event', (select jsonb_build_object('starts', public.plaza_next(e.starts, e.tz, e.weekly), 'weekly', e.weekly, 'left', e.uses_left,
+            'code', case when t.member = me or exists (select 1 from public.plaza_goers g where g.event = e.thing and g.member = me and not g.out) then e.code end,
+            'going', (select coalesce(jsonb_agg(g.member order by g.since), '[]') from public.plaza_goers g where g.event = e.thing and not g.out and not public.plaza_apart(g.member, me)),
+            'out', (select coalesce(jsonb_agg(g.member), '[]') from public.plaza_goers g where g.event = e.thing and g.out)) from public.plaza_events e where e.thing = t.id)) order by t.created_at), '[]')
       from public.plaza_things t where not public.plaza_apart(t.member, me) and not exists (select 1 from public.plaza_people p where p.member = t.member and p.barred)
         and ((t.gone_at is null and (t.until is null or t.until > now())) or (t.member = me and t.gone_at is null) or (t.member = me and t.gone_by = me and t.gone_at > now() - interval '7 days'))));
 end $$;
@@ -841,22 +891,28 @@ create or replace function public.plaza_room(p uuid, w text, but uuid) returns b
 language sql stable security definer set search_path = '' as $$
   select w = 'center' or (select count(*) from public.plaza_things where member = p and place = w and gone_at is null and id is distinct from but and (until is null or until > now())) < case w when 'give' then 5 else 3 end
 $$;
--- t: { id: only to change one of mine, place, x, z, r, piece, kind, title, text, link }
+-- t: { id: only to change one of mine, place, x, z, r, piece, kind, title, text, link, starts, tz, weekly: an event }
 create or replace function public.plaza_put(t jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := auth.uid(); w text := t ->> 'place'; i uuid := nullif(t ->> 'id', '')::uuid; px real := coalesce((t ->> 'x')::real, 0); pz real := coalesce((t ->> 'z')::real, 0);
+  photo text := t -> 'piece' ->> 'photo'; begins timestamptz := nullif(t ->> 'starts', '')::timestamptz; zone text := coalesce(nullif(t ->> 'tz', ''), 'UTC'); every boolean := coalesce((t ->> 'weekly')::boolean, false);
 begin
   if not public.in_plaza() then raise exception 'not_in'; end if;
-  if w is null or w not in ('square', 'give', 'center') or (w = 'center' and not public.is_admin()) then raise exception 'not_allowed'; end if;
+  if w is null or w not in ('square', 'give', 'center', 'tree') or (w = 'center' and not public.is_admin()) then raise exception 'not_allowed'; end if;
   perform pg_advisory_xact_lock(hashtextextended('plaza' || me::text, 0));
   delete from public.plaza_things where gone_at < now() - interval '7 days' or until < now() - interval '60 days';
   if i is not null and not exists (select 1 from public.plaza_things where id = i and member = me and place = w and gone_at is null) then raise exception 'not_allowed'; end if;
   if not public.plaza_room(me, w, i) then raise exception 'full'; end if;
   if w = 'square' and (px * px + pz * pz > 280 or (abs(px) < 5.4 and pz < -6.6 and not public.is_admin())) then raise exception 'bad_place'; end if; -- outside, or in the community center
-  if w <> 'square' and char_length(btrim(concat(t ->> 'title', t ->> 'text'))) = 0 then raise exception 'empty'; end if;
+  if w = 'tree' and photo is not null and (octet_length(photo) > 60000 or photo !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$') then raise exception 'bad_photo'; end if;
+  if w <> 'square' and char_length(btrim(concat(t ->> 'title', t ->> 'text'))) = 0 and (w <> 'tree' or photo is null) then raise exception 'empty'; end if;
+  if w <> 'square' or t ->> 'kind' is distinct from 'event' then begins := null; end if;
+  if begins is not null and (begins > now() + interval '1 year' or (begins < now() - interval '1 hour' and not exists (select 1 from public.plaza_events e where e.thing = i and begins in (e.starts, public.plaza_next(e.starts, e.tz, e.weekly))))) then raise exception 'bad_time'; end if;
   if i is null then insert into public.plaza_things (member, place) values (me, w) returning id into i; end if;
-  update public.plaza_things set x = px, z = pz, r = coalesce((t ->> 'r')::real, 0), piece = case when w = 'square' then coalesce(t -> 'piece', '{}') else '{}' end, kind = case when w = 'square' then t ->> 'kind' end,
-    title = btrim(coalesce(t ->> 'title', '')), body = btrim(coalesce(t ->> 'text', '')), link = btrim(coalesce(t ->> 'link', '')), changed_at = now(), until = case when w = 'give' then now() + interval '30 days' end where id = i;
+  update public.plaza_things set x = px, z = pz, r = coalesce((t ->> 'r')::real, 0), piece = case when w = 'square' then coalesce(t -> 'piece', '{}') when w = 'tree' and photo is not null then jsonb_build_object('photo', photo) else '{}' end, kind = case when w = 'square' then t ->> 'kind' end,
+    title = btrim(coalesce(t ->> 'title', '')), body = btrim(coalesce(t ->> 'text', '')), link = btrim(coalesce(t ->> 'link', '')), changed_at = now(), until = case when w = 'give' then now() + interval '30 days' when begins is not null and not every then begins + interval '1 day' end where id = i;
+  if begins is null then delete from public.plaza_events where thing = i;
+  else insert into public.plaza_events (thing, starts, tz, weekly) values (i, begins, zone, every) on conflict (thing) do update set starts = excluded.starts, tz = excluded.tz, weekly = excluded.weekly; perform public.plaza_next(begins - interval '1 year', zone, true); end if; -- an unknown zone is refused here
   return i;
 end $$;
 -- Take away (mine, or anybody's for the admin), or put back what I took away myself.
@@ -911,6 +967,109 @@ begin
   if not public.is_member() or p = auth.uid() then raise exception 'not_allowed'; end if;
   if apart then insert into public.plaza_blocks values (auth.uid(), p) on conflict do nothing; else delete from public.plaza_blocks where member = auth.uid() and other = p; end if;
 end $$;
+-- I am coming to this event, or no longer.
+create or replace function public.plaza_go(e uuid, coming boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare t public.plaza_things;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  select k.* into t from public.plaza_things k join public.plaza_events v on v.thing = k.id where k.id = e;
+  if t.id is null or t.member = auth.uid() or not public.plaza_open(t) or public.plaza_apart(t.member, auth.uid()) or exists (select 1 from public.plaza_goers where event = e and member = auth.uid() and out) then raise exception 'not_allowed'; end if;
+  if coming then insert into public.plaza_goers (event, member) values (e, auth.uid()) on conflict do nothing; else delete from public.plaza_goers where event = e and member = auth.uid(); end if;
+end $$;
+-- The host asks somebody to leave the event, or lets them come again: whoever is at the event no longer hears them there (plaza.js).
+create or replace function public.plaza_out(e uuid, p uuid, away boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.in_plaza() or p = auth.uid() or not exists (select 1 from public.plaza_events v join public.plaza_things t on t.id = v.thing where v.thing = e and t.gone_at is null and (t.member = auth.uid() or (public.is_admin() and t.member <> p))) then raise exception 'not_allowed'; end if;
+  if away then insert into public.plaza_goers (event, member, out) values (e, p, true) on conflict (event, member) do update set out = true, since = now(); else delete from public.plaza_goers where event = e and member = p and out; end if;
+end $$;
+-- What the link of an event shows to anybody who opens it, account or not. id: only for members.
+create or replace function public.event_card(c text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', case when public.is_member() then t.id end, 'title', t.title, 'text', t.body, 'starts', public.plaza_next(e.starts, e.tz, e.weekly), 'weekly', e.weekly, 'host', public.person_name(t.member),
+    'going', (select count(*) from public.plaza_goers g where g.event = e.thing and not g.out), 'room', e.uses_left > 0)
+  from public.plaza_events e join public.plaza_things t on t.id = e.thing where e.code = upper(btrim(c)) and public.plaza_open(t)
+$$;
+
+-- ---------- 以物换物 ----------
+-- { offers: what is up, and what I took down in the last days · bids: those for my things, and mine for others' }. What would be swapped itself is not in here.
+create or replace function public.plaza_trades() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  return jsonb_build_object(
+    'offers', (select coalesce(jsonb_agg(jsonb_build_object('id', o.id, 'by', o.member, 'kind', o.kind, 'name', o.name, 'want', o.want, 'pic', o.pic, 'gone', o.gone_at is not null) order by o.created_at desc), '[]')
+      from (select * from public.plaza_offers o where not public.plaza_apart(o.member, me) and ((o.gone_at is null and exists (select 1 from public.plaza_people p where p.member = o.member and not p.barred)) or (o.member = me and o.gone_by = me and o.gone_at > now() - interval '7 days')) order by o.created_at desc limit 80) o),
+    'bids', (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'offer', o.id, 'owner', o.member, 'by', b.member, 'kind', b.kind, 'name', b.name, 'words', b.words, 'pic', b.pic, 'state', b.state,
+        'for', o.name, 'forkind', o.kind, 'forpic', case when b.member = me then o.pic end, 'got', case when b.member = me then b.bidder_got else b.owner_got end) order by b.created_at desc), '[]')
+      from public.plaza_bids b join public.plaza_offers o on o.id = b.offer where me in (b.member, o.member) and not public.plaza_apart(b.member, o.member)
+        and case b.state when 'wait' then o.gone_at is null when 'no' then b.member = me and b.done_at > now() - interval '7 days' else true end));
+end $$;
+-- t: { id, name, want } to change the words of mine, or { kind, name, want, pic, data } for a new one. 6 each.
+create or replace function public.plaza_offer(t jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); i uuid := nullif(t ->> 'id', '')::uuid;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || me::text, 0));
+  delete from public.plaza_bids where done_at < now() - interval '30 days';
+  delete from public.plaza_offers o where o.gone_at < now() - interval '7 days' and not exists (select 1 from public.plaza_bids b where b.offer = o.id and b.state = 'yes'); -- what was agreed can still be fetched
+  if i is not null then
+    update public.plaza_offers set name = btrim(t ->> 'name'), want = btrim(coalesce(t ->> 'want', '')), changed_at = now() where id = i and member = me and gone_at is null;
+    if not found then raise exception 'not_allowed'; end if;
+    return i;
+  end if;
+  if (select count(*) from public.plaza_offers where member = me and gone_at is null) >= 6 then raise exception 'full'; end if;
+  insert into public.plaza_offers (member, kind, name, want, pic, data) values (me, t ->> 'kind', btrim(t ->> 'name'), btrim(coalesce(t ->> 'want', '')), t ->> 'pic', t -> 'data') returning id into i;
+  return i;
+end $$;
+create or replace function public.plaza_offer_gone(i uuid, away boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare o public.plaza_offers;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || auth.uid()::text, 0));
+  select * into o from public.plaza_offers where id = i;
+  if o.id is null or not (o.member = auth.uid() or (away and public.is_admin())) or (not away and o.gone_by is distinct from auth.uid()) then raise exception 'not_allowed'; end if;
+  if not away and (select count(*) from public.plaza_offers where member = o.member and gone_at is null and id <> i) >= 6 then raise exception 'full'; end if;
+  update public.plaza_offers set gone_at = case when away then now() end, gone_by = case when away then auth.uid() end, changed_at = now() where id = i;
+end $$;
+-- I would give this for it. t: { kind, name, words, pic, data }. One at a time for each thing (a new one takes the place of the last), 10 waiting in all.
+create or replace function public.plaza_bid(o uuid, t jsonb) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); i uuid; own uuid;
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  select member into own from public.plaza_offers where id = o and gone_at is null;
+  if own is null or own = me or public.plaza_apart(own, me) or not exists (select 1 from public.plaza_people where member = own and not barred) then raise exception 'not_allowed'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('plaza' || me::text, 0));
+  delete from public.plaza_bids where offer = o and member = me and state = 'wait';
+  if (select count(*) from public.plaza_bids b join public.plaza_offers f on f.id = b.offer where b.member = me and b.state = 'wait' and f.gone_at is null) >= 10 then raise exception 'full'; end if;
+  insert into public.plaza_bids (offer, member, kind, name, words, pic, data) values (o, me, t ->> 'kind', btrim(t ->> 'name'), btrim(coalesce(t ->> 'words', '')), t ->> 'pic', t -> 'data') returning id into i;
+  return i;
+end $$;
+create or replace function public.plaza_bid_drop(b uuid) returns void
+language sql security definer set search_path = '' as $$ delete from public.plaza_bids where id = b and member = auth.uid() and state = 'wait' $$;
+create or replace function public.plaza_answer(b uuid, yes boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.in_plaza() then raise exception 'not_in'; end if;
+  update public.plaza_bids k set state = case when yes then 'yes' else 'no' end, done_at = now() from public.plaza_offers o
+    where k.id = b and k.state = 'wait' and o.id = k.offer and o.member = auth.uid() and o.gone_at is null and not public.plaza_apart(k.member, o.member);
+  if not found then raise exception 'not_allowed'; end if;
+end $$;
+-- What the other one gave, for the two of an agreed swap only. took: it is in my house now.
+create or replace function public.plaza_fetch(b uuid, took boolean default false) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare k public.plaza_bids; o public.plaza_offers;
+begin
+  select * into k from public.plaza_bids where id = b and state = 'yes'; select * into o from public.plaza_offers where id = k.offer;
+  if k.id is null or not public.in_plaza() or auth.uid() not in (k.member, o.member) then raise exception 'not_allowed'; end if;
+  if took then update public.plaza_bids set owner_got = owner_got or o.member = auth.uid(), bidder_got = bidder_got or k.member = auth.uid() where id = b; return null; end if;
+  return case when o.member = auth.uid() then jsonb_build_object('kind', k.kind, 'name', k.name, 'data', k.data) else jsonb_build_object('kind', o.kind, 'name', o.name, 'data', o.data) end;
+end $$;
 -- A report reaches the admin as a message (feedback). talk: with the last things this person wrote to me.
 create or replace function public.plaza_report(p uuid, why text, thing uuid default null, talk boolean default false) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -928,7 +1087,11 @@ begin
   if not public.is_admin() or p = auth.uid() then raise exception 'admin only'; end if;
   insert into public.plaza_people (member, barred) values (p, shut) on conflict (member) do update set barred = excluded.barred;
 end $$;
-revoke execute on function public.plaza_apart(uuid, uuid), public.plaza_room(uuid, text, uuid) from public, anon, authenticated;
+revoke execute on function public.plaza_apart(uuid, uuid), public.plaza_room(uuid, text, uuid), public.plaza_open(public.plaza_things), public.plaza_next(timestamptz, text, boolean) from public, anon, authenticated;
+revoke execute on function public.plaza_go(uuid, boolean), public.plaza_out(uuid, uuid, boolean), public.plaza_trades(), public.plaza_offer(jsonb), public.plaza_offer_gone(uuid, boolean), public.plaza_bid(uuid, jsonb), public.plaza_bid_drop(uuid), public.plaza_answer(uuid, boolean), public.plaza_fetch(uuid, boolean) from public, anon;
+grant execute on function public.plaza_go(uuid, boolean), public.plaza_out(uuid, uuid, boolean), public.plaza_trades(), public.plaza_offer(jsonb), public.plaza_offer_gone(uuid, boolean), public.plaza_bid(uuid, jsonb), public.plaza_bid_drop(uuid), public.plaza_answer(uuid, boolean), public.plaza_fetch(uuid, boolean) to authenticated;
+revoke execute on function public.event_card(text) from public;
+grant execute on function public.event_card(text) to anon, authenticated;
 revoke execute on function public.plaza_me(), public.plaza_enter(boolean), public.plaza_all(), public.plaza_put(jsonb), public.plaza_gone(uuid, boolean), public.plaza_line(uuid, text), public.plaza_line_drop(uuid),
   public.plaza_say(uuid, text, uuid), public.plaza_talks_mine(), public.plaza_seen(uuid), public.plaza_block(uuid, boolean), public.plaza_report(uuid, text, uuid, boolean), public.plaza_bar(uuid, boolean) from public, anon;
 grant execute on function public.plaza_me(), public.plaza_enter(boolean), public.plaza_all(), public.plaza_put(jsonb), public.plaza_gone(uuid, boolean), public.plaza_line(uuid, text), public.plaza_line_drop(uuid),

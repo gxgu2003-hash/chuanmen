@@ -3,19 +3,37 @@ import { T } from './i18n.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { modal } from './login.js';
+import { isOn } from './features.js';
+
+// The square of all members (plaza.js) is the first place one can go to. The number on 串门: who wrote to me there, and swaps that wait for me.
+const plazaOn = () => isOn('plaza') && content.isCloud() && !!content.account().me;
+const waits = (m) => (m?.unread || 0) + (m?.trade || 0);
+export async function plazaNews(badge) {
+  if (!plazaOn()) return; let m; try { m = await content.plaza('me'); } catch (e) { return console.warn('plaza', e); }
+  badge.textContent = waits(m); badge.hidden = !waits(m);
+  for (const e of m.soon || []) { // an event I am coming to, said once
+    const key = `cm-soon-${e.id}-${e.starts}`; if (localStorage.getItem(key)) continue; for (const k of Object.keys(localStorage)) if (k.startsWith('cm-soon-')) localStorage.removeItem(k); localStorage.setItem(key, '1');
+    const min = Math.round((new Date(e.starts) - Date.now()) / 6e4), left = min <= 0 ? T('已经开始了') : min < 90 ? T`还有 ${min} 分钟开始` : T`还有 ${Math.round(min / 60)} 小时开始`; setTimeout(() => toast(T`广场上的「${e.title}」${left}`, 9000), 3000); break;
+  }
+}
+function plazaRow() {
+  const n = h('i', { class: 'nb-n', hidden: true }, '0'), what = h('small', {}, '所有成员都在这里走动，聊天，换东西');
+  content.plaza('me').then((m) => { n.textContent = waits(m); n.hidden = !waits(m); if (m.soon?.length) { what.textContent = T`快开始了：${m.soon[0].title}`; } }).catch((e) => console.warn('plaza', e));
+  return h('a', { class: 'nb-house nb-plaza', href: 'plaza.html', 'data-tap': '去广场' }, h('i', { class: 'nb-tree', 'aria-hidden': 'true' }), h('div', {}, h('b', {}, '广场'), what), n, h('span', {}, '去逛逛'));
+}
 
 export function showNeighbours() {
   const { me } = content.account(), list = content.houses().sort((a, b) => b.mine - a.mine);
   const line = (w) => h(w.here ? 'div' : 'a', { class: 'nb-house' + (w.here ? ' here' : ''), href: w.here ? null : content.pageUrl('index.html', w.id) },
     h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.mine ? '我的家' : T`${w.name}的家`), h('span', {}, w.here ? '你在这里' : w.mine ? '回家' : '去串门'));
   const inviteBox = h('div', { class: 'nb-invite' });
-  const rows = h('div', { class: 'nb-list' }, list.map(line));
+  const rows = h('div', { class: 'nb-list' }, list.map(line)), plaza = plazaOn() ? plazaRow() : null;
   // Somebody who signed up but has no house yet is listed too, and says so; there is nothing to visit.
   content.builtWorlds().then((built) => list.forEach((w, i) => {
     if (built.has(w.id) || w.mine) return;
     rows.children[i].replaceWith(h('div', { class: 'nb-house nb-empty' }, h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.name), h('span', {}, '已注册，还没搭家')));
   })).catch((e) => console.warn(e));
-  const box = modal(h('h3', {}, '串门'), rows,
+  const box = modal(h('h3', {}, '串门'), plaza, rows,
     list.length < 2 ? h('p', { class: 'lg-msg' }, '还没有邻居。把邀请链接发给朋友，他们注册后会出现在这里。') : null, inviteBox);
   content.invite().then((i) => { if (i || me.admin) paintInvite(inviteBox, async () => i); }).catch((e) => console.warn(e));
 }

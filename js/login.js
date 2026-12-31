@@ -50,9 +50,11 @@ const link = (text, fn) => h('button', { type: 'button', class: 'pn-link', oncli
 const msg = (...text) => h('p', { class: 'lg-msg' }, ...text);
 // Back to the house they were looking at when they decided to log in (guest.js).
 const wasAt = () => { const at = sessionStorage.getItem('cm-back'); sessionStorage.removeItem('cm-back'); return at?.startsWith(location.pathname.replace(/[^/]*$/, '')) && !at.startsWith('//') ? at : ''; };
-const enter = () => { location.href = wasAt() || location.pathname; };
+// They came with the link of an event (plaza-event.js); the mail may have opened another tab, so this is kept for a day.
+const toEvent = () => { let e = null; try { e = JSON.parse(localStorage.getItem('cm-event')); } catch { /* none */ } localStorage.removeItem('cm-event'); return Array.isArray(e) && Date.now() - e[1] < 864e5 ? 'plaza.html?e=' + encodeURIComponent(e[0]) : ''; };
+const enter = () => { const event = toEvent(); location.href = wasAt() || event || location.pathname; };
 // Just joined: first to the friend who invited them; their own house waits (main.js: nav-own).
-const arrive = () => { localStorage.removeItem('cm-join'); const host = hostHouse(); if (host) sessionStorage.setItem('cm-guest', '1'); location.href = wasAt() || location.pathname + (host ? `?w=${host}` : ''); };
+const arrive = () => { localStorage.removeItem('cm-join'); const host = hostHouse(), event = toEvent(); if (host && !event) sessionStorage.setItem('cm-guest', '1'); location.href = wasAt() || event || location.pathname + (host ? `?w=${host}` : ''); };
 const tabs = (on, email) => h('div', { class: 'gate-tabs', role: 'tablist' }, [['登录', showLogin], ['注册', showSignUp]].map(([t, fn]) =>
   h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === on), class: t === on ? 'on' : '', onclick: () => { if (t !== on) fn(email.value); } }, t)));
 const remember = (code, name) => { try { localStorage.setItem('cm-join', JSON.stringify([code, name])); } catch { /* only a convenience */ } };

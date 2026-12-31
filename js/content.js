@@ -20,7 +20,7 @@ export const ready = (async () => {
   catch (e) { console.error('Cloud backend failed to start.', e); }
   if (C?.fromTheTrial()?.done) await tellOthers().catch((e) => console.warn('from the trial', e));
   // Members, and guests with a link to a house. index.html shows the login (gate.js); every other page sends people there.
-  if (!isMember() && !(isGuest() && /\/card\.html$/.test(location.pathname)) && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
+  if (!isMember() && !(isGuest() && /\/card\.html$/.test(location.pathname)) && !(C && /\/plaza\.html$/.test(location.pathname) && /[?&]e=/.test(location.search)) && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
 })();
 // What came over from the trial version: null, or { done, doubt, use } (carry.js)
 export const fromTheTrial = () => C?.fromTheTrial() || null;
@@ -226,6 +226,7 @@ export async function myThings() {
   return out;
 }
 export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
+export const eventCard = (c) => cloud().eventCard(c); // what its link shows, account or not
 export const give = (data, card) => cloud().give(C.world().id, data, card);
 export async function myGifts() { return C && canBeOwner() ? C.myGifts() : []; }
 export const takeGift = (id) => cloud().takeGift(id);
