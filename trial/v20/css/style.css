@@ -38,7 +38,9 @@ body.night .brand span { color: #d8cfe6; }
   background: color-mix(in srgb, var(--card) 90%, transparent); border: 1px solid var(--line); border-radius: 99px; backdrop-filter: blur(6px);
 }
 .hud-bottom[hidden] { display: none; }
-.hud-bottom { max-width: calc(100vw - 24px); box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
+/* it slides sideways under a finger. An iPhone only slides what takes the finger itself, so not only the buttons in it do (.hud) */
+.hud-bottom { width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x; pointer-events: auto; }
+.hud-bottom::-webkit-scrollbar { display: none; } .hud-bottom > * { flex: none; touch-action: pan-x; }
 .hud-bottom .sc-add { color: var(--muted); font-size: 17px; line-height: 1; padding: 7px 14px; }
 .hud-bottom button { white-space: nowrap; border: 0; background: transparent; padding: 7px 16px; border-radius: 99px; cursor: pointer; font-size: 13px; }
 .hud-bottom button.on { background: var(--ink); color: var(--card); }

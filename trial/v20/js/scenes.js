@@ -24,7 +24,7 @@ export function readyScenes(scenes) {
 // edit(): 编辑房间, for the room on show
 // near(id): it stands in the scene on show: walk over there instead of loading a page at once; false: it does not. map(): the rooms from above (scene-map.js)
 export function createSceneBar(host, { scenes, go, ok = true, near = () => false, map = null, moved = null, edit = null, store = null }) {
-  let here = content.sceneId(), now = here || 'home', owner = false;
+  let here = content.sceneId(), now = here || 'home', owner = false, shown = null;
   const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id); // h() puts it in the reader's language
   const mayEdit = () => owner && ok && content.isCloud();
   function paint(view = now, isOwner = owner) {
@@ -39,9 +39,10 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     const by = new Map(all.map((b) => [b.dataset.scene, b])), rows = content.scenesTogether(scenes, [...by.keys()]), lone = !isOn('map') || rows.length < 2;
     all.splice(0, all.length, ...rows.flatMap(({ set, ids }) => (lone ? ids.map((id) => by.get(id)) : [h('span', { class: 'sc-group' + (ids.includes(now) ? ' here' : ''), role: 'group', 'aria-label': sceneName(set) }, ids.length > 1 || set.name ? h('small', {}, sceneName(set)) : null, ids.map((id) => by.get(id)))]))); // rooms of one scene side by side
     if (mayEdit()) all.push(h('button', { type: 'button', class: 'sc-add', title: '加一个房间', 'aria-label': '加一个房间', onclick: add }, '＋'));
+    const at = host.scrollLeft, same = shown === now; shown = now; // drawn again for the same room: it stays where the finger left it
     host.replaceChildren(...all);
     host.hidden = !mayEdit() && count < 2; // one place and nothing to change: no buttons needed
-    host.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (same) host.scrollLeft = at; else host.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   const sceneName = (g) => (g.name ? T(g.name) : T`场景 ${content.setsOf(scenes).findIndex((x) => x.id === g.id) + 1}`);
