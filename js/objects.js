@@ -46,6 +46,8 @@ export const POSTABLE = Object.entries(OBJECTS).filter(([, o]) => ['posts', 'mus
 // Pieces of furniture I made clickable in 编辑房间 (room.js: layout.content) are objects too, holding posts and things.
 // Call whenever the saved room is read; pages that never read it do not know these.
 export const itemObjectId = (itemId) => 'item-' + itemId;
+// There is one of each in a house, however many pieces open it. A piece out of the library may be `like` one of these, or like any other object above.
+export const SINGLE = ['calendar', 'timeline', 'notepad', 'door'];
 // The other scenes of this house: list = [{ id, name, room }], '' is the house itself; at: the one on show. Their furniture is not here,
 // but what is filed there can be read and filed from here, under the names content.js gives it: '<scene>:books', or '~books' for the
 // house's. places: what the house itself has. Call before registerHouse.
@@ -59,6 +61,7 @@ export function registerScenes(at, list, places) {
   for (const s of list) if (s.id) SCENES[s.id] = { name: s.name, built: true };
   const usual = POSTABLE.filter((o) => !o.piece);
   for (const s of elsewhere) {
+    if (s.lib) continue; // 我的库 (library.js): only the pieces that are in it
     if (!s.id) SCENES['~home'] = { name: s.name, built: true };
     for (const o of usual) {
       if (s.id ? o.scene !== 'home' || o.id === 'garden' : !places.includes(o.id === 'garden' ? 'garden' : o.scene)) continue;
@@ -71,8 +74,8 @@ export function registerRoom(layout) {
   for (const id of Object.keys(OBJECTS)) if (OBJECTS[id].piece) delete OBJECTS[id];
   for (let i = POSTABLE.length - 1; i >= 0; i--) if (POSTABLE[i].piece) POSTABLE.splice(i, 1);
   for (const s of [{ here: true, room: layout }, ...elsewhere]) for (const [key, c] of Object.entries(s.room?.content || {})) {
-    if (!c?.name) continue; // kept after it is closed again, so its posts still know where they belong
-    const o = { name: String(c.name), hint: String(c.hint || ''), color: '#a07a56', kind: 'posts', scene: !s.here ? s.id || '~home' : ['garden', 'studio', 'office'].find((g) => key.startsWith(g + '-')) || 'home', piece: true };
+    if (!c?.name || SINGLE.includes(c.like)) continue; // kept after it is closed again, so its posts still know where they belong
+    const o = { color: '#a07a56', kind: 'posts', ...(FIRST[c.like] || {}), name: String(c.name), hint: String(c.hint || ''), scene: !s.here ? s.id || '~home' : ['garden', 'studio', 'office'].find((g) => key.startsWith(g + '-')) || 'home', piece: true };
     const id = (s.here ? '' : prefix(s.id)) + itemObjectId(key);
     OBJECTS[id] = o;
     POSTABLE.push({ id, ...o });

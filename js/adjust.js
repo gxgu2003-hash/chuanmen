@@ -37,6 +37,7 @@ export function describe(ed, text, focus) {
   room.root.updateMatrixWorld(true);
   for (const it of room.items.values()) {
     if (it.kind === 'stairs' || it.plays) continue;
+    if (ed.peek(it).away) continue; // 我的库
     if (!room.shown(it)) { if (!it.parent || room.shown(it.parent)) stored.push([it.id, it.name]); continue; }
     const box = placeOf(room, it, back), e = ed.peek(it), shapes = shapesOf(it, e, house), near = it.id === focus || (it.name.length > 1 && text.includes(it.name));
     const w = it.cat === 'wall' ? room.wallOf(it) : null;
@@ -84,7 +85,7 @@ export function carryOut(ed, plan0) {
     }
   }
   for (const id of (Array.isArray(plan0.remove) ? plan0.remove : []).slice(0, 40)) if (item(id) && room.shown(item(id)) && !item(id).plays) { ed.remove(id); did(); }
-  for (const id of (Array.isArray(plan0.bring_back) ? plan0.bring_back : []).slice(0, 40)) if (item(id) && !room.shown(item(id))) { ed.bringBack(id); did(); }
+  for (const id of (Array.isArray(plan0.bring_back) ? plan0.bring_back : []).slice(0, 40)) if (item(id) && !room.shown(item(id)) && !ed.peek(item(id)).away) { ed.bringBack(id); did(); }
   for (const s of list(plan0.styles, 40)) { const it = item(s.id); if (it?.kind && it.kind !== 'stairs' && KINDS[it.kind].styles.some((x) => x[0] === s.style)) { ed.patch(it, { style: s.style, redo: undefined }); did(); } }
   for (const c of list(plan0.recolor, 40)) {
     const it = item(c.id), m = it && shapesOf(it, ed.peek(it), house), to = new Map(list(c.colors, 24).filter((x) => hex(x.from) && hex(x.to)).map((x) => [hex(x.from), hex(x.to)]));

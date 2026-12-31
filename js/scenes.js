@@ -23,7 +23,7 @@ export function readyScenes(scenes) {
 // go(name): show a place of the house itself on this page. ok: false when the list could not be read, so it must not be changed.
 // edit(): 编辑房间, for the room on show
 // near(id): it stands in the scene on show: walk over there instead of loading a page at once; false: it does not. map(): the rooms from above (scene-map.js)
-export function createSceneBar(host, { scenes, go, ok = true, near = () => false, map = null, moved = null, edit = null }) {
+export function createSceneBar(host, { scenes, go, ok = true, near = () => false, map = null, moved = null, edit = null, store = null }) {
   let here = content.sceneId(), now = here || 'home', owner = false;
   const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id); // h() puts it in the reader's language
   const mayEdit = () => owner && ok && content.isCloud();
@@ -73,9 +73,9 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     async function del(e) {
       const b = e.currentTarget; b.disabled = true;
       try {
-        const n = await content.whatIsIn(id), inside = [n.posts ? T`${n.posts} 条帖子` : '', n.things ? T`${n.things} 件物品` : ''].filter(Boolean).join(T('、'));
-        if (!confirm([T`删除「${nameOf(id)}」？`, n.floors ? T('它上面的楼层会一起删掉。') : '', inside ? T`里面的 ${inside} 也会一起删掉。` : '', T('7 天内能在右上角头像的「最近删除」里恢复，过了就永久删除。')].filter(Boolean).join('\n'))) return void (b.disabled = false);
-        await content.deletePlace(id);
+        const n = await content.whatIsIn(id), kept = store && !own?.page ? await store(id) : null, inside = [n.posts ? T`${n.posts} 条帖子` : '', n.things ? T`${n.things} 件物品` : ''].filter(Boolean).join(T('、'));
+        if (!confirm([T`删除「${nameOf(id)}」？`, n.floors ? T('它上面的楼层会一起删掉。') : '', kept?.ops.length ? T`里面的 ${kept.ops.length} 件东西会收进「我的库」，写在里面的跟着走，换个房间还能摆。` : '', kept ? (n.posts + n.things > kept.goes ? T`还有 ${n.posts + n.things - kept.goes} 篇没写在能搬走的东西里，会一起删掉。` : '') : inside ? T`里面的 ${inside} 也会一起删掉。` : '', T('7 天内能在右上角头像的「最近删除」里恢复，过了就永久删除。')].filter(Boolean).join('\n'))) return void (b.disabled = false);
+        await content.deletePlace(id, kept?.ops);
         sessionStorage.setItem('cm-new', 'deleted'); leave(content.sceneUrl());
       } catch (err) { console.warn(err); b.disabled = false; toast('没删掉，再试一次', 4000); }
     }
