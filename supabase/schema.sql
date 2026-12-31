@@ -572,6 +572,70 @@ drop policy if exists "media visit" on storage.objects;
 create policy "media visit" on storage.objects for select to anon
   using (bucket_id = 'media' and coalesce(current_setting('storage.operation', true), '') like '%sign%' and public.media_open(name));
 
+-- ---------- 免费版 and Pro 版 (js/plan.js) ----------
+-- Nothing is paid for yet: a member asks, the admin says yes. Everybody without a row is on the free plan; the admin is always Pro.
+-- What each plan holds is in js/plan.js; the number of rooms and the AI allowance are enforced here too.
+create table if not exists public.plans (
+  member uuid primary key references public.members (user_id) on delete cascade,
+  pro boolean not null default false, asked_at timestamptz, changed_at timestamptz not null default now());
+alter table public.plans enable row level security;
+revoke all on public.plans from anon, authenticated;
+create or replace function public.is_pro(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.members where user_id = p and is_admin) or exists (select 1 from public.plans where member = p and pro)
+$$;
+create or replace function public.my_plan() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('pro', public.is_pro(auth.uid()), 'asked', exists (select 1 from public.plans where member = auth.uid() and not pro and asked_at is not null)) where public.is_member()
+$$;
+-- The request reaches the admin as a message (feedback), and so does the answer reach the member.
+create or replace function public.ask_pro(why text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() then raise exception 'members only'; end if;
+  if public.is_pro(auth.uid()) then return public.my_plan(); end if;
+  insert into public.plans as p (member, asked_at) values (auth.uid(), now()) on conflict (member) do update set asked_at = now() where p.asked_at is null;
+  if found then
+    insert into public.feedback (author, kind, text, page) values (auth.uid(), 'other', btrim('申请 Pro 版 · Asks for Pro' || E'\n' || left(coalesce(why, ''), 300), E' \n'), 'pro');
+    insert into public.wants (person, what) values (auth.uid(), 'subscribe') on conflict do nothing;
+  end if;
+  return public.my_plan();
+end $$;
+create or replace function public.set_plan(p uuid, live boolean) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  insert into public.plans (member, pro) values (p, live) on conflict (member) do update set pro = excluded.pro, asked_at = null, changed_at = now();
+  update public.feedback set status = case when live then 'done' else 'no' end, answered_at = now(),
+    answer = case when live then 'Pro 版开通了，刷新一下就能用。 · Your Pro plan is on. Reload the page.' else '这次先不开通，免费版照常用。 · Not this time. The free plan stays as it is.' end
+    where author = p and page = 'pro' and answered_at is null;
+  return public.is_pro(p);
+end $$;
+create or replace function public.plan_list() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admin only'; end if;
+  return (select coalesce(jsonb_object_agg(m.user_id, jsonb_build_object('pro', public.is_pro(m.user_id), 'asked', p.asked_at is not null and not p.pro)), '{}') from public.members m left join public.plans p on p.member = m.user_id);
+end $$;
+-- Rooms besides the first home: 6, or 20 with Pro. Only one more than allowed is refused; a house that has more already keeps them and can still be changed.
+create or replace function public.rooms_in(d jsonb) returns int
+language sql immutable set search_path = '' as $$
+  select count(*)::int from jsonb_array_elements(case when jsonb_typeof(d -> 'list') = 'array' then d -> 'list' else '[]' end) x where x -> 'off' is distinct from 'true'::jsonb
+$$;
+create or replace function public.rooms_fit() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare n int := public.rooms_in(new.data); had int := 0;
+begin
+  if n <= 6 then return new; end if;
+  select public.rooms_in(data) into had from public.site where world = new.world and id = new.id;
+  if n > coalesce(had, 0) and n > (case when public.is_pro((select owner from public.worlds where id = new.world)) then 20 else 6 end) then raise exception 'too many rooms'; end if;
+  return new;
+end $$;
+drop trigger if exists rooms_fit on public.site;
+create trigger rooms_fit before insert or update on public.site for each row when (new.id = 'scenes-private') execute function public.rooms_fit();
+revoke execute on function public.is_pro(uuid), public.my_plan(), public.ask_pro(text), public.set_plan(uuid, boolean), public.plan_list(), public.rooms_in(jsonb), public.rooms_fit() from public, anon, authenticated;
+grant execute on function public.my_plan(), public.ask_pro(text), public.set_plan(uuid, boolean), public.plan_list() to authenticated;
+
 -- ---------- AI allowance: what every member may spend of the admin's Anthropic credit in a month ----------
 -- In millionths of a US dollar; months start on the 1st, UTC. Only the server function (read-room) writes it: it takes an estimate
 -- before it asks the AI (ai_take: null when there is not enough left) and corrects it to the real cost afterwards (ai_settle).
@@ -585,7 +649,7 @@ create table if not exists public.ai_caps (member uuid primary key references pu
 alter table public.ai_caps enable row level security;
 revoke all on public.ai_caps from anon, authenticated;
 create or replace function public.ai_cap_of(p uuid) returns bigint
-language sql stable security definer set search_path = '' as $$ select coalesce((select cap from public.ai_caps where member = p), public.ai_cap()) $$;
+language sql stable security definer set search_path = '' as $$ select coalesce((select cap from public.ai_caps where member = p), case when public.is_pro(p) then 5000000 else public.ai_cap() end) $$; -- 5 dollars with Pro
 -- The admin sets the limit of one person, in dollars a month; null: the usual one again.
 create or replace function public.set_ai_cap(p uuid, dollars numeric) returns bigint
 language plpgsql security definer set search_path = '' as $$

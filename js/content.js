@@ -235,7 +235,13 @@ export async function saveSite(site) { if (C) return C.saveSite(clean(site)); wr
    `house` and `room`, and the garden, which comes ready-made. The address says which one is on show: ?s=<id>. */
 const askedScene = new URLSearchParams(location.search).get('s') || '';
 let scene = /^[a-z0-9]{4,16}$/.test(askedScene) ? askedScene : '';
-export const MAX_SCENES = 6;
+// How many rooms besides the first home, and whether another scene may be opened (js/plan.js). Whoever has more already keeps them.
+export const plan = () => C?.myPlan() || null;
+export const maxRooms = () => (plan()?.pro ? 20 : 6);
+export const moreScenes = () => !plan() || plan().pro;
+export async function askPro(why) { return cloud().askPro(why); }
+export async function planList() { return cloud().planList(); }
+export async function setPlan(id, live) { return cloud().setPlan(id, live); }
 export const sceneId = () => scene;
 export const useScene = (id) => { scene = id; };
 const inScene = (key, id) => (id ? `${key}:${id}` : key);
@@ -325,7 +331,7 @@ export async function restorePlace(id) {
   if (!x) { const { [id]: _, ...goneAt } = s.goneAt; return saveScenes({ ...bringBack(s, id), goneAt }); }
   const ids = [id]; // the floors that went at the same moment come back together
   for (let more = true; more;) { more = false; for (const y of s.list) if (y.off && y.gone && y.gone === x.gone && !ids.includes(y.id) && (ids.includes(y.on) || s.list.some((z) => ids.includes(z.id) && z.on === y.id))) { ids.push(y.id); more = true; } }
-  if (sceneCount(s) + ids.length > MAX_SCENES) throw new Error('full');
+  if (sceneCount(s) + ids.length > maxRooms()) throw new Error('full');
   const taken = x.on && s.list.some((y) => y.on === x.on && !y.off); // another floor was built there meanwhile: it becomes a scene of its own
   await saveScenes({ ...s, list: s.list.map((y) => { if (!ids.includes(y.id)) return y; const { off, gone, ...rest } = y; if (taken && y.on === x.on) delete rest.on; return rest; }) });
   if (x.on && !taken) await stairs(x.on, true).catch((e) => console.warn('stairs', e));

@@ -218,6 +218,21 @@ await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more'
   await put({ week: all, weekend: all, now: { act: 'out', text: '在外婆家', until: null } }); check('day: until taken back', (await now(C)).text === '在外婆家');
   const late = [{ at: '23:59', act: 'desk' }, { at: '23:58', act: 'garden' }]; await put({ week: late, weekend: late }); r = await now(C); check('day: before the first line the last one holds', ['desk', 'garden'].includes(r.act), r);
   await db.query(`delete from site where id = 'room:my-days'`); }
+// 免费版 and Pro 版: asked for by a member, given by the admin
+{ const v = async (u, sql) => { const q = await as(u, `select ${sql} v`); return q.err || q.rows[0].v; }, WC = (await db.query('select id from worlds where owner = $1', [C])).rows[0].id, cap = async () => (await v(C, 'ai_left()')).cap;
+  const rooms = (n, off = 0) => as(C, `insert into site (world, id, data) values ('${WC}', 'scenes-private', $1) on conflict (world, id) do update set data = excluded.data`, [{ list: [...Array(n + off)].map((_, i) => ({ id: 'room' + i, ...(i >= n ? { off: true } : {}) })) }]);
+  const kept = (await db.query(`select data from site where world = $1 and id = 'scenes-private'`, [WC])).rows[0]?.data;
+  await db.query('delete from ai_caps where member = $1', [C]);
+  r = await v(C, 'my_plan()'); check('plan: free at first', r.pro === false && r.asked === false, r); check('plan: the admin has Pro', (await v(A, 'my_plan()')).pro === true); check('plan: nobody', !(await v(null, 'my_plan()'))?.pro);
+  check('plan: 6 rooms', !(await rooms(6, 5)).err); check('plan: not 7', /too many rooms/.test((await rooms(7)).err)); check('plan: 2 dollars', (await cap()) === 2000000);
+  check('plan: not for oneself', /admin only/.test(await v(C, `set_plan('${C}', true)`)) && !!(await as(C, `insert into plans values ('${C}', true)`)).err && /admin only/.test(await v(C, 'plan_list()')) && !!(await as(C, `select is_pro('${C}')`)).err);
+  r = await v(C, `ask_pro('我想搭一条街')`); check('plan: asked', r.asked === true && r.pro === false, r); await v(C, `ask_pro('x')`);
+  r = (await as(A, `select text from feedback where page = 'pro'`)).rows; check('plan: one message for the admin', r.length === 1 && r[0].text.endsWith('搭一条街'), r); check('plan: the admin sees who', (await v(A, 'plan_list()'))[C].asked === true); check('plan: asking gives nothing', !!(await rooms(7)).err);
+  check('plan: given', (await v(A, `set_plan('${C}', true)`)) === true); r = await v(C, 'my_plan()'); check('plan: has it', r.pro === true && r.asked === false, r);
+  check('plan: 20 rooms', !(await rooms(20)).err && !!(await rooms(21)).err); check('plan: 5 dollars', (await cap()) === 5000000);
+  r = await v(C, 'inbox()'); check('plan: told', JSON.stringify(r).includes('Pro 版开通了'), r);
+  await v(A, `set_plan('${C}', false)`); check('plan: taken back, the rooms stay', (await v(C, 'my_plan()')).pro === false && !(await rooms(20)).err && !(await rooms(19)).err && !!(await rooms(20)).err);
+  await db.query(`delete from site where world = $1 and id = 'scenes-private'`, [WC]); if (kept) await db.query(`insert into site (world, id, data) values ($1, 'scenes-private', $2)`, [WC, kept]); await db.query(`delete from feedback where page = 'pro'`); }
 // live channels: who may listen, be here, speak
 { const hear = async (u, t) => (await as(u, `select live_open(realtime.topic()) v`, [], t)).rows?.[0].v === true && !(await as(u, 'select * from realtime.messages', [], t)).err;
   const put = async (u, t, e) => !(await as(u, `insert into realtime.messages (topic, extension) values ('x', '${e}')`, [], t)).err;

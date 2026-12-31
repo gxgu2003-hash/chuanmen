@@ -2,6 +2,7 @@
 // a room, to this scene or as a new one (setup.js: photos, words, by hand), and the room they are in opens its own small settings (name, who may see it, its place, delete).
 // The house itself, its garden and (in the cottage) the studio and the office are one page; every added room is a page of its own.
 // What is private is kept back by the database (supabase/schema.sql: scene_open), not only left out here.
+import { showPlan } from './plan.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { modal } from './login.js';
@@ -47,13 +48,14 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
 
   const sceneName = (g) => (g.name ? T(g.name) : T`场景 ${content.setsOf(scenes).findIndex((x) => x.id === g.id) + 1}`);
   function add() {
-    if (content.sceneCount(scenes) < content.MAX_SCENES) {
+    if (content.sceneCount(scenes) < content.maxRooms()) {
       if (!isOn('map')) return leave(content.sceneUrl('new', '', 'setup'));
       const go = (to) => () => { sessionStorage.setItem('cm-into', to); leave(content.sceneUrl('new', '', 'setup')); }, set = content.setOf(scenes, now);
       return void modal(h('h3', {}, '加一个房间'), h('div', { class: 'sc-set' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: go(set.id) }, '放在这个场景里'), h('p', { class: 'gate-small' }, '和现在的房间站在一起，一眼都能看到。'),
-        h('button', { type: 'button', class: 'pn-btn', onclick: go('new') }, '开一个新场景'), h('p', { class: 'gate-small' }, '另外一个地方，周围的风景也能不一样。')));
+        h('button', { type: 'button', class: 'pn-btn', onclick: content.moreScenes() ? go('new') : () => showPlan() }, content.moreScenes() ? '开一个新场景' : '开一个新场景（Pro 版）'), h('p', { class: 'gate-small' }, '另外一个地方，周围的风景也能不一样。')));
     }
-    toast(T`最多同时有 ${content.MAX_SCENES} 个新房间。先删掉一个不要的`, 5000);
+    const full = T`你的 ${content.maxRooms()} 个房间都用上了。先删掉一个不要的`;
+    if (!content.plan() || content.plan().pro) toast(full, 5000); else showPlan(full + T('，或者申请 Pro 版。'));
   }
 
   function settings(id) {
@@ -88,8 +90,8 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     draw();
     const plan = mayEdit() ? map?.() : null, sets = content.setsOf(scenes), mySet = content.setOf(scenes, id), room = scenes.list.find((x) => x.id === id);
     const swap = isOn('swap'), roomsIn = (g) => g.rooms.filter((x) => x !== id).map((x) => T(nameOf(x))).join(T('、')); // the first room too, and what else stands in each scene
-    const where = isOn('map') && mayEdit() && (own ? !own.page && !room.on : swap && id === 'home') ? h('select', { class: 'pn-input', 'aria-label': '在哪个场景', onchange: async () => { where.disabled = true; try { await moved(content.intoSet(scenes, id, where.value)); paint(); box.remove(); settings(id); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); where.disabled = false; } } },
-      ...sets.map((g) => h('option', { value: g.id, selected: g.id === mySet.id }, swap && g.id !== mySet.id ? T`${sceneName(g)}：${roomsIn(g)}` : sceneName(g))), mySet.rooms.length > 1 ? h('option', { value: 'new' }, '开一个新场景') : null) : null;
+    const where = isOn('map') && mayEdit() && (own ? !own.page && !room.on : swap && id === 'home') ? h('select', { class: 'pn-input', 'aria-label': '在哪个场景', onchange: async () => { if (where.value === 'new' && !content.moreScenes()) { where.value = mySet.id; return showPlan(); } where.disabled = true; try { await moved(content.intoSet(scenes, id, where.value)); paint(); box.remove(); settings(id); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); where.disabled = false; } } },
+      ...sets.map((g) => h('option', { value: g.id, selected: g.id === mySet.id }, swap && g.id !== mySet.id ? T`${sceneName(g)}：${roomsIn(g)}` : sceneName(g))), mySet.rooms.length > 1 ? h('option', { value: 'new' }, content.moreScenes() ? '开一个新场景' : '开一个新场景（Pro 版）') : null) : null;
     const called = isOn('map') && mayEdit() && sets.length > 1 ? h('input', { class: 'pn-input', maxlength: 24, value: sceneName(mySet), 'aria-label': '场景的名字', onchange: () => { const v = called.value.trim(); if (v && v !== sceneName(mySet)) save({ sets: content.withSet(scenes, mySet.id, { name: v }).sets }); else called.value = sceneName(mySet); } }) : null;
     // from the top: its name, what is in it, who sees it, where it stands, the guests; what is dangerous comes last
     const part = (head, ...kids) => { const l = kids.filter(Boolean); return l.length ? h('section', { class: 'sc-part' }, h('h4', {}, head), ...l) : null; };

@@ -1108,7 +1108,7 @@ const editor = createRoomEditor({
   },
   floors: content.isCloud() ? {
     above: () => floors.above, below: () => floors.below, name: placeName,
-    full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.MAX_SCENES ? '场景已经满了，先删掉一个不要的' : ''),
+    full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.maxRooms() ? '房间已经满了，先删掉一个不要的' : ''),
     go: (id) => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); },
     add: async () => {
       const all = await content.loadScenes(), id = 's' + Date.now().toString(36), { upstairs } = await import('./starter.js');
