@@ -116,7 +116,7 @@ async function makeRoom({ images, text, place }, onStep) {
   let plan;
   try { plan = (await askRoom({ step: 'room', place, images, text })).plan; } catch (e) { throw problem(e, !images); }
   if (!plan?.is_room || !Array.isArray(plan.items)) throw problem({ message: 'not_a_room' }, !images);
-  const room = layOut(place ? { ...plan, place } : plan); // what the owner said counts
+  const room = layOut(place ? { ...plan, place } : plan, true); // what the owner said counts
   onStep('build', 0, room);
   // the shapes: a few pieces per question, with only the photos they are in
   const todo = room.items.map((it, i) => ({ i, it })), groups = [];
@@ -137,7 +137,7 @@ async function makeRoom({ images, text, place }, onStep) {
 }
 
 /* ---------------- the room and where things stand ---------------- */
-// more: with what only somebody's own AI is asked for: inner walls, lofts and other floors → extra, the part of a layout that room.js draws
+// more: also inner walls, lofts and other floors → extra, the part of a layout that room.js draws
 export function layOut(plan, more = false) {
   const size = { w: r3(num(plan.w, 3.6, 2, 6)), l: r3(num(plan.l, 4.2, 2, 6)), h: r3(num(plan.h, 2.6, 2, 3.4)) };
   const mats = [], wallLen = (w) => (w === 'north' || w === 'south' ? size.w : size.l);
