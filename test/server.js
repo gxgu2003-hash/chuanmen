@@ -156,7 +156,8 @@ async function functions(req) {
         p('head', 'ball', [0.18, 0.17, 0.18], [0, 0.4, 0.2], '#d9a05b'), p('head', 'ball', [0.02, 0.02, 0.02], [0.04, 0.42, 0.285], '#222222'), p('head', 'ball', [0.02, 0.02, 0.02], [-0.04, 0.42, 0.285], '#222222'), p('tail', 'cylinder', [0.04, 0.18, 0.04], [0, 0.36, -0.24], '#f3e7d2')] }
       : { found: true, name: '蓝色水杯', animal: 'other', place: 'table', w: 0.12, h: 0.1, d: 0.09, parts: [p('body', 'cylinder', [0.08, 0.1, 0.08], [-0.02, 0.05, 0], '#3f7fc4'), p('body', 'box', [0.015, 0.06, 0.012], [0.05, 0.05, 0], '#3f7fc4'), p('body', 'box', [9, 9, 9], [40, 0, 0], 'red')] } });
   }
-  if (step === 'room') return json({ plan: { ...(await Bun.file(import.meta.dir + '/photo-plan.json').json()), ...(place === 'outdoor' ? { place, sides: { north: 'wall', east: 'rail', south: 'rail', west: 'fence' }, around: 'city' } : {}) } });
+  if (step === 'room') return json({ plan: { ...(await Bun.file(import.meta.dir + '/photo-plan.json').json()), ...(place === 'outdoor' ? { place, sides: { north: 'wall', east: 'rail', south: 'rail', west: 'fence' }, around: 'city' } : {}),
+    ...(/阁楼/.test(text || '') ? { h: 3.2, lofts: [{ height: 1.9, style: 'white', areas: [{ x0: 0, x1: 2.4, z0: 0, z1: 1.4 }], stairs: { way: 'right', x: 2, z: 1.4 } }], inner_walls: [{ from: [2.8, 0], to: [2.8, 1.5], half: true, openings: [] }], floor_areas: [{ x0: 2, x1: 4.1, z0: 2, z1: 3.6, kind: 'tiles', color: '#c8d3cf' }] } : {}) } });
   if (items.some((i) => i.type === 'plant')) return json({ error: 'api' }, 502); // one group fails: simple shapes stay
   return json({ pieces: items.map((it, index) => ({ index, parts: [
     { shape: 'box', size: [it.w, it.h * 0.6, it.d], at: [0, it.h * 0.3, 0], turn: [0, 0, 0], color: it.color, finish: 'matte' },
