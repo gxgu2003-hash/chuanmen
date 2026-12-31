@@ -4,7 +4,7 @@
 export const EN = {
   // account, gate, login
   '账号：{}': 'Account: {}', '还没取名字': 'No name yet', '回我的家': 'Go to my house', '我的小人': 'My character', '改名字': 'Change name', '改密码': 'Change password',
-  '重新搭这个场景': 'Rebuild this place', '重新搭我的小屋': 'Rebuild my house', '退出登录': 'Log out', 'AI 自动翻译': 'AI translation', '朋友写的外文会发给 AI 翻译': 'What friends write in Chinese is sent to AI to translate', '名字': 'Name', '保存': 'Save', '开始': 'Start',
+  '退出登录': 'Log out', 'AI 自动翻译': 'AI translation', '朋友写的外文会发给 AI 翻译': 'What friends write in Chinese is sent to AI to translate', '名字': 'Name', '保存': 'Save', '开始': 'Start',
   '房间和家具会换成新搭的。你写的内容、照片和便签都留着。最后点「住进去」之前，现在的样子不会变。': 'The room and the furniture will be replaced. Everything you wrote, your photos and your notes stay. Nothing changes until you press “Move in” at the end.',
   '没找到 {}，没读 {}': '{} not found, {} unread', '这一页不对外开放': 'This page is private', '这里是网站主人写东西的地方。想看作品，请回到小屋。': 'This is where the owner writes. To look around, go back to the house.',
   '回到小屋': 'Back to the house', '再试一次': 'Try again', '访客现在什么也看不到': 'Visitors cannot see anything right now', '{}的家今天不开门': '{}’s house is closed today',
@@ -815,6 +815,7 @@ export const EN = {
   '哪些东西能点': 'What can be opened',
   '点左下角的「{}」，能点开的东西会亮起来 10 秒。写着 new 的星星是这一天里新加的，点开看过就灭。': 'Tap “{}” below on the left: everything that opens lights up for 10 seconds. A star that says “new” came within the last day and goes out once you have opened it.',
   '能点什么': 'What opens?',
+  '点物品就能让 AI 改': 'Tap a thing and let the AI change it', '点开家里的东西，或者点椅子、床和普通家具，都有「让 AI 改这件」，直接写哪里要改。': 'Open a thing in your house, or tap a chair, a bed or plain furniture: “Let the AI change it” is right there. Just write what should be different.',
   '找找看': 'Look around', '左下角的「能点什么」改叫「找找看」。它和「新东西会亮星星」是一起的，那个发布了才看得到。': 'The button below on the left is now called “Look around”. It belongs to the stars and shows once those are published.',
   '指南小书': 'The guide is a little book', '头像下面多一本小书，点开就是指南。头像菜单里的「能做什么」就不再出现。': 'A little book lies under your picture and opens the guide. The line in the menu goes away.', '想知道这里能做什么？点右上角的小书': 'Want to know what you can do here? Tap the little book at the top right',
   '指南': 'Guide',

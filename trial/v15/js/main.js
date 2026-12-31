@@ -328,6 +328,7 @@ scene.add(avatar.group);
 let returnPose = null;
 const panel = createPanel({
   shut: (id) => content.isShut(scenes, id),
+  fix: (id) => { const it = isOn('aifix') && owner() && OBJECTS[id] && allPieces().find((x) => x.room.objectOf(x) === id && x.room.shown(x)); return it ? fixer(it) : null; },
   words: (id) => (isOn('words') && owner() && OBJECTS[id] && !/[~:]/.test(id) ? async ({ name, hint }) => { // only what is in this room
     const at = placeId, room = structuredClone((await content.loadRoom()) || {}), piece = OBJECTS[id].piece, key = piece ? id.slice(5) : '@' + id; if (at !== placeId) throw new Error('on the way');
     const now = { ...room.content?.[key], ...(name != null && (name || !piece) ? { [piece ? 'name' : 'title']: name } : {}), ...(hint != null ? { hint } : {}) };
@@ -533,7 +534,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
-  if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
+  if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); const it = !t && plainAt(e.clientX, e.clientY); if (it) return askSeat({ it, can: {} }, null, e); }
   act(t, e);
 });
 function act(t, e) {
@@ -559,6 +560,17 @@ function seatAt(x, y) {
   for (let it = pieceOf(hit.object); it; it = it.parent) { const can = people.seat(it); if (can) return { it, can, point: hit.point }; } // the pillow on the bed is the bed
   return null;
 }
+// What only stands there, for its owner: the AI can change it. A rug is floor to walk on.
+function plainAt(x, y) {
+  if (!isOn('aifix') || !atHome() || panel.isOpen() || closed) return null;
+  const it = pieceOf(pick(x, y, [world.root, studio.root, office.root])?.object); if (!it || !fixer(it)) return null;
+  return it.cat === 'wall' || it.room.boxOf(it).getSize(new THREE.Vector3()).y > 0.12 ? it : null;
+}
+// 让 AI 改这件, from outside 编辑房间: the editor opens with the words to write
+function fixer(it) {
+  const at = content.isMember() && editor.canFix(it) && Object.keys(editable).find((k) => editable[k].room.items.get(it.id) === it);
+  return at ? () => { panel.close(); returnPose = null; editor.start(data.room, at); editor.fix(it.id); } : null;
+}
 let seatPop = null;
 const dropSeat = () => { seatPop?.remove(); seatPop = null; };
 addEventListener('pointerdown', (e) => { if (seatPop && !seatPop.contains(e.target)) dropSeat(); }, true);
@@ -567,8 +579,9 @@ function askSeat({ it, can, point }, t, e) {
   let pressed = false; const b = (label, fn) => h('button', { type: 'button', onclick: (ev) => { if (ev.detail && !pressed) return; dropSeat(); fn(); } }, label);
   dropSeat();
   seatPop = h('div', { class: 'seat-pop', role: 'group', 'aria-label': T(it.name) },
-    can.here ? b('起来', () => people.up()) : null, b('坐下', () => people.rest(it, 'sit', point)), can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
-    t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
+    can.here ? b('起来', () => people.up()) : null, point ? b('坐下', () => people.rest(it, 'sit', point)) : null, can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
+    t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null,
+    isOn('aifix') && atHome() && fixer(it) ? b('让 AI 改这件', fixer(it)) : null);
   seatPop.addEventListener('pointerdown', () => { pressed = true; });
   document.body.append(seatPop); setHover(null);
   const w = seatPop.offsetWidth, tall = seatPop.offsetHeight;
