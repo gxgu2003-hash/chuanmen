@@ -16,6 +16,7 @@ import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { SIDE_STYLES } from './walls.js';
 import { AROUND } from './surroundings.js';
+import { myLands } from './lands.js';
 import { outdoor, BALCONY, defaultsOutside } from './starter.js';
 import { SIZES, WALLS, FLOORS, PIECES, pieceById, defaults, standardOpenings, makeHouse } from './starter.js';
 import { readRoom, readLook, readWish, roomFromWords, canRead, MAX_PHOTOS, MAX_WISH, MAX_NOTE } from './from-photos.js';
@@ -294,7 +295,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
         state.sides = v ? { ...BALCONY } : {}; if (!state.room) state.wanted = v ? defaultsOutside() : defaults(!!scene); change();
       }))),
         outdoor(state.sides) ? [h('p', { class: 'su-hint' }, '阳台、露台、院子都行。每一边单独选。'), ['north', 'west', 'east', 'south'].map((id) => h('div', { class: 'su-side' }, h('span', {}, SIDE_NAMES[id]), h('div', { class: 'su-chips' }, SIDE_STYLES.map(([s, n]) => chip(n, (state.sides[id] || 'wall') === s, () => { state.sides = { ...BALCONY, ...state.sides, [id]: s }; change(); })))))] : null,
-        h('h3', {}, '周围是什么'), h('div', { class: 'su-chips' }, AROUND.map(([id, n]) => chip(n, state.around === id, () => { state.around = id; change(); })))],
+        h('h3', {}, '周围是什么'), h('div', { class: 'su-chips' }, [...AROUND, ...myLands()].map(([id, n]) => chip(n, state.around === id, () => { state.around = id; change(); })))],
       颜色: () => [h('h3', {}, '墙'), h('div', { class: 'su-swatches' }, WALLS.map((c, i) => swatch(c, state.look.wall, T`墙的颜色 ${i + 1}`, () => look({ wall: c }))), own(state.look.wall, (c) => look({ wall: c }))),
         h('h3', {}, '地板'), h('div', { class: 'su-swatches' }, FLOORS.map((f, i) => swatch(f, state.look.floor, T`地板 ${i + 1}`, () => look({ floor: f }))), own(state.look.floor.color || state.look.floor, (c) => look({ floor: state.look.floor.kind ? { ...state.look.floor, color: c } : c })))],
       家具: () => [

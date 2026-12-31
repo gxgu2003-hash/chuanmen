@@ -14,6 +14,7 @@ import { loftOf, toPiece, inRoom, onEdge, bestStairs, stairPlan, parts, tidy, ar
 import { cleanInner, lengthOf, MAX_INNER } from './inner.js';
 import { cleanAreas, MAX_AREAS } from './floor-areas.js';
 import { isAround } from './surroundings.js';
+import { cleanLand } from './lands.js';
 
 export const MAX_PHOTOS = 8;
 const SAY = {
@@ -29,7 +30,7 @@ const toImages = async (files, max, quality) => { const out = []; for (const f o
 // Asks a small model: almost free, so a wrong guess is found before the real work is paid for.
 export const MAX_NOTE = 600;
 export async function readLook({ files = [], text = '' }, what, place = '') {
-  const note = text.trim().slice(0, MAX_NOTE), room = what === 'room', say = files.length ? SAY_THING : SAY_SAID;
+  const note = text.trim().slice(0, what === 'land' ? 600 : MAX_NOTE), room = what === 'room', say = files.length ? SAY_THING : SAY_SAID;
   let images, l;
   try { images = await toImages(files.slice(0, room ? MAX_PHOTOS : MAX_THING_PHOTOS), room ? 1568 : 1280, 0.8); } catch { throw room ? problem({ message: 'bad_image' }) : new Error(T(SAY_THING.bad_image)); }
   try { l = (await askRoom({ step: 'look', what, place, ...(images.length ? { images } : {}), ...(note ? { text: note } : {}) })).look; } catch (e) { throw !room && say[e?.message] ? new Error(say[e.message]) : problem(e); }
@@ -37,7 +38,7 @@ export async function readLook({ files = [], text = '' }, what, place = '') {
   if (!l?.found || !description) throw room ? problem({ message: 'not_a_room' }) : unclear(what, !files.length);
   return { name: String(l.name || '').trim().slice(0, 24), description };
 }
-const unclear = (what, words) => new Error(what === 'pet' ? (words ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里'))
+const unclear = (what, words) => new Error(what === 'land' ? (words ? T('没看懂是什么地方，说说那里有什么：山、海、街道、什么树') : T('没看清是什么风景。拍远一点，把周围都拍进来')) : what === 'pet' ? (words ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里'))
   : words ? T('没看懂要做什么，说说它是什么东西、长什么样') : T('没看清要做哪件东西。让它占满画面，再拍一张'));
 
 // One thing, or one animal, from one to three photos, a description, or both → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
@@ -48,6 +49,7 @@ export async function readThing({ files = [], text = '' }, what = 'item') {
   const said = text.trim().slice(0, 600), say = files.length ? SAY_THING : SAY_SAID;
   let t, images;
   try { images = await toImages(files.slice(0, MAX_THING_PHOTOS), 1280, 0.82); } catch { throw new Error(SAY_THING.bad_image); }
+  if (what === 'land') { try { t = (await askRoom({ step: 'land', ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).land; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); } return landFrom(t, !files.length); }
   try { t = (await askRoom({ step: 'thing', what, ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
   return thingOf(t, what, !files.length);
 }
@@ -63,6 +65,16 @@ export function thingOf(t, what, words) {
   const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats);
   if (!parts.length) throw unclear(what, words);
   return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}) } };
+}
+// What lies around, checked → one for lands.js, without an id. A model that has no shape that fits is left out.
+export function landFrom(t, words) {
+  const pieces = (t?.found && Array.isArray(t.pieces) ? t.pieces : []).slice(0, 10).flatMap((p) => {
+    const dim = [p?.w, p?.h, p?.d].map((v) => r3(num(v, 1, 0.05, 40))), mats = [], parts = cleanParts((Array.isArray(p?.parts) ? p.parts : []).slice(0, 14), dim, mats).map((x) => (x.g[0] === 'c' && x.g[1] < 0.5 ? { ...x, g: ['c', 0, 0.5, 1, 9] } : x));
+    return parts.length ? [{ mats, parts, side: p.side, on: p.on, count: p.count, near: p.near, far: p.far, up: p.up, small: p.small, big: p.big, any: p.turned === 'any', w: Math.max(dim[0], dim[2]), h: dim[1] }] : [];
+  });
+  if (!pieces.length) throw unclear('land', words);
+  const { id: _, ...land } = cleanLand({ id: 'own-new0', name: String(t.name || '').trim(), ground: t.ground, flats: t.flats, pieces });
+  return land;
 }
 // The shapes and what of them moves (motion.js). A shape that does not fit is left out, so the numbers of the others change.
 export function cleanMoving(list, moves, dim, mats) {
