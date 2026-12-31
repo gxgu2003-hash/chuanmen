@@ -13,9 +13,12 @@ import { createPeople } from './people.js';
 import { GHOST } from './avatar.js';
 import { KINDS } from './furniture.js';
 import { buildPlaza, REACH, CENTER, FIXED, PLACEABLE } from './plaza-place.js';
-import { createCards, KIND_NAMES, why } from './plaza-cards.js';
+import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
+import { createTrade } from './plaza-trade.js';
+import { createPolaroid } from './polaroid.js';
+import { strangerCard, when, isNow } from './plaza-event.js';
 
-const $ = (s) => document.querySelector(s), EVERY = 30000, MAX_THINGS = 3;
+const $ = (s) => document.querySelector(s), EVERY = 30000, MAX_THINGS = 3, asked = new URLSearchParams(location.search).get('e')?.trim().slice(0, 24) || ''; // the link of an event
 applyDom(); $('.hud-nav').append(langButton());
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.offsetHeight) + 'px')).observe($('.hud-top'));
 const say = (...kids) => { $('#loading').classList.add('done'); document.body.append(h('div', { class: 'gate' }, h('div', { class: 'gate-card' }, ...kids))); };
@@ -25,7 +28,8 @@ content.ready.then(begin).catch((e) => { console.warn(e); say(h('h1', {}, '广�
 
 async function begin() {
   const { me } = content.account();
-  if (!me || !isOn('plaza')) return location.replace('index.html'); // strangers log in there first
+  if (!isOn('plaza')) return location.replace('index.html');
+  if (!me) return asked ? strangerCard(await content.eventCard(asked), asked, say) : location.replace('index.html'); // strangers log in there first
   mountAccount($('#account')); import('./clicks.js').then((m) => m.startClicks());
   let state; try { state = await content.plaza('me'); } catch (e) {
     if (!/find the function|does not exist/i.test(e.message)) throw e;
@@ -60,39 +64,50 @@ async function open(me, state) {
 
   /* ---------- the people ---------- */
   let folk = null, placing = null;
+  const events = () => all.things.filter((t) => t.event && !t.gone && !t.old && isNow(t.event)), beside = (t, p, d) => !!p && Math.hypot(p.x - t.x, p.z - t.z) < d;
+  const hush = (u) => !!u && events().some((t) => t.event.out.includes(u) && beside(t, folk?.where(), 9)); // the host sent them away: nobody at the event hears them
+  const draw = () => { const was = layer.style.display; layer.style.display = 'none'; renderer.render(scene, camera); layer.style.display = was; }, skyNow = () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; };
+  const polaroid = createPolaroid({ canvas, draw, sky: skyNow, hang: null, where: () => ({ world: 'plaza', who: '', scene: '', place: T('广场') }) });
+  const picture = (g, w, l) => { // for a poster: the square as one sees it when coming in, whatever the screen
+    const [a, b] = skyNow(), f = g.createLinearGradient(0, 0, 0, l), cam = new THREE.PerspectiveCamera(52, w / l, 0.1, 160); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, w, l);
+    cam.position.set(0.3, 3.3, 12.1); cam.lookAt(0, 2.4, 0); place.whole(true); renderer.setSize(w, l, false); renderer.render(scene, cam); g.drawImage(canvas, 0, 0, w, l); place.whole(false); resize(); renderer.render(scene, camera);
+  };
   const nobody = { group: new THREE.Group() }; nobody.group.visible = false;
-  folk = createPeople({ scene, camera, canvas, controls, nameOf: () => '', avatar: nobody, look: look || GHOST, settle() {}, paused: () => !!placing, flyTo: (t, p) => { controls.target.copy(t); camera.position.copy(p); last = null; },
+  folk = createPeople({ scene, camera, canvas, controls, nameOf: () => '', avatar: nobody, look: look || GHOST, settle() {}, paused: () => !!placing || polaroid.isOpen(), hush, shoot: () => polaroid.open(), flyTo: (t, p) => { controls.target.copy(t); camera.position.copy(p); last = null; },
     at: { world: place.world, place: 'square', shut: false, cap: 60, common: 'plaza', pace: 2.3, hide: (u) => all.blocked.includes(u) } });
   const name = (u) => (u === me.id ? me.name : content.houses().find((w) => w.owner === u)?.name) || T('一位成员');
 
   /* ---------- what is in the plaza ---------- */
   let mark = state.mark;
-  const live = () => all.things.filter((t) => t.place === 'square' && !t.gone);
+  const live = () => all.things.filter((t) => t.place === 'square' && !t.gone && !t.old);
   function paint() {
-    place.setThings(live()); folk.changed(); tags();
+    place.setThings(live()); place.setTree(all.things.filter((t) => t.place === 'tree' && !t.gone)); folk.changed(); tags();
+    const offers = all.offers || []; place.boards.trade.write(T('以物换物'), offers.length ? offers : [T('拿一样出来，'), T('看看别人用什么换')]);
     const here = content.houses().filter((w) => w.name), give = all.things.filter((t) => t.place === 'give' && !t.gone && !t.old).reverse(), news = all.things.filter((t) => t.place === 'center' && !t.gone).reverse();
     place.boards.people.write(T('社区成员'), here.length > 5 ? [...here.slice(-4).reverse().map((w) => w.name), T`一共 ${here.length} 位`] : here.map((w) => w.name));
     place.boards.give.write('Give & Gain', give.length ? give.map((t) => (t.title ? T`能给：${t.title}` : T`想要：${t.text}`)) : [T('写下你能给什么'), T('也写下你想要什么')]);
     place.boards.center.write(T('社区公告'), news.length ? news.map((t) => t.title) : [T('现在还没有公告。')]);
   }
   async function reload() { all = await content.plaza('all'); paint(); }
-  const unread = (n) => { const i = $('#bar i'); if (i) { i.textContent = n; i.hidden = !n; } };
+  const unread = (n) => { const i = $('#bar .pz-mail'); if (i) { i.textContent = n; i.hidden = !n; } };
   async function check() {
-    try { const m = await content.plaza('me'); if (!m.in) return location.reload(); unread(m.unread); if (m.mark !== mark) { mark = m.mark; await reload(); } } catch (e) { console.warn('plaza', e); }
+    try { const m = await content.plaza('me'); if (!m.in) return location.reload(); unread(m.unread); waiting(m.trade); if (m.mark !== mark) { mark = m.mark; await reload(); } } catch (e) { console.warn('plaza', e); }
   }
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
-  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), move: (t) => startPlacing(t), again: () => folk.again(), unread: check,
+  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), picture, move: (t) => startPlacing(t), again: () => folk.again(), unread: check,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });
-  const OPENS = { people: cards.members, give: cards.give, center: cards.center };
+  const trade = createTrade(cards, { me: me.id, admin: content.isAdmin(), name, reload, unread: check });
+  const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.tree(), trade: trade.board };
+  let tradeTag = null, waits = 0; const waiting = (n) => { waits = n || 0; if (tradeTag) { tradeTag.textContent = waits; tradeTag.hidden = !waits; } };
 
   /* ---------- small labels over what can be opened ---------- */
   const layer = h('div', { class: 'pz-tags' }), labels = []; document.body.append(layer);
   function tags() {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
-    add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
-    for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, t.title || T(KIND_NAMES[t.kind]), 9, () => cards.thing(t)); }
+    add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(0, 1.75, 1.3, 'fixed', '大树', 99, () => cards.tree()); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
+    for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event ? 14 : 9, () => cards.thing(t)); }
   }
   const v = new THREE.Vector3();
   function showTags() {
@@ -123,7 +138,7 @@ async function open(me, state) {
     aim(e); if (placing) { const p = ray.ray.intersectPlane(flat, v); if (p) putAt(p.x, p.z); return; }
     const hit = ray.intersectObject(place.root, true).find((x) => visible(x.object) && !(x.object.material.transparent && x.object.material.opacity < 0.9)), who = folk.touched(ray);
     if (who && (!hit || who.distance < hit.distance + 0.05)) return who.u ? cards.person(who.u) : null;
-    if (!hit) return; const it = itemOf(hit.object);
+    if (!hit) return; for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.tree(n.userData.card); const it = itemOf(hit.object);
     if (it?.hot) return OPENS[it.hot]();
     const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && (t.kind || t.by === me.id)) return cards.thing(t);
     if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
@@ -150,14 +165,15 @@ async function open(me, state) {
   }
   async function finish() {
     if (!placing?.ok) return; const { t, g, r } = placing, n = { ...t, place: 'square', x: g.position.x, z: g.position.z, r: Math.atan2(Math.sin(r), Math.cos(r)) };
-    if (t.id) { okay.disabled = true; try { await content.plaza('put', { t: { id: n.id, place: n.place, x: n.x, z: n.z, r: n.r, piece: n.piece, kind: n.kind, title: n.title, text: n.text, link: n.link } }); await reload(); stopPlacing(); toast('挪好了'); } catch (e) { toast(why(e), 4500); okay.disabled = false; } return; }
+    if (t.id) { okay.disabled = true; try { await content.plaza('put', { t: saved(n) }); await reload(); stopPlacing(); toast('挪好了'); } catch (e) { toast(why(e), 4500); okay.disabled = false; } return; }
     bar.hidden = true; cards.edit(n, (saved) => { stopPlacing(); if (saved) toast('放好了，大家都看得到', 3500); });
   }
   // What I have here, what I took away in the last days, and what can be put up
   async function mine() {
-    const here = live().filter((t) => t.by === me.id), gone = all.things.filter((t) => t.gone && t.by === me.id), full = here.length >= MAX_THINGS, label = (t) => t.title || T(t.piece?.kind === 'board' ? '留言板' : t.piece?.name || KINDS[t.piece?.kind]?.name || (t.place === 'give' ? 'Give & Gain' : '物品'));
+    const here = live().filter((t) => t.by === me.id), past = all.things.filter((t) => t.old && t.event && t.by === me.id), gone = all.things.filter((t) => t.gone && t.by === me.id), full = here.length >= MAX_THINGS, label = (t) => t.title || T(t.place === 'tree' ? '树上的卡片' : t.piece?.kind === 'board' ? '留言板' : t.piece?.name || KINDS[t.piece?.kind]?.name || (t.place === 'give' ? 'Give & Gain' : '物品'));
     const body = cards.open('放东西', h('p', { class: 'pz-note' }, T`每人能放 ${MAX_THINGS} 样，你放了 ${here.length} 样。`),
       here.length ? h('div', { class: 'pz-list' }, here.map((t) => h('button', { type: 'button', class: 'pz-row', 'data-tap': '我放在广场的东西', onclick: () => cards.thing(t) }, cards.own(label(t)), h('em', {}, t.kind ? KIND_NAMES[t.kind] : '只是摆着')))) : null);
+    if (past.length) body.append(h('p', { class: 'pz-note' }, '办完的活动，改个时间就能再办'), h('div', { class: 'pz-list' }, past.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t)), cards.btn('再办一次', () => cards.edit({ ...t, event: null }, (n) => { if (n) toast('又放上去了', 3000); }))))));
     if (gone.length) body.append(h('p', { class: 'pz-note' }, '最近拿走的，留 7 天'), h('div', { class: 'pz-list' }, gone.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t) || t.text), cards.btn('放回去', async (e) => { const b = e.currentTarget; b.disabled = true; try { await content.plaza('gone', { i: t.id, away: false }); await reload(); mine(); } catch (x) { b.disabled = false; toast(why(x), 4500); } })))));
     if (full) return void body.append(h('p', {}, '放满了。拿走一样，就能换新的。'));
     const { pictures } = await import('./gift.js'), pics = pictures(), grid = (list) => h('div', { class: 'gf-things' }, list), pick = (piece, name, src) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => startPlacing({ piece }) }, h('img', { src, alt: '' }), cards.own(name));
@@ -185,7 +201,9 @@ async function open(me, state) {
     svg.addEventListener('click', (e) => { const m = svg.getScreenCTM().inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); cards.shut(); folk.goTo(p.x, p.y); });
     const body = cards.open('地图', h('p', { class: 'pz-note' }, '点一个地方，小人就走过去。'), h('div', { class: 'pz-map' }, svg)); paintDots(); const timer = setInterval(() => (body.isConnected ? paintDots() : clearInterval(timer)), 700);
   }
-  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西'))); $('#bar').hidden = false; unread(state.unread);
+  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { class: 'pz-mail', hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西'))); $('#bar').hidden = false; unread(state.unread); waiting(state.trade);
+  // Whoever a host sent away does not stand at the event
+  setInterval(() => { const p = folk.where(), t = p && events().find((x) => x.event.out.includes(me.id) && beside(x, p, 5)); if (!t || placing) return; const a = Math.atan2(p.x - t.x, p.z - t.z), go = [0, 0.6, -0.6, 1.2, -1.2, 2, -2, Math.PI].map((d) => [t.x + Math.sin(a + d) * 7.5, t.z + Math.cos(a + d) * 7.5]).find(([x, z]) => Math.hypot(x, z) < REACH - 1 && folk.floor().open(x, z, 0)); if (folk.seeing()) folk.leave(); folk.voice.quiet(); if (go) folk.goTo(...go); toast(T`「${t.title}」的主办人请你先离开`, 5000); }, 4000);
 
   /* ---------- every moment ---------- */
   let last = null, before = performance.now();
@@ -198,6 +216,8 @@ async function open(me, state) {
     renderer.render(scene, camera);
   }
   window.__pz = { folk, place, camera, controls, renderer, all: () => all }; // for tests
+  if (asked) { const card = await content.eventCard(asked).catch(() => null), t = all.things.find((x) => x.id === card?.id); history.replaceState(null, '', 'plaza.html'); if (t) { cards.thing(t); setTimeout(() => folk.goTo(t.x, t.z + 1.4), 2500); } else toast('这个活动结束了', 4000); }
+  else if (state.soon?.length) setTimeout(() => toast(T`快开始了：「${state.soon[0].title}」${when({ starts: state.soon[0].starts }, { month: undefined, day: undefined })}`, 7000), 3500);
   paint(); requestAnimationFrame(frame); $('#loading').classList.add('done');
   if (!look) setTimeout(() => toast('你还没有打扮小人，现在是透明的。点自己可以换个样子', 6000), 2500);
 }

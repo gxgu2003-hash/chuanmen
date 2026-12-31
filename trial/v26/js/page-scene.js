@@ -6,7 +6,7 @@ import { T, applyDom, isEn, setLang, t } from './i18n.js';
 import { modal } from './login.js';
 import { mountAccount } from './account.js';
 import { mountGuest } from './guest.js';
-import { showNeighbours } from './neighbours.js';
+import { showNeighbours, plazaNews } from './neighbours.js';
 import { createSceneBar } from './scenes.js';
 import { createHere } from './here.js';
 import { goLive } from './live.js';
@@ -28,7 +28,7 @@ export async function showPage({ house, scenes }) {
   $('#whose').textContent = t('whose', content.ownerName(), mine);
   $('#lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
   if (content.isGuest()) mountGuest($('#account'), $('#nav-own')); else mountAccount($('#account'));
-  $('#nav-visit').hidden = content.isGuest(); $('#nav-visit').addEventListener('click', showNeighbours);
+  $('#nav-visit').hidden = content.isGuest(); $('#nav-visit').addEventListener('click', showNeighbours); plazaNews($('#nav-visit i'));
   if (content.needsHouse() && !mine) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => leave('index.html')); }
   createSceneBar($('#scenes'), { scenes: scenes || { list: [], hidden: [], goneAt: {} }, ok: !!scenes, go: () => {} }).paint(id, content.isOwner());
   if (!mine) $('#scene').append(h('p', { class: 'pg-note' }, T`这是${content.ownerName()}自己做的页面，别在里面输入密码`));

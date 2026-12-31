@@ -9,7 +9,7 @@ import { T } from './i18n.js';
 
 export const REACH = 16;                                      // how far from the tree one can walk
 export const CENTER = { x0: -4.6, x1: 4.6, z0: -14, z1: -7.4 }; // the community center; schema.sql (plaza_put) keeps it free, too
-export const FIXED = { people: [-3.5, 3.4], give: [3.5, 3.4] };
+export const FIXED = { people: [-3.5, 3.4], give: [3.5, 3.4], trade: [7.2, -1.9] };
 const TREE = 1.05, num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 export const PLACEABLE = Object.keys(KINDS).filter((k) => !['stairs', 'loft'].includes(k)); // furniture that can stand here
 
@@ -68,14 +68,31 @@ export function buildPlaza(scene) {
     C(p, TREE, TREE + 0.1, 0.3, '#a98d6a', 0, 0, 0, 24); C(p, TREE - 0.14, TREE - 0.14, 0.04, '#6b5138', 0, 0.28, 0, 24);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + 0.3, k = B(p, 0.22, 0.42, 0.5, '#6f4e3b', Math.sin(a) * 0.5, 0.28, Math.cos(a) * 0.5, 0.08); k.rotation.y = a; k.rotation.x = 0.35; }
     C(p, 0.42, 0.6, 1.5, '#7a5640', 0, 0.3, 0, 10); C(p, 0.36, 0.43, 1.6, '#74513c', 0.05, 1.75, 0, 10);
-  });
+  }, { hot: 'tree' });
   const crown = group(root), hang = group(root); { // stands on nothing the floor plan knows, so one can walk below it
     const leaf = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, transparent: true, opacity: 1 }), LEAVES = ['#6d8a45', '#5c7a3e', '#8a9c55', '#7d9450'].map(leaf), wood = leaf('#74513c');
     for (let i = 0; i < 5; i++) { const a = i * 1.257, b = C(crown, 0.1, 0.2, 2.1, wood, Math.sin(a) * 0.72, 2.9, Math.cos(a) * 0.72, 7); b.rotation.set(Math.cos(a) * 0.75, 0, -Math.sin(a) * 0.75); }
     const parts = [[0, 6.3, 0, 1.75]]; for (let i = 0; i < 7; i++) { const a = i * 0.898; parts.push([Math.sin(a) * 2.1, 4.9 + (i % 2) * 0.55, Math.cos(a) * 2.1, 1.35 + (i % 3) * 0.16]); }
     parts.forEach(([x, y, z, s], i) => { S(crown, s, LEAVES[i % 4], x, y, z, 1).rotation.set(i, i * 2, 0); });
     crown.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-    for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.3, d = 2.2 + (i % 2) * 0.55, y = 2.75 + (i % 3) * 0.24; C(hang, 0.008, 0.008, 4.4 - y, '#5b4031', Math.sin(a) * d, y, Math.cos(a) * d, 4); lantern(hang, Math.sin(a) * d, y, Math.cos(a) * d); }
+    crown.userData.card = 'all'; for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.3, d = 2.2 + (i % 2) * 0.55, y = 2.75 + (i % 3) * 0.24; C(hang, 0.008, 0.008, 4.4 - y, '#5b4031', Math.sin(a) * d, y, Math.cos(a) * d, 4); lantern(hang, Math.sin(a) * d, y, Math.cos(a) * d); }
+  }
+  /* what people hung on it: a card each, on a string, turned to all sides */
+  const cards = group(root), CARD = [0.36, 0.44], HANGS = 30; let carded = '';
+  const cardFace = (t) => {
+    const map = canvasTex(288, 352, (g, w, l) => { g.fillStyle = '#fffaf0'; g.fillRect(0, 0, w, l); }), g = map.image.getContext('2d'), photo = /^data:image\/jpeg;base64,/.test(t.piece?.photo || '') ? t.piece.photo : '';
+    const write = (top, size, most) => { g.fillStyle = '#4a4058'; g.font = `${size}px ${FONT}`; g.textBaseline = 'top'; let s = [...String(t.text || '').replace(/\s+/g, ' ')], y = top; for (let n = 0; n < most && s.length; n++) { let k = 1; while (k <= s.length && g.measureText(s.slice(0, k).join('')).width < 246) k++; k = Math.max(1, k - 1); g.fillText(s.slice(0, k).join('') + (n === most - 1 && k < s.length ? '…' : ''), 20, y); s = s.slice(k); y += size * 1.35; } };
+    if (photo) { const img = new Image(); img.onload = () => { g.drawImage(img, 18, 18, 252, 252); write(286, 30, 1); map.needsUpdate = true; }; img.src = photo; } else { g.fillStyle = ['#f2c98a', '#bcd39a', '#cdbfe6', '#f0b7a0'][String(t.id).charCodeAt(0) % 4]; g.fillRect(0, 0, 288, 22); write(48, 36, 6); }
+    return map;
+  };
+  function setTree(list) { // the newest ones; the rest is in the list that opens
+    const as = list.map((t) => t.id).join(); if (as === carded) return; carded = as;
+    cards.traverse((o) => { if (o.isMesh) { o.material.map?.dispose(); if (o.userData.own) { o.material.dispose(); o.geometry.dispose(); } } }); cards.clear();
+    list.slice(-HANGS).forEach((t, i) => {
+      const a = i * 2.4 + 0.5, d = 1.55 + (i % 3) * 0.55, y = 1.72 + ((i * 7) % 4) * 0.2, x = Math.sin(a) * d, z = Math.cos(a) * d, g = group(cards, x, y, z, a); g.userData.card = t.id;
+      C(g, 0.006, 0.006, 4.3 - y - CARD[1], '#5b4031', 0, CARD[1], 0, 4); const m = new THREE.MeshStandardMaterial({ map: cardFace(t), roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.22 }); m.emissiveMap = m.map;
+      for (const s of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(...CARD), m); f.position.set(0, CARD[1] / 2, s ? -0.004 : 0.004); f.rotation.y = s; f.userData.own = true; g.add(f); }
+    });
   }
   const bench = (p) => { for (const x of [-0.6, 0.6]) B(p, 0.1, 0.4, 0.4, '#5b4031', x, 0, 0, 0.02); for (const z of [-0.14, 0.02, 0.18]) B(p, 1.5, 0.05, 0.13, '#b9824f', 0, 0.4, z, 0.015); for (const y of [0.6, 0.76]) B(p, 1.5, 0.11, 0.05, '#b9824f', 0, y, -0.24, 0.015); for (const x of [-0.6, 0.6]) B(p, 0.07, 0.5, 0.06, '#5b4031', x, 0.4, -0.21, 0.02); };
   for (const [i, a] of [Math.PI * 0.5, -Math.PI * 0.5, Math.PI * 0.78, -Math.PI * 0.78].entries()) item('bench' + i, '长椅', Math.sin(a) * 3.3, Math.cos(a) * 3.3, a, bench);
@@ -84,6 +101,11 @@ export function buildPlaza(scene) {
   const boards = {};
   item('people', '社区成员板', ...FIXED.people, 0.3, (p) => { boards.people = board(p, 2.3, '#f2c98a'); }, { hot: 'people' });
   item('give', 'Give & Gain 板', ...FIXED.give, -0.3, (p) => { boards.give = board(p, 2.3, '#bcd39a'); }, { hot: 'give' });
+  item('trade', '以物换物', ...FIXED.trade, -0.62, (p) => { // a stand with an awning
+    B(p, 2.3, 0.75, 0.6, '#b9824f', 0, 0, 0.35, 0.03); B(p, 2.42, 0.06, 0.72, '#d9b183', 0, 0.75, 0.35, 0.02); for (const x of [-1.15, 1.15]) for (const z of [0, 0.75]) B(p, 0.07, 2.35, 0.07, '#7a5436', x, 0, z, 0.01);
+    for (let i = 0; i < 7; i++) { const s = B(p, 0.36, 0.04, 1.15, i % 2 ? '#fbf3e2' : '#c8553d', -1.08 + i * 0.36, 2.35, 0.42, 0.01); s.rotation.x = 0.24; }
+    boards.trade = board(p, 2, '#c9b28a', 1); B(p, 0.26, 0.2, 0.26, '#7a9a6a', -0.75, 0.81, 0.35, 0.02); C(p, 0.09, 0.12, 0.26, '#c8553d', -0.35, 0.81, 0.4, 12); B(p, 0.34, 0.26, 0.24, '#8d78c9', 0.7, 0.81, 0.32, 0.02); S(p, 0.12, '#e9b04a', 0.25, 0.93, 0.4, 1);
+  }, { hot: 'trade' });
 
   /* ---------- the community center ---------- */
   const K = CENTER, cx = 0, w = K.x1 - K.x0, d = K.z1 - K.z0, cz = (K.z0 + K.z1) / 2, H = 2.7, WALL = '#f3e3c6', DOOR = [w / 2 - 1.1, w / 2 + 1.1];
@@ -158,5 +180,7 @@ export function buildPlaza(scene) {
     const want = near ? 0.13 : 1; if (Math.abs(want - thin) < 0.01) return; thin += (want - thin) * Math.min(1, dt * 6); hang.visible = thin > 0.6;
     crown.traverse((o) => { if (o.isMesh) { o.material.opacity = thin; o.material.depthWrite = thin > 0.6; } });
   }
-  return { root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, shape, free, step, boxOf };
+  // For a picture: the crown is there, whatever stands before it
+  const whole = (on) => { crown.traverse((o) => { if (o.isMesh) { o.material.opacity = on ? 1 : thin; o.material.depthWrite = on || thin > 0.6; } }); hang.visible = on || thin > 0.6; if (on) roof.visible = front.visible = true; };
+  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, setTree, shape, free, step, boxOf };
 }

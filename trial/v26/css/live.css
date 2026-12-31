@@ -46,3 +46,7 @@ body.at-page :is(.status, .owner-bar, .clock, #nav-inbox, [data-open], #nav-mind
 @media (hover: hover) { .seat-pop button:hover { background: var(--accent); color: var(--accent-ink); } } /* on a phone nothing looks chosen before it is tapped */
 @keyframes seat-pop { from { opacity: 0; transform: translateY(6px) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .seat-pop { animation: none; } }
+/* 开麦 (voice.js) */
+.hr-mic.on { background: var(--danger); color: #fff; }
+.hr-heard { display: flex; align-items: center; gap: 9px; max-width: 100%; box-sizing: border-box; padding: 4px 5px 4px 14px; border-radius: 22px; background: var(--card); color: var(--ink); box-shadow: 0 3px 14px rgba(43, 36, 64, .25); } .hr-heard span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hr-heard i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); } .hr-heard.on i { background: var(--ok); }
+.hr-ear { flex: none; min-height: 36px; padding: 0 15px; border: 0; border-radius: 18px; background: var(--accent); color: var(--accent-ink); font: 700 14px var(--font-body); cursor: pointer; } .hr-heard.on .hr-ear { background: var(--bg); color: var(--ink); }
