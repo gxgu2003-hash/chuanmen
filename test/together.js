@@ -1,5 +1,5 @@
 // Rooms put together on the map: the numbers. bun test/together.js
-import { arrange, settle, linksAt, placeOf, floorOf, touching } from '../js/together.js';
+import { arrange, stand, settle, linksAt, placeOf, floorOf, touching } from '../js/together.js';
 import { housePlan } from '../js/house.js';
 import { planOf } from '../js/own-room.js';
 let bad = 0, n = 0; const check = (what, ok, more = '') => { n++; if (!ok) { bad++; console.log('✗', what, more); } };
@@ -23,6 +23,15 @@ let joined = 0; for (let i = 0; i < 600; i++) { // let go anywhere: never on top
   for (const l of links) check('the same again', !!touching(P.get(l.a), again.get(l.a), P.get(l.b), again.get(l.b)), JSON.stringify(l));
 }
 check('rooms do get joined', joined > 300, joined);
-{ const apart = arrange(P, []), h = apart.get('home'), n = settle(P, apart, 'cccc', { x: h.x + 5.2, z: h.z, r: 0 }), l = linksAt(P, n); check('the others make room', l.length === 1 && l[0].b === 'cccc' && Math.abs(l[0].shift) < 1.1, JSON.stringify(l)); }
+{ // a scene: everything has its place, and moving one room leaves the others where they are
+  const L = [{ a: 'home', as: 'east', b: 'aaaa', bs: 'west', shift: 0 }], one = stand(P, L), boxes = (s, a) => floorOf(P.get(a), s.get(a)), ids = [...P.keys()];
+  for (const a of ids) for (const b of ids) if (a < b) check('a scene without saved places: nothing on top of another', !over(boxes(one, a), boxes(one, b)), `${a} ${b}`);
+  check('the same every time', JSON.stringify([...one]) === JSON.stringify([...stand(P, L)]));
+  let now = one; for (let i = 0; i < 300; i++) {
+    const id = ids[i % 4], h = now.get('home'), to = settle(P, now, id, { x: h.x - 9 + rnd() * 18, z: h.z - 9 + rnd() * 18, r: Math.floor(rnd() * 4) * Math.PI / 2 }); if (!to) continue;
+    for (const o of ids) if (o !== id) check('the others stay', same(now.get(o), to.get(o)), `${o} ${i}`);
+    now = to; const again = stand(P, linksAt(P, now), Object.fromEntries(now)); for (const o of ids) check('read again it stands the same', Math.hypot(now.get(o).x - again.get(o).x, now.get(o).z - again.get(o).z) < 0.05 && Math.abs(Math.cos(now.get(o).r - again.get(o).r) - 1) < 1e-6, `${o} ${i} ${JSON.stringify([now.get(o), again.get(o)])}`);
+  }
+}
 const c = placeOf('home', housePlan, housePlan.original); check('the cottage', Object.keys(c.walls).length === 3);
 console.log(bad ? `${bad} of ${n} wrong` : `${n} checks pass`); process.exit(bad ? 1 : 0);

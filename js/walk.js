@@ -32,6 +32,7 @@ export function surfaces(it, cellsOf, put, from = null) {
 // How high the platform of a loft lies in the world, whoever made it; null: the piece has none. (room-editor.js: furniture goes up there)
 export function deckOf(it) {
   if (it.cat !== 'floor' || it.kind === 'stairs' || (it.kind && it.kind !== 'loft')) return null;
+  if (it.kind === 'loft' && it.params) return it.group.getWorldPosition(new THREE.Vector3()).y + it.params.h;
   const own = it.room.boxOf(it); if (own.isEmpty()) return null;
   it.body.updateWorldMatrix(true, false); const b = own.clone().applyMatrix4(it.body.matrixWorld), n = 0.1, at = new Map();
   if (b.max.y - b.min.y < 0.9 || (b.max.x - b.min.x) * (b.max.z - b.min.z) < 1.2) return null;

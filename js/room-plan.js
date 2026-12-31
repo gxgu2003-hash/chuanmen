@@ -9,8 +9,9 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const cm = (m) => `${Math.round(m * 100)} cm`;
 
 // areas (mode 'floor'): { list(), draw(rect) → id, move(id, rect, first) }: the floors in parts of the room (floor-areas.js); drag to lay one, tap one to pick it.
+// lofts (mode 'loft'): { list() → [{ id, shape: [[x0, x1, z0, z1]], edges, plan, foot }], tool() → 'draw' | 'erase' | 'move', draw(rect) → id, erase(rect), move(id, dx, dz, first), stairs(id, x, z, first) }: loft.js
 // resize(size, first) shows another size (first: a new drag starts); onPick(edge or null) after a tap or a drag.
-export function createPlanView({ host, resize, onPick, areas = null }) {
+export function createPlanView({ host, resize, onPick, areas = null, lofts = null }) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.classList.add('re-plan'); svg.toggleAttribute('hidden', true);
   svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', say('房间平面图'));
@@ -70,6 +71,7 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
     const d = drawing(), sel = d.edges.find((e) => e.id === picked), out = [];
     for (const r of d.rooms) out.push(`<polygon class="pl-floor" points="${r.shape.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}"/>`);
     if (mode === 'floor') return void (svg.innerHTML = [...out, floorAreas(), `<g opacity=".45">${furniture()}</g>`, wallLines(), held?.how === 'new' && held.rect ? box(held.rect, 'pl-new') : '', pickedArea()].join(''));
+    if (mode === 'loft') return void (svg.innerHTML = [...out, `<g opacity=".5">${furniture()}</g>`, wallLines(), lofts.list().map(loftShape).join(''), held?.how === 'new' && held.rect ? box(held.rect, held.tool === 'erase' ? 'pl-erase' : 'pl-new') + sizeOf(held.rect) : ''].join(''));
     if (mode === 'flat') out.push(furniture(), wallLines());
     for (const e of d.edges) if (mode === 'side' || e.open) out.push(line(e.a, e.b, e.open ? 'pl-open' : 'pl-wall', e.open ? 0 : 7));
     if (!sel) {
@@ -101,12 +103,40 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
     return box(a, 'pl-area-on') + pill(X((a.x0 + a.x1) / 2), Y((a.z0 + a.z1) / 2), `${Math.round((a.x1 - a.x0) * 100)} × ${Math.round((a.z1 - a.z0) * 100)} cm`, 'pl-len')
       + [[a.x0, a.z0], [a.x1, a.z0], [a.x1, a.z1], [a.x0, a.z1]].map(([x, z]) => `<circle class="pl-grip" cx="${X(x).toFixed(1)}" cy="${Y(z).toFixed(1)}" r="8"/>`).join('');
   }
+  /* ---------------- lofts ---------------- */
+  const rectOn = ([x0, x1, z0, z1]) => ({ x0, x1, z0, z1 }), sizeOf = (a) => pill(X((a.x0 + a.x1) / 2), Y((a.z0 + a.z1) / 2), `${Math.round((a.x1 - a.x0) * 100)} × ${Math.round((a.z1 - a.z0) * 100)} cm`, 'pl-len');
+  const loft = () => lofts?.list().find((a) => a.id === laid) || null;
+  function loftShape(a) {
+    const on = a.id === laid, { plan } = a, [p, q] = plan.arrow, n = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d = [(q[0] - p[0]) / n, (q[1] - p[1]) / n], tip = [q[0] - d[0] * 0.12, q[1] - d[1] * 0.12];
+    return a.shape.map((r) => box(rectOn(r), 'pl-loft' + (on ? ' on' : ''))).join('') + a.edges.map(([u, v]) => line(u, v, 'pl-loft-edge' + (on ? ' on' : ''))).join('')
+      + `<g class="pl-stairs${on ? ' on' : ''}">${box(rectOn(plan.box), 'pl-stairs-box')}${plan.steps.map(([u, v]) => line(u, v, 'pl-step')).join('')}${line(p, tip, 'pl-arrow')}<path class="pl-arrow" d="M${[[-0.12, -0.09], [0, 0], [-0.12, 0.09]].map(([u, v]) => `${X(tip[0] + d[0] * u - d[1] * v).toFixed(1)} ${Y(tip[1] + d[1] * u + d[0] * v).toFixed(1)}`).join(' L')}"/></g>`;
+  }
+  const near = (a, [x, z], m) => x > a[0] - m && x < a[1] + m && z > a[2] - m && z < a[3] + m;
+  function holdLoft(p, id) {
+    const m = metres(p), all = [...lofts.list()].sort((a, b) => (b.id === laid) - (a.id === laid)), up = all.find((a) => near(a.plan.box, m, 8 / view.k)), on = all.find((a) => a.shape.some((r) => near(r, m, 0))), tool = lofts.tool();
+    held = { p, m, moved: false, next: null, tool, ...(up ? { how: 'stairs', id: up.id } : tool === 'move' && on ? { how: 'carry', id: on.id, last: m } : { how: 'new' }) };
+    svg.setPointerCapture(id);
+  }
+  function stepLoft() {
+    if (!held?.next) return;
+    const q = metres(held.next), first = !held.moved; held.moved = true; held.next = null;
+    if (held.how === 'new') { if (held.tool !== 'move') held.rect = rectOf(held.m, q); }
+    else { laid = held.id; if (held.how === 'stairs') lofts.stairs(held.id, q[0], q[1], first); else lofts.move(held.id, q[0] - held.m[0], q[1] - held.m[1], first); }
+    draw();
+  }
+  function dropLoft() {
+    stepLoft(); const h = held; held = null; if (!h) return;
+    if (h.how === 'new' && h.rect) { const r = h.rect; if (r.x1 - r.x0 >= 0.1 && r.z1 - r.z0 >= 0.1) { const to = lofts[h.tool]([r.x0, r.x1, r.z0, r.z1], laid); if (to !== undefined) laid = to; } }
+    else if (!h.moved) laid = h.id || lofts.list().find((a) => a.shape.some((r) => near(r, h.m, 0)))?.id || null;
+    draw(); onPick(null);
+  }
   const metres = ([px, py]) => [(px - view.x) / view.k, (py - view.y) / view.k];
   function snap(v, k, skip) { // to a wall or the edge of another area when near, else to 5 cm
     const near = Math.max(0.12, 10 / view.k), lines = [];
     for (const r of drawing().rooms) for (const p of r.shape) lines.push(p[k]);
     for (const w of room.walls) if (w.added && Math.abs(w.dir[k]) < 0.01) lines.push(w.a[k]);
-    for (const a of areas.list()) if (a.id !== skip) lines.push(...(k ? [a.z0, a.z1] : [a.x0, a.x1]));
+    if (mode === 'loft') for (const a of lofts.list()) for (const r of a.shape) lines.push(...(k ? [r[2], r[3]] : [r[0], r[1]]));
+    else for (const a of areas.list()) if (a.id !== skip) lines.push(...(k ? [a.z0, a.z1] : [a.x0, a.x1]));
     const [best] = lines.sort((a, b) => Math.abs(a - v) - Math.abs(b - v)), b = drawing().box, [lo, hi] = k ? [b[2], b[3]] : [b[0], b[1]];
     return Math.max(lo, Math.min(hi, Math.abs(best - v) < near ? best : Math.round(v * 20) / 20));
   }
@@ -151,6 +181,7 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
     if (!e.isPrimary || !room) return;
     e.preventDefault(); glide = null;
     if (mode === 'floor') return holdArea(spot(e), e.pointerId);
+    if (mode === 'loft') return holdLoft(spot(e), e.pointerId);
     const p = spot(e), hit = edgeAt(p);
     picked = hit?.id || null;
     if (hit) { svg.setPointerCapture(e.pointerId); drag = { p, move: hit.move, size: { ...room.size }, view: { ...view }, moved: false, next: null }; }
@@ -158,14 +189,14 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
     if (!hit) onPick(null);
   });
   svg.addEventListener('pointermove', (e) => {
-    if (mode === 'floor') { svg.style.cursor = 'crosshair'; const p = spot(e); if (held && (held.moved || Math.hypot(p[0] - held.p[0], p[1] - held.p[1]) > 6)) held.next = p; return; }
+    if (mode === 'floor' || mode === 'loft') { svg.style.cursor = 'crosshair'; const p = spot(e); if (held && (held.moved || Math.hypot(p[0] - held.p[0], p[1] - held.p[1]) > 6)) held.next = p; return; }
     if (!drag) { svg.style.cursor = room && edgeAt(spot(e)) ? 'move' : ''; return; }
     const p = spot(e), i = drag.move.axis === 'x' ? 0 : 1, by = p[i] - drag.p[i];
     if (!drag.moved && Math.abs(by) < 4) return;
     drag.next = by / drag.view.k;
   });
   function end() {
-    if (held) return dropArea();
+    if (held) return mode === 'loft' ? dropLoft() : dropArea();
     if (!drag) return;
     step();
     const moved = drag.moved;
@@ -185,7 +216,7 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
   }
   function step(now = performance.now()) { // once a frame
     if (!room) return;
-    if (held) stepArea();
+    if (held) mode === 'loft' ? stepLoft() : stepArea();
     if (drag && drag.next != null) {
       const first = !drag.moved, size = moved(drag.next);
       drag.moved = true; drag.next = null;
@@ -204,10 +235,10 @@ export function createPlanView({ host, resize, onPick, areas = null }) {
   new ResizeObserver(() => { if (room && !drag) { view = fitted(); draw(); } }).observe(host);
 
   return {
-    show(r) { if (r === room) return draw(); room = r; picked = laid = null; drag = glide = held = null; view = fitted(); svg.toggleAttribute('hidden', false); draw(); },
+    show(r) { if (r === room) return draw(); room = r; picked = null; if (mode !== 'loft') laid = null; drag = glide = held = null; view = fitted(); svg.toggleAttribute('hidden', false); draw(); },
     hide() { if (!room) return; room = null; drag = glide = held = null; svg.toggleAttribute('hidden', true); },
     setMode(m) { mode = m; picked = laid = null; svg.style.cursor = ''; if (room) { view = fitted(); draw(); } },
     refresh() { if (room && !drag) { view = fitted(); draw(); } },
-    step, edge: () => (room ? edge() : null), get mode() { return mode; }, get dragging() { return !!drag || !!held; }, area: () => (room ? area() : null), pickArea(id) { laid = id; draw(); },
+    step, edge: () => (room ? edge() : null), get mode() { return mode; }, get dragging() { return !!drag || !!held; }, area: () => (room && mode === 'floor' ? area() : null), loft: () => (room && mode === 'loft' ? loft() : null), pickArea(id) { laid = id; draw(); }, pickLoft(id) { laid = id; draw(); },
   };
 }

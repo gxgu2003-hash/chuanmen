@@ -68,6 +68,36 @@ export function arrange(places, links, first = 'home') {
   return spot;
 }
 
+// Where every room of a scene stands, the same whichever of them is on show. saved: { id: { x, z, r } } (content.js: spots). Rooms that are linked hold on
+// to each other, also when one of them got bigger; one of them says where they all are. What has no place yet comes to the right of the others.
+export function stand(places, links, saved = {}) {
+  const spot = new Map(), left = new Set(places.keys()), groups = [];
+  while (left.size) {
+    const own = [left.values().next().value]; left.delete(own[0]);
+    for (const id of own) for (const l of links) { const o = l.a === id ? l.b : l.b === id ? l.a : null; if (left.has(o)) { left.delete(o); own.push(o); } }
+    groups.push(own);
+  }
+  const boxes = (ids) => ids.flatMap((id) => boxesOf(places.get(id), spot.get(id)));
+  for (const ids of [...groups].sort((p, q) => q.some((id) => saved[id]) - p.some((id) => saved[id]))) {
+    const before = [...spot.keys()], root = ids.find((id) => saved[id]) || ids[0], alone = new Map(ids.map((id) => [id, places.get(id)])), at = arrange(alone, links, root);
+    const loose = ids.filter((id) => !linkedTo(alone, at, root, links).has(id)); // said to be linked, but there is no wall for it
+    const to = saved[root] ? { x: saved[root].x, z: saved[root].z, r: quarter(saved[root].r) } : { x: 0, z: 0, r: 0 }, from = at.get(root);
+    for (const id of ids) { const t = at.get(id), [x, z] = turned([t.x - from.x, t.z - from.z], to.r - from.r); spot.set(id, { x: to.x + x, z: to.z + z, r: quarter(t.r + to.r - from.r) }); }
+    for (const id of loose) if (saved[id]) spot.set(id, { ...saved[id], r: quarter(saved[id].r) });
+    if (!before.length) continue;
+    const move = (d) => { for (const id of ids) { const t = spot.get(id); spot.set(id, { ...t, x: t.x + d }); } };
+    if (!saved[root]) { const o = boxes(before), m = boxes(ids); move(Math.max(...o.map((b) => b[1])) + 2 - Math.min(...m.map((b) => b[0]))); const z = Math.min(...o.map((b) => b[2])) - Math.min(...boxes(ids).map((b) => b[2])); for (const id of ids) { const t = spot.get(id); spot.set(id, { ...t, z: t.z + z }); } } else {
+      const taken = boxes(before); for (let i = 0; i < 40; i++) { const m = boxes(ids), hit = taken.find((o) => m.some((b) => hits(b, o))); if (!hit) break; move(hit[1] + 0.5 - Math.min(...m.filter((b) => hits(b, hit)).map((b) => b[0]))); } // a room beside it grew
+    }
+  }
+  return new Map([...places.keys()].map((id) => [id, spot.get(id)]));
+}
+function linkedTo(places, spot, root, links) {
+  const out = new Set([root]), pairs = linksAt(places, spot);
+  for (const id of out) for (const l of pairs) if (l.a === id) out.add(l.b); else if (l.b === id) out.add(l.a);
+  return out;
+}
+
 // Who stands with whom, by what touches: [Set of ids]
 export function groupsAt(places, spot, ids) {
   const sets = ids.map((id) => new Set([id]));
@@ -75,28 +105,33 @@ export function groupsAt(places, spot, ids) {
   return sets;
 }
 // A room was let go at t. → the new Map of where everything stands. Close to a wall (or on top of a room) it goes against that wall;
-// only the rooms of that scene are in its way, the other scenes make room.
+// no other room moves. null: there is no room for it.
 export function settle(places, spot, id, t, near = 0.7) {
   const P = places.get(id), others = [...places.keys()].filter((o) => o !== id && spot.has(o)), boxes = (o) => boxesOf(places.get(o), spot.get(o)), next = new Map(spot);
   const grown = boxesOf(P, t).map(([a, b, c, d]) => [a - near, b + near, c - near, d + near]), done = (to) => next.set(id, to);
   if (!others.some((o) => boxes(o).some((x) => grown.some((b) => hits(b, x))))) return done(t);
-  let best = null;
+  let best = null; const all = others.flatMap(boxes);
   for (const group of groupsAt(places, spot, others)) {
-    const taken = [...group].flatMap(boxes), free = (s) => !boxesOf(P, s).some((b) => taken.some((o) => hits(b, o)));
+    const free = (s) => !boxesOf(P, s).some((b) => all.some((o) => hits(b, o)));
     for (const o of group) { const A = places.get(o), ta = spot.get(o); for (const a in A.walls) for (const b in P.walls) {
       const p = A.walls[a], q = P.walls[b], base = beside(A, ta, a, P, b, 0); if (quarter(base.r - t.r) !== 0) continue;
       const dir = turned(p.dir, ta.r), want = (t.x - base.x) * dir[0] + (t.z - base.z) * dir[1], most = (p.len + q.len) / 2 - Math.min(MEET + 0.1, p.len, q.len), edge = (p.len - q.len) / 2;
       const even = [0, edge, -edge].sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0], tries = [Math.abs(even - want) < 0.35 ? even : want];
       for (let k = 0.2; k <= most * 2; k += 0.2) tries.push(want + k, want - k);
-      for (const s of tries) { const along = Math.max(-most, Math.min(most, s)), to = beside(A, ta, a, P, b, along); if (!free(to)) continue; const d = Math.hypot(to.x - t.x, to.z - t.z); if (!best || d < best.d) best = { d, to, group }; break; }
+      for (const s of tries) { const along = Math.max(-most, Math.min(most, s)), to = beside(A, ta, a, P, b, along); if (!free(to)) continue; const d = Math.hypot(to.x - t.x, to.z - t.z); if (!best || d < best.d) best = { d, to }; break; }
     } }
   }
   const clear = (to, list) => { const mine = boxesOf(P, to); return !list.some((o) => boxes(o).some((x) => mine.some((b) => hits(b, x)))); };
   if (!best || (best.d > near * 1.6 && clear(t, others))) return clear(t, others) ? done(t) : null;
-  done(best.to);
-  if (clear(best.to, others.filter((o) => !best.group.has(o)))) return next;
-  const own = [...best.group, id], rest = others.filter((o) => !best.group.has(o)); // the others step aside
-  return arrange(places, [...linksAt(places, next, own), ...linksAt(places, next, rest)]);
+  // in a corner it goes against both walls
+  const met = (to) => others.filter((o) => touching(places.get(o), spot.get(o), P, to)).length, open = (to) => !boxesOf(P, to).some((b) => all.some((o) => hits(b, o)));
+  let to = best.to, n = met(to);
+  for (let again = 0; again < 2; again++) for (const o of others) { const A = places.get(o), ta = spot.get(o); for (const a in A.walls) for (const b in P.walls) {
+    const base = beside(A, ta, a, P, b, 0); if (quarter(base.r - to.r) !== 0) continue;
+    const m = turned(A.walls[a].n, ta.r), d = (base.x - to.x) * m[0] + (base.z - to.z) * m[1]; if (Math.abs(d) < 0.004 || Math.abs(d) > near) continue;
+    const next = { ...to, x: to.x + m[0] * d, z: to.z + m[1] * d }, k = open(next) ? met(next) : 0; if (k > n) { to = next; n = k; }
+  } }
+  return done(to);
 }
 
 // Every pair that touches, as links

@@ -104,6 +104,8 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-add { color: var(--muted); }
 .re-add b { display: block; margin-bottom: 2px; font: 400 22px/1 var(--font-body); }
 .re-add:hover { color: var(--ink); }
+/* 大小 · 地板 · 阁楼 · 高度 */
+.re-pair.re-four { grid-template-columns: repeat(4, 1fr); } .re-pair.re-four button:not(:first-child):not(:last-child) { border-right: 0; border-radius: 0; }
 .re-pair.re-three { grid-template-columns: 1fr 1.35fr 1fr; }
 .re-pair.re-three button:nth-child(2):not(:last-child) { border-right: 0; border-radius: 0; }
 .re-making { display: grid; justify-items: center; gap: 12px; padding: 14px 0; text-align: center; }
@@ -143,4 +145,10 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-any input { position: absolute; inset: -8px; width: 60px; height: 60px; opacity: 0; cursor: pointer; }
 .pl-area { stroke: #fff; stroke-width: 1.5; }
 .pl-area-on { fill: none; stroke: #e5822a; stroke-width: 4; }
+/* a loft from above */
+.pl-loft { fill: #b9824f66; stroke: none; } .pl-loft.on { fill: #e5a35fb0; } .pl-loft-edge { stroke: #7a4f2e; stroke-width: 3; } .pl-loft-edge.on { stroke: #e5822a; stroke-width: 4; }
+.pl-stairs { cursor: grab; } .pl-stairs-box { fill: #fffaf0e0; stroke: #7a4f2e; stroke-width: 2; } .pl-stairs.on .pl-stairs-box { stroke: #e5822a; stroke-width: 3; } .pl-step { stroke: #7a4f2e80; stroke-width: 1.2; } .pl-arrow { stroke: #e5822a; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pl-erase { fill: #d6453d33; stroke: #d6453d; stroke-width: 2; stroke-dasharray: 6 4; }
 .pl-new { fill: #e5822a33; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 6 4; }
+
+.re-hint.re-warn { color: #c2452d; }

@@ -9,7 +9,7 @@
 //   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
 //             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
-//             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room · kind 'loft' with { w, d, h, way, side } (furniture.js)
+//             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room · kind 'loft' with { h, shape, stairs } (loft.js)
 //   floors:   [{ id, x0, x1, z0, z1, kind, color }]   other floors in parts of the room (floor-areas.js)
 //   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
 //   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
@@ -20,10 +20,11 @@
 // layout.garden, layout.studio, layout.office (partOf); content is one list for all of them, because no two pieces share an id.
 // A piece can stand on another one (the computer on the desk): it moves along, but is not stretched with it.
 import * as THREE from 'three';
+import { loftOf, edgesOf, inRoom } from './loft.js';
 import { FRAME } from './polaroid.js';
 import { group, shadows, bakeStatic } from './kit.js';
 import { cleanMoves, setMoving } from './motion.js';
-import { KINDS, buildKind, LOFT, LOFT_LIMITS } from './furniture.js';
+import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
 import { STEPS, riseOf } from './floors.js';
@@ -190,10 +191,16 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     const hs = hotspotOf(it.skin);
     if (hs) it.skin.traverse((o) => { if (o.isMesh) o.userData.hs = hs; });
   }
+  // The edges of a loft that lie at a wall of the room.
+  function atWalls(l, a) {
+    const t = (a.r || 0) / (Math.PI / 2); if (Math.abs(t - Math.round(t)) > 0.02) return [];
+    const at = { x: num(a.x, 0), z: num(a.z, 0), r: a.r }, b = plan.bounds(size), xs = [b.x0, b.x1], zs = [b.z0, b.z1]; for (const { shape } of plan.flat ? plan.flat(size).rooms : []) for (const p of shape) { xs.push(p[0]); zs.push(p[1]); }
+    return edgesOf(l.shape).filter((e) => { const p = inRoom({ ...l, stairs: { ...(e.dir % 2 ? { x: e.at, z: e.u0 } : { x: e.u0, z: e.at }), dir: e.dir } }, at).stairs; return (p.dir % 2 ? xs : zs).some((v) => Math.abs((p.dir % 2 ? p.x : p.z) - v) < 0.12); }).map((e) => e.dir + ':' + e.at);
+  }
   // A loft is built in its real size; a ready-made piece may have numbers and colours of its own (a copy of one that came with the house).
   function setParams(it, a) {
     if (!it.added || !it.kind) return;
-    const next = it.kind === 'loft' ? loftOf(a) : a.params && typeof a.params === 'object' ? cleanParams(it.kind, a.params) : null, key = JSON.stringify(next);
+    const next = it.kind === 'loft' ? { ...loftOf(a), bare: atWalls(loftOf(a), a) } : a.params && typeof a.params === 'object' ? cleanParams(it.kind, a.params) : null, key = JSON.stringify(next);
     if (key === (it.paramKey ?? 'null')) return;
     it.paramKey = key; it.params = next;
     it.skin.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); }); it.skin.clear(); paintSkin(it);
@@ -415,7 +422,6 @@ export function keepOwn(added, [x, y, z], stands = () => false) {
 }
 const pictures = new THREE.TextureLoader(); pictures.setCrossOrigin('anonymous');
 const isOwn = (a) => a.kind === 'own' && Array.isArray(a.model?.parts);
-export const loftOf = (a) => ({ ...Object.fromEntries(['w', 'd', 'h'].map((k) => [k, r3(num(a?.[k], LOFT[k], ...LOFT_LIMITS[k]))])), way: a?.way === 'ladder' ? 'ladder' : 'stairs', side: ['left', 'end'].includes(a?.side) ? a.side : 'right' });
 const cleanParams = (kind, p) => Object.fromEntries(Object.entries(KINDS[kind].params || {}).map(([k, d]) => [k, typeof d === 'number' ? num(p[k], d, d * 0.4, d * 2.5) : /^#[0-9a-f]{6}$/i.test(p[k]) ? p[k] : d]));
 // The shapes of a piece once more, only the shapes: what it opens and what lies in it stay with the first one.
 function copyOf(from, to) {

@@ -34,14 +34,14 @@ export async function init() {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   // The login is kept on this device and renewed by itself, until I log out.
   sb = createClient(SUPABASE.url, SUPABASE.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  if (TRIAL) sb = await trialClient(sb); // what is in the houses stays as it is
+  if (TRIAL) sb = await trialClient(sb); // the real houses; how each looked before is kept
   session = ok(await sb.auth.getSession()).session;
   sb.auth.onAuthStateChange((event, s) => {
     const before = session?.user?.id; session = s;
     if (before && before !== s?.user?.id) location.reload(); // logged out, or somebody else, in another tab
   });
   await enter();
-  if (!TRIAL && loggedInAsOwner()) await fromTrial().catch((e) => console.warn('from the trial', e));
+  if (loggedInAsOwner()) await fromTrial().catch((e) => console.warn('from the trial', e));
   if (TRIAL) import('./trial-bar.js').then((m) => m.mountTrialBar(!!mine?.admin));
 }
 async function enter() {

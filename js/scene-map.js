@@ -1,35 +1,35 @@
-// Which rooms stand together, as a small map: every room is a block. Pushed against each other they are one scene, pulled apart each is
-// its own. Shown where a room has its settings (scenes.js) and in 编辑房间 → 环境. The sums: together.js.
+// The rooms of one scene from above, as a small map: every room is a block that can be put anywhere, and stays there. Pushed against another one they
+// share a wall with a way through. Shown where a room has its settings (scenes.js) and in 编辑房间 → 环境. The sums: together.js.
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, t } from './i18n.js';
+import { besides } from './joined.js';
 import { housePlan } from './house.js';
 import { isOwnRoom, planOf } from './own-room.js';
-import { arrange, settle, linksAt, placeOf, floorOf, boxesOf, SIDES, turned } from './together.js';
+import { stand, settle, linksAt, placeOf, floorOf, boxesOf, SIDES, turned } from './together.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, a = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
-const known = new Map(); // id → { house, room }: read once a page
 
-// scenes: the list · here: the place on show · fixed: [[x0, x1, z0, z1, name]] what always stands at the house · size(): how big the room on show is now
-// save(links): keeps them and shows them. → an element, or null when there is nothing to put together
-export function createSceneMap({ scenes, here, fixed = [], size = null, save }) {
-  const ids = content.mapPlaces(scenes); if (ids.length < 2) return null;
-  const svg = s('svg', { class: 'sm', role: 'img', 'aria-label': T('房间平面图') }), box = h('div', { class: 'sm-box' }, h('p', { class: 'gate-small' }, '拖动房间：挨着就在同一个场景里，拖开就分开。'), svg);
+// scenes: the list · here: the room on show · load(id): a room · parts, home(): what stands at the house, and its layout · size(): how big the room on show is now
+// save(scenes): keeps it and shows it. → an element, or null when the scene has only this room
+export function createSceneMap({ scenes, here, load, parts = [], home = () => null, size = null, save }) {
+  const set = content.setOf(scenes, here), ids = set.rooms; if (ids.length < 2) return null;
+  const svg = s('svg', { class: 'sm', role: 'img', 'aria-label': T('房间平面图') }), box = h('div', { class: 'sm-box' }, h('p', { class: 'gate-small' }, '拖动房间，放在哪儿就一直在哪儿。挨着别的房间会开一扇门，也可以远远地放着。'), svg);
   const name = (id) => T(scenes.list.find((x) => x.id === id)?.name || t('scene.' + id));
   let places = new Map(), spot = new Map(), view = { k: 30, x: 0, z: 0, w: 340, h: 200 }, drag = null, picked = here, busy = false;
   async function read() {
-    const got = await Promise.all(ids.map(async (id) => { if (!known.has(id)) known.set(id, await content.loadPlace(id).catch(() => null)); return [id, known.get(id)]; }));
+    const got = await Promise.all(ids.map(async (id) => [id, await (id === here ? content.loadPlace(id) : load(id)).catch(() => null)]));
     for (const [id, p] of got) {
-      if (!p) { known.delete(id); continue; }
-      const own = isOwnRoom(p.house), plan = own ? planOf(p.house.size) : housePlan, now = id === here && size ? size() : p.room?.size;
-      places.set(id, placeOf(id, plan, plan.clean(now || plan.original), { ...p.house?.sides, ...p.room?.sides }, id === 'home' ? fixed : []));
+      if (!p) continue;
+      const own = isOwnRoom(p.house), plan = own ? planOf(p.house.size) : housePlan, now = (id === here && size?.()) || p.room?.size;
+      places.set(id, placeOf(id, plan, plan.clean(now || plan.original), { ...p.house?.sides, ...p.room?.sides }, id === 'home' ? besides(parts, now, id === here ? home() : p.room).map((b) => [...b.slice(0, 4), t('scene.' + b[4])]) : []));
     }
     if (places.size < 2) return box.remove();
-    spot = arrange(places, content.linksOf(scenes)); fit(); draw();
+    spot = stand(places, content.setLinks(scenes, set), scenes.spots); fit(); draw();
   }
   function fit() {
-    const all = [...places.keys()].flatMap((id) => boxesOf(places.get(id), spot.get(id))), m = 1.3, x0 = Math.min(...all.map((b) => b[0])) - m, x1 = Math.max(...all.map((b) => b[1])) + m, z0 = Math.min(...all.map((b) => b[2])) - m, z1 = Math.max(...all.map((b) => b[3])) + m;
+    const all = [...places.keys()].flatMap((id) => boxesOf(places.get(id), spot.get(id))), m = 2.6, x0 = Math.min(...all.map((b) => b[0])) - m, x1 = Math.max(...all.map((b) => b[1])) + m, z0 = Math.min(...all.map((b) => b[2])) - m, z1 = Math.max(...all.map((b) => b[3])) + m;
     const k = Math.min(340 / (x1 - x0), 260 / (z1 - z0), 34); view = { k, w: 340, h: Math.max(150, (z1 - z0) * k), x: x0 - (340 / k - (x1 - x0)) / 2, z: z0 }; svg.setAttribute('viewBox', `0 0 340 ${view.h}`);
   }
   const X = (x) => (x - view.x) * view.k, Z = (z) => (z - view.z) * view.k;
@@ -50,10 +50,10 @@ export function createSceneMap({ scenes, here, fixed = [], size = null, save }) 
   }
   async function keep(id, t) {
     const now = settle(places, spot, id, t); if (!now) { toast('这里放不下，换个地方'); return draw(); }
-    const was = spot, before = JSON.stringify(linksAt(places, was)); spot = now; fit(); draw();
-    const next = linksAt(places, spot); if (JSON.stringify(next) === before) return;
+    const was = spot; spot = now; fit(); draw();
+    const next = linksAt(places, spot);
     busy = true; box.classList.add('busy');
-    try { await save(content.withLinks(scenes, next, [...places.keys()])); } catch (e) { console.warn(e); spot = was; fit(); draw(); toast('没存上，再试一次', 4000); }
+    try { await save(content.withPlan(scenes, set, next, Object.fromEntries(spot))); } catch (e) { console.warn(e); spot = was; fit(); draw(); toast('没存上，再试一次', 4000); }
     busy = false; box.classList.remove('busy');
   }
   const where = (e) => { const r = svg.getBoundingClientRect(), n = 340 / r.width; return [(e.clientX - r.left) * n / view.k, (e.clientY - r.top) * n / view.k]; };

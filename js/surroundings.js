@@ -94,8 +94,12 @@ const DRAW = {
 
 // wild: the few trees that stand on the grass. Returns set(kind); drawn when it is first asked for.
 export function surroundings(root, ground, wild, out = 0) {
-  let now = '', drawn = null, low = 0; // low: how far down the ground is, seen from upstairs
+  let now = '', drawn = null, place = null, low = 0; // low: how far down the ground is, seen from upstairs
   ground.geometry = new THREE.CircleGeometry(88, 64);
+  const seat = () => { // the land lies around the middle of the house, or of a scene of several rooms, turned as the scene is
+    const c = place || { x: MID[0], z: MID[1], r: 0 }, s = Math.sin(c.r), k = Math.cos(c.r); ground.position.x = c.x; ground.position.z = c.z;
+    if (drawn) { drawn.rotation.y = c.r; drawn.position.set(c.x - (MID[0] * k + MID[1] * s), -low, c.z - (MID[1] * k - MID[0] * s)); }
+  };
   function set(kind) {
     kind = isAround(kind) ? kind : 'grass';
     if (kind === now) return;
@@ -104,11 +108,12 @@ export function surroundings(root, ground, wild, out = 0) {
     for (const g of wild) g.visible = kind === 'grass';
     ground.material = mat(GROUND[kind]);
     drawn = group(root); drawn.userData.noBake = drawn.userData.around = true;
-    more = out; DRAW[kind](drawn, rng(5)); bakeStatic(drawn); drawn.position.y = -low;
+    more = out; DRAW[kind](drawn, rng(5)); bakeStatic(drawn); seat();
     drawn.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); // far from the light of the room
   }
   set.room = (more) => { if (more === out) return; out = more; const was = now; if (was) { now = ''; set(was); } }; // more or less space in the middle
   set.kind = () => now;
-  set.low = (d) => { low = d; if (drawn) drawn.position.y = -d; };
+  set.low = (d) => { low = d; seat(); };
+  set.place = (p) => { place = p; seat(); };
   return set;
 }

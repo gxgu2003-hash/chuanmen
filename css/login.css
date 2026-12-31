@@ -131,7 +131,8 @@ a.nb-house:hover { border-color: var(--accent); }
 .sm-to { fill: #e5822a44; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 5 3; }
 .sm-name, .sm-small { font: 600 12px var(--font-body); fill: #3a2c20; text-anchor: middle; pointer-events: none; } .sm-small { font-size: 10px; opacity: .7; }
 .sm-turn { cursor: pointer; } .sm-turn circle { fill: #e5822a; } .sm-turn text { fill: #fff; font: 700 15px var(--font-body); text-anchor: middle; }
-.sc-group { display: inline-flex; border-radius: 999px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 32%, transparent); }
+.sc-group { display: inline-flex; align-items: center; border-radius: 999px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cream, currentColor) 26%, transparent); } .sc-group.here { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--cream, currentColor) 60%, transparent); }
+.sc-group > small { padding: 0 2px 0 12px; font-size: 11px; opacity: .65; white-space: nowrap; }
 
 /* who may see it (js/who.js) */
 .wh { display: grid; gap: 6px; } .wh.busy { opacity: .6; } .wh .su-chips { justify-content: flex-start; } .wh-say:empty { display: none; } .wh p { margin: 0; text-align: left; }

@@ -806,11 +806,15 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     wilds.splice(0, wilds.length, ...(other ? [other] : usualWild));
     if (other) other.visible = shown;
     ground.scale.setScalar(other ? 1.5 : 1);
-    setAround.room(other ? Math.max(space, 7) : space);
+    setAround.room?.(other && inScene ? Math.max(space, Math.round(inScene.half - 3)) : space);
   }
+  // Several rooms in one scene (joined.js): the land lies around all of them, and is the same from each. s: { x, z, r, half, kind } or null
+  let inScene = null, kindWas = null;
+  function setScene(s) { inScene = s; if (s && kindWas === null) kindWas = kindSaid; setAround.place?.(s); setAround(kindNow()); }
+  const kindNow = () => (inScene?.kind && kindSaid === kindWas ? inScene.kind : kindSaid); let kindSaid = own?.around;
   let colours = own && JSON.stringify({ ...own.look });
   function setLayout(layout) {
-    setAround(layout?.around || own?.around);
+    kindSaid = layout?.around || own?.around; if (!layout) kindWas = null; setAround(kindNow());
     const look = own && JSON.stringify({ ...own.look, ...layout?.look }); // the owner's other colours (adjust.js)
     if (own && look !== colours) { colours = look; setLook(JSON.parse(look)); }
     room.apply(layout); areas(laid = layout?.floors, room.size, holes);
@@ -843,5 +847,5 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
   const blocked = (a, b) => room.blocked(a, b) || holes.some((h) => { for (let k = 0; k <= 12; k++) if (inHole({ x: a[0] + ((b[0] - a[0]) * k) / 12, z: a[1] + ((b[1] - a[1]) * k) / 12 }) === h) return true; return false; });
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 
-  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, around: () => setAround.kind?.() || 'grass', tree, blocked, sink, setHoles, get low() { return low; } };
+  return { own: !!own, setLook, setFront, hides: own?.hides?.length ? own.hides : null, root, room, garden, beam, setLayout, walls, hotspots, anim, lamps, windows, spots, slots, cats, catSpots, guitarMesh: gtr, setGrowth, bulbs, gardenCenter, noteAnchor, setWild, setScene, saidAround: () => kindSaid, around: () => setAround.kind?.() || 'grass', tree, blocked, sink, setHoles, get low() { return low; } };
 }

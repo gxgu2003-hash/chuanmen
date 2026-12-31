@@ -331,7 +331,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       else await content.replaceHouse(house, arranged); // how it was is kept: 撤回 in 编辑房间 (remake.js)
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
         const all = await content.loadScenes();
-        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `场景 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}), ...(house.page ? { page: true } : {}) }] });
+        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes(content.intoSet({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `房间 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}), ...(house.page ? { page: true } : {}) }] }, scene.id, house.page ? 'new' : sessionStorage.getItem('cm-into') || 'new'));
       } else if (scene) { // from a page to a room, or the other way round
         const all = await content.loadScenes(), x = all.list.find((s) => s.id === scene.id);
         if (x && !!x.page !== !!house.page) await content.saveScenes({ ...all, list: all.list.map((s) => (s === x ? { ...s, page: !!house.page } : s)) });
