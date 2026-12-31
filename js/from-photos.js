@@ -9,7 +9,10 @@ import { askRoom } from './content.js';
 import { shrinkImage } from './admin/editor.js';
 import { r3 } from './room.js';
 import { standardOpenings, outdoor } from './starter.js';
-import { isSide } from './walls.js';
+import { isSide, WINDOW_STYLES, DOOR_STYLES } from './walls.js';
+import { loftOf, toPiece, inRoom, onEdge, bestStairs, stairPlan, parts, tidy, areaOf, WAYS, LOW, HIGH } from './loft.js';
+import { cleanInner, lengthOf, MAX_INNER } from './inner.js';
+import { cleanAreas, MAX_AREAS } from './floor-areas.js';
 import { isAround } from './surroundings.js';
 
 export const MAX_PHOTOS = 8;
@@ -102,7 +105,7 @@ export async function readRoom(files, text, onStep = () => {}, place = '') {
 // A whole room in one piece, as somebody's own AI writes it (own-ai.js): the plan, with the shapes inside every item.
 export function roomOf(plan) {
   if (!plan?.is_room || !Array.isArray(plan.items) || !plan.items.length) throw problem({ message: 'not_a_room' }, true);
-  const room = layOut({ ...plan, items: plan.items.filter((i) => i && typeof i === 'object') }), given = plan.items.filter((i) => i && typeof i === 'object');
+  const room = layOut({ ...plan, items: plan.items.filter((i) => i && typeof i === 'object') }, true), given = plan.items.filter((i) => i && typeof i === 'object');
   room.items.forEach((it, i) => { const parts = cleanParts(given[i].parts, it.dim, room.mats); if (parts.length) it.parts = parts; });
   return { ...room, simple: 0 };
 }
@@ -134,7 +137,8 @@ async function makeRoom({ images, text, place }, onStep) {
 }
 
 /* ---------------- the room and where things stand ---------------- */
-export function layOut(plan) {
+// more: with what only somebody's own AI is asked for: inner walls, lofts and other floors → extra, the part of a layout that room.js draws
+export function layOut(plan, more = false) {
   const size = { w: r3(num(plan.w, 3.6, 2, 6)), l: r3(num(plan.l, 4.2, 2, 6)), h: r3(num(plan.h, 2.6, 2, 3.4)) };
   const mats = [], wallLen = (w) => (w === 'north' || w === 'south' ? size.w : size.l);
   const f = plan.floor || {}, color = hex(f.color, '#b98457');
@@ -144,10 +148,10 @@ export function layOut(plan) {
   const openings = (Array.isArray(plan.openings) ? plan.openings : []).slice(0, 10).filter((o) => IN[o?.wall] !== undefined).map((o) => {
     const door = o.kind === 'door', len = wallLen(o.wall), w = num(o.width, door ? 0.85 : 1.1, 0.3, len - 0.3), h = num(o.height, door ? 2 : 1.2, 0.3, size.h - 0.1);
     return { id: door ? (doors++ ? `door-${doors}` : 'door-front') : `win-${++wins}`, wall: o.wall, kind: door ? 'door' : 'window', u: r3(num(o.center, len / 2, w / 2 + 0.1, len - w / 2 - 0.1)), w: r3(w),
-      sill: door ? 0 : r3(num(o.sill, 0.9, 0.05, size.h - h - 0.05)), h: r3(h), style: door ? 'wood' : ['two', 'grid', 'arch', 'round', 'tall'].includes(o.style) ? o.style : 'two', ...(o.curtain && !door ? { curtain: true } : {}) };
+      sill: door ? 0 : r3(num(o.sill, 0.9, 0.05, size.h - h - 0.05)), h: r3(h), style: door ? (DOOR_STYLES.some(([s]) => s === o.style) ? o.style : 'wood') : ['two', 'grid', 'arch', 'round', 'tall'].includes(o.style) ? o.style : 'two', ...(o.curtain && !door ? { curtain: true } : {}) };
   });
   if (!doors && !outdoor(sides)) openings.push(standardOpenings(size).find((o) => o.kind === 'door')); // a house needs a front door
-  const items = [], covers = {}, taken = [], opened = new Set();
+  const items = [], covers = {}, taken = [], opened = new Set(), extra = more ? insideOf(plan, size) : null, isUp = (x, z) => extra?.added.find((l) => inRoom(loftOf(l), l).shape.some((q) => x > q[0] && x < q[1] && z > q[2] && z < q[3]));
   const raw = (Array.isArray(plan.items) ? plan.items : []).slice(0, 30);
   raw.forEach((p, i) => {
     const hung = IN[p?.wall] !== undefined, on = Number.isInteger(p?.on) && p.on >= 0 && p.on < i ? items[p.on] : null;
@@ -173,6 +177,8 @@ export function layOut(plan) {
     } else {
       it.world = [x, y, z, r];
       Object.assign(it, { cat: it.cat || 'floor', at: [r3(x), type === 'rug' ? 0.003 : y, r3(z)], r: r3(r) });
+      const loft = p.up === true && it.cat === 'floor' ? isUp(x, z) : null;
+      if (loft) { y = loft.h; it.at[1] = r3(it.at[1] + y); it.world[1] = y; }
       if (type !== 'rug') taken.push([x - a, x + a, z - b, z + b, y + h, y, it.id]);
     }
     const [opens, stands] = MEANS[type] || [];
@@ -186,7 +192,38 @@ export function layOut(plan) {
   });
   const desk = items.find((i) => i.type === 'desk'); // no computer in sight: the desk itself opens
   if (desk && !opened.has('computer')) desk.hs = 'computer';
-  return { size, look, sides, around, openings, items, mats, covers, taken };
+  if (extra) {
+    if (extra.openings.length) extra.openings = [...openings, ...extra.openings]; else delete extra.openings; // a layout names all of them, or none
+    for (const l of extra.added) { // the stairs where they were asked for, if there is room; otherwise where they cover the least
+      const at = inRoom(loftOf(l), l), room = [0, size.w, 0, size.l], things = taken.filter((t) => t[5] < 0.1).map((t) => t.slice(0, 4)), s = l.asked, box = s && stairPlan({ h: at.h, stairs: onEdge(at.shape, s) }), hits = (b) => b[0] < -0.02 || b[1] > size.w + 0.02 || b[2] < -0.02 || b[3] > size.l + 0.02 || things.some((t) => Math.min(b[1], t[1]) - Math.max(b[0], t[0]) > 0.05 && Math.min(b[3], t[3]) - Math.max(b[2], t[2]) > 0.05);
+      const doors = openings.filter((o) => o.kind === 'door').map((o) => { const u = o.u, k = o.w / 2; return { north: [u - k, u + k, 0, 0.8], south: [u - k, u + k, size.l - 0.8, size.l], west: [0, 0.8, u - k, u + k], east: [size.w - 0.8, size.w, u - k, u + k] }[o.wall]; });
+      const stairs = box && !hits(box.box) ? onEdge(at.shape, s) : bestStairs(at.shape, at.h, room, things, doors, s?.way === 'ladder' ? 'ladder' : null);
+      delete l.asked; Object.assign(l, toPiece({ ...at, stairs })); taken.push([...stairPlan({ h: at.h, stairs }).box, at.h, 0, l.id]);
+    }
+  }
+  return { size, look, sides, around, openings, items, mats, covers, taken, ...(extra ? { extra } : {}) };
+}
+function insideOf(plan, size) { // → { added, inner, openings, floors }
+  const list = (v, n) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object').slice(0, n), b = { x0: 0, x1: size.w, z0: 0, z1: size.l };
+  const rect = (a, least) => { const [x0, x1] = [num(a.x0, 0, 0, size.w), num(a.x1, 0, 0, size.w)].sort((p, q) => p - q), [z0, z1] = [num(a.z0, 0, 0, size.l), num(a.z1, 0, 0, size.l)].sort((p, q) => p - q); return x1 - x0 >= least && z1 - z0 >= least ? [r3(x0), r3(x1), r3(z0), r3(z1)] : null; };
+  const added = plan.place === 'outdoor' ? [] : list(plan.lofts, 3).flatMap((l, i) => {
+    const shape = list(l.areas, 8).map((a) => rect(a, 0.3)).filter(Boolean); if (!shape.length || areaOf(shape) < 0.5 || size.h < LOW + 0.6) return [];
+    const h = r3(Math.min(num(l.height, 1.9, LOW, HIGH), size.h - 0.6)), way = WAYS.includes(l.stairs?.way) ? l.stairs.way : 'out', main = parts(tidy(shape))[0];
+    const asked = Number.isFinite(l.stairs?.x) && Number.isFinite(l.stairs?.z) ? { x: l.stairs.x, z: l.stairs.z, dir: null, way } : l.stairs ? { x: 0, z: 0, dir: null, way } : null;
+    return [{ id: `add-loft${i + 1}`, kind: 'loft', style: ['wood', 'white', 'glass'].includes(l.style) ? l.style : 'wood', ...toPiece({ h, shape: main, stairs: onEdge(main, asked || { x: size.w / 2, z: size.l, dir: null, way }) }), asked }];
+  });
+  const openings = [], inner = [];
+  list(plan.inner_walls, MAX_INNER).forEach((w, i) => {
+    const [i0] = cleanInner([{ id: `in-${i + 1}`, a: w.from, b: w.to, half: w.half === true }], b); if (!i0) return;
+    inner.push(i0); const len = lengthOf(i0), high = i0.half ? 0 : size.h;
+    if (high) list(w.openings, 4).forEach((o, k) => {
+      const door = o.kind === 'door', wide = num(o.width, door ? 0.8 : 1, 0.3, len - 0.2), tall = num(o.height, door ? 2 : 1, 0.3, high - 0.1); if (len < 0.6) return;
+      openings.push({ id: `${door ? 'door' : 'win'}-in${i + 1}${k + 1}`, wall: i0.id, kind: door ? 'door' : 'window', u: r3(num(o.center, len / 2, wide / 2 + 0.05, len - wide / 2 - 0.05)), w: r3(wide), h: r3(tall), sill: door ? 0 : r3(num(o.sill, 0.9, 0.05, high - tall - 0.05)),
+        style: (door ? DOOR_STYLES : WINDOW_STYLES).some(([s]) => s === o.style) ? o.style : door ? 'open' : 'two', curtain: false });
+    });
+  });
+  const floors = cleanAreas(list(plan.floor_areas, MAX_AREAS).map((a, i) => { const q = rect(a, 0.2); return q && { id: `fl-${i + 1}`, x0: q[0], x1: q[1], z0: q[2], z1: q[3], kind: a.kind, color: hex(a.color, '#d8cbb4') }; }), b);
+  return { added, inner, openings, floors };
 }
 
 /* ---------------- shapes ---------------- */
