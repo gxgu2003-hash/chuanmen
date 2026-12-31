@@ -257,6 +257,7 @@ const whole = (o) => { o = String(o || '').split('/')[0]; return /(^|:)calendar$
 export const thingLevel = (s, object) => s.only?.[wholeOf(object)] || 'all';
 export const withThingLevel = (s, object, level) => { const { [wholeOf(object)]: _, ...only } = s.only || {}; return { ...s, only: level === 'all' ? only : { ...only, [wholeOf(object)]: level } }; };
 export const isShut = (s, object) => (isOwner() ? false : preview() ? !!allScenes?.only?.[wholeOf(object)] : !!s.shut?.includes(wholeOf(object)));
+export const setFeature = (id, on) => C.setFeature(id, on);
 export const loadFriends = () => C.loadFriends(), knowsFriends = () => C.knowsFriends();
 export const saveFriends = (list) => C.saveFriends(list);
 // The rows others read: 'scenes' and 'room-open' for everybody, 'room:for-friends' for friends (empty when there is nothing only for them).

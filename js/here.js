@@ -25,10 +25,11 @@ export function createHere({ cap, shut, say, eyes = null, shoot = null, inPage =
   let full = false;
   const plain = (text) => { const s = document.createElement('span'); s.textContent = text; return s; }; // what somebody wrote is never taken for interface text
   return {
+    set(more) { ({ cap, shut } = more); log.replaceChildren(); names.hidden = true; }, // another place, on the same page
     people(list, me) {
       const alone = list.length < 2;
       count.hidden = alone || shut; count.textContent = T`${list.length} 人在这里`; if (alone) names.hidden = true;
-      names.replaceChildren(...list.map((p) => h('div', {}, plain(p.name || T('访客')), p.me ? h('small', {}, '我') : p.owner ? h('small', {}, '主人') : !p.inside && !inPage ? h('small', {}, '在看') : null)), inPage ? '' : h('small', {}, T`最多同时 ${cap} 位客人有小人`));
+      names.replaceChildren(...list.map((p) => h('div', {}, plain(p.name || T('访客')), p.me ? h('small', {}, '我') : p.owner ? h('small', {}, '主人') : !p.inside && !inPage ? h('small', {}, '在看') : null, p.where ? h('small', {}, plain('· ' + p.where)) : null)), inPage ? '' : h('small', {}, T`最多同时 ${cap} 位客人有小人`));
       form.hidden = alone || shut || !content.isMember();
       const now = !inPage && !!me && !me.inside && content.isMember() && !alone;
       if (now && !full) line('hr-note', '这里人满了。你可以先看着，有人离开，你的小人就会进来');

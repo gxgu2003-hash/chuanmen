@@ -50,6 +50,9 @@ export const itemObjectId = (itemId) => 'item-' + itemId;
 // but what is filed there can be read and filed from here, under the names content.js gives it: '<scene>:books', or '~books' for the
 // house's. places: what the house itself has. Call before registerHouse.
 let elsewhere = [];
+// Another room of the scene comes on show without a new page (main.js: enter): the list begins again from here.
+const FIRST = { ...OBJECTS }, FIRST_POSTABLE = [...POSTABLE];
+export function resetObjects() { for (const id of Object.keys(OBJECTS)) delete OBJECTS[id]; Object.assign(OBJECTS, FIRST); POSTABLE.splice(0, POSTABLE.length, ...FIRST_POSTABLE); elsewhere = []; }
 const prefix = (id) => (id ? id + ':' : '~');
 export function registerScenes(at, list, places) {
   elsewhere = list.filter((s) => s.id !== at);

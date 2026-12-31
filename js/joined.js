@@ -21,15 +21,16 @@ export function besides(parts, size, room) {
 const sidesOf = (room) => Object.fromEntries(SIDES.map((s) => [s, room.wallById(s)?.style || 'wall']));
 
 // load(id) → { house, room, parts } or null. here: the place on show (upstairs: what stands on the grass below it).
-export function createJoined(scene, world, load, here) {
-  const built = new Map(); // id → the other place
+// built: id → how another place looks from here. One page may show one room after the other (main.js: enter): then they share these, and sleep() puts back what this one changed on them.
+export function createJoined(scene, world, load, here, built = new Map()) {
+  const others = () => [...built].filter(([id, n]) => n && id !== here).map(([, n]) => n);
   let between = []; // the walls two places share: { wall, mine: the side of the nearer place, base: its holder, null: here }
   let plan = { ids: [here], links: [], spots: {}, parts: [] }, spot = new Map([[here, { x: 0, z: 0, r: 0 }]]), places = new Map();
   let links = [], patched = [], hidden = [], drawn = '', trees = null, turn = 0;
   const ground = () => stack.at(-1) || null, self = () => ground() || world, holderOf = (id) => (id === here ? ground()?.holder || null : built.get(id).holder), at = (id) => (id === here ? self() : built.get(id));
 
   async function build(id, got = load(id)) {
-    got = await got; if (!got) return null;
+    got = await got; if (!got) return null; const json = JSON.stringify(got.room ?? null);
     const holder = group(scene), parts = got.parts || [], n = buildWorld(holder, { house: got.house, yard: parts.includes('garden'), near: true }), more = [];
     if (parts.includes('studio')) more.push(['studio', buildStudio(holder)]); if (parts.includes('office')) more.push(['office', buildOffice(holder)]);
     for (const x of [n, ...more.map((m) => m[1])]) {
@@ -39,7 +40,13 @@ export function createJoined(scene, world, load, here) {
     if (parts.includes('garden')) n.garden.bake();
     holder.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     holder.visible = false;
-    return { id, holder, ...n, more, got, walls: [...n.walls, ...more.flatMap((m) => m[1].walls)], windows: [...n.windows, ...more.flatMap((m) => m[1].windows)] };
+    return { id, holder, ...n, more, got, json, walls: [...n.walls, ...more.flatMap((m) => m[1].walls)], windows: [...n.windows, ...more.flatMap((m) => m[1].windows)] };
+  }
+  function again(n, got) { // it was changed while it was the room on show
+    if (!got || n.got.house !== got.house && JSON.stringify(n.got.house) !== JSON.stringify(got.house)) return;
+    const json = JSON.stringify(got.room ?? null); n.got = got; if (n.json === json) return; n.json = json;
+    for (const x of [n, ...n.more.map((m) => m[1])]) x.setLayout(got.room);
+    n.holder.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   }
   /* the floors below, when this one is upstairs: the house one stands on, closed by a flat roof with the hole for the stairs */
   let stack = [];
@@ -70,6 +77,8 @@ export function createJoined(scene, world, load, here) {
     const mine = ++turn, new1 = next.ids.filter((id) => id !== here && !built.has(id)).map((id) => { const got = Promise.resolve(load(id)); got.catch(() => {}); return [id, got]; }); // all at once from the net, then one after the other
     for (const [id, got] of new1) built.set(id, await build(id, got).catch((e) => { console.warn('room', id, e); return null; }));
     if (mine !== turn) return;
+    for (const n of others()) if (next.ids.includes(n.id)) { again(n, await load(n.id).catch(() => null)); if (n.holder.parent !== scene) scene.add(n.holder); }
+    if (mine !== turn) return;
     plan = next; drawn = ''; place();
   }
   function measure() {
@@ -87,15 +96,14 @@ export function createJoined(scene, world, load, here) {
   const key = () => JSON.stringify([plan.ids, plan.links, plan.spots, self().room.size, world.low, self().walls.map((w) => [w.style, w.len, w.openings.map((o) => [o.u0, o.u1, o.style])]), hung(self()).map((h) => h.at)]);
   const hung = (n) => [...n.room.items.values()].filter((it) => it.cat === 'wall' && n.room.shown(it)).map((it) => ({ w: n.room.wallOf(it), at: [it.group.position.x, it.group.position.z], half: (() => { const s = n.room.boxOf(it).getSize(new THREE.Vector3()); return Math.max(s.x, s.z) / 2; })() }));
   const many = () => places.size > 1;
+  function undo() { for (const { w, was, now } of patched.reverse()) if (w.openings === now) w.setOpenings(was); for (const w of hidden) w.group.visible = true; patched = []; hidden = []; between = []; links = []; }
   // Puts everything where it belongs; asked after every change of the room.
   function place() {
-    if (plan.ids.length < 2 && !built.size) return;
+    if (plan.ids.length < 2 && !others().length) return;
     if (drawn && drawn === key()) return;
-    for (const { w, was, now } of patched.reverse()) if (w.openings === now) w.setOpenings(was);
-    for (const w of hidden) w.group.visible = true;
-    patched = []; hidden = []; between = []; links = [];
+    undo();
     measure();
-    for (const n of built.values()) if (n) {
+    for (const n of others()) {
       const t = places.has(n.id) && spot.get(n.id), h = n.holder; h.visible = !!t; if (!t) continue;
       const [x, z] = inside([t.x, t.z]); h.position.set(x, -0.015 - world.low, z); h.rotation.y = t.r - mine().r; h.updateMatrixWorld(true);
     }
@@ -162,19 +170,19 @@ export function createJoined(scene, world, load, here) {
     const q = part ? [(part[0] + part[1]) / 2, (part[2] + part[3]) / 2] : [p.w / 2, p.l / 2], [a, b] = turned(q, t.r), [x, z] = inside([t.x + a, t.z + b]); return new THREE.Vector3(x, (id === here && !stack.length ? 0 : -world.low) + 0.6, z);
   };
   return {
-    set, place, standOn, many, middle, ground: here,
+    set, place, standOn, sleep() { turn++; undo(); drawn = ''; }, many, middle, ground: here,
     has: (id) => (id === here ? stack.length > 0 : places.has(id) && !!built.get(id)) || !!(['studio', 'office', 'garden'].includes(id) && built.get('home')?.got.parts?.includes(id) && places.has('home')),
     links: () => links, land: () => land,
     big: (id) => { const p = places.get(id); return p ? Math.max(p.w, p.l) : 6; },
-    turn: () => (many() ? mine().r : 0), // how this room is turned in the scene
+    lamps: () => Math.max(0, ...others().map((n) => n.lamps?.length || 0)), turn: () => (many() ? mine().r : 0), // how this room is turned in the scene
     spots: () => Object.fromEntries(spot), where: () => ({ places, spot }),
     // a point here ↔ in the scene
     toScene: (v) => { const [x, z] = outside([v.x, v.z]); return [x, v.y + world.low, z]; }, fromScene: ([x, y, z]) => { const p = inside([x, z]); return new THREE.Vector3(p[0], y - world.low, p[1]); },
-    roots: () => [...[...built.values()].filter((n) => n?.holder.visible).map((n) => n.holder), ...stack.map((n) => n.holder)],
-    at: (o) => { for (let p = o; p; p = p.parent) { const n = stack.find((x) => x.holder === p); if (n) return n.id; if (p.userData.down) return stack[0]?.id || null; for (const b of built.values()) if (b) { const m = b.more.find((q) => q[1].root === p); if (m) return m[0]; if (p === b.garden?.root && b.got.parts?.includes('garden')) return 'garden'; if (b.holder === p) return b.id; } } return null; },
+    roots: () => [...others().filter((n) => n.holder.visible).map((n) => n.holder), ...stack.map((n) => n.holder)],
+    at: (o) => { for (let p = o; p; p = p.parent) { const n = stack.find((x) => x.holder === p); if (n) return n.id; if (p.userData.down) return stack[0]?.id || null; for (const b of others()) { const m = b.more.find((q) => q[1].root === p); if (m) return m[0]; if (p === b.garden?.root && b.got.parts?.includes('garden')) return 'garden'; if (b.holder === p) return b.id; } } return null; },
     stands: () => stack.length > 0,
-    windows: () => [...built.values(), ...stack].flatMap((n) => n?.windows || []),
-    cut: (camera) => { for (const n of stack) for (const w of n.walls) { w.full.visible = true; w.stub.visible = false; } for (const n of built.values()) if (n?.holder.visible) cutWalls(n.walls, { position: n.holder.worldToLocal(cam.copy(camera.position)).clone() });
+    windows: () => [...others(), ...stack].flatMap((n) => n.windows || []),
+    cut: (camera) => { for (const n of stack) for (const w of n.walls) { w.full.visible = true; w.stub.visible = false; } for (const n of others()) if (n.holder.visible) cutWalls(n.walls, { position: n.holder.worldToLocal(cam.copy(camera.position)).clone() });
       if (!stack.length) for (const b of between) { cam.copy(camera.position); if (b.base) b.base.worldToLocal(cam); const low = cam.sub(b.mine.mid).dot(b.mine.n) > 0; b.wall.full.visible = !low; b.wall.stub.visible = low; } }, // the wall between: never in front of the nearer room
   };
 }

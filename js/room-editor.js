@@ -927,6 +927,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
           el.src = cache.get(key);
         }
       },
+      forget: () => cache.clear(),
       stop() { queue.length = 0; if (gl) { gl.dispose(); gl.forceContextLoss(); gl = null; } },
     };
   })();
@@ -1275,5 +1276,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); doUndo(); }
   });
 
-  return { start, close, dirty, tap, step, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
+  // another room is on show (main.js: enter)
+  const moved = () => { thumbs.forget(); sel = null; area = scenes.home; room = area.room; plan = room.plan; outline(); };
+  return { start, close, dirty, tap, step, moved, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
 }

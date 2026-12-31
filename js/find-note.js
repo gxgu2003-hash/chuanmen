@@ -43,6 +43,7 @@ export function createNoteFinder({ el, camera, getNotes, flyTo, updateWalls, blo
     return clear || first;
   }
 
+  const block = (list) => { blockers = list; }; // another room is on show
   function clear() { at = null; el.hidden = true; }
 
   function next() {
@@ -71,5 +72,5 @@ export function createNoteFinder({ el, camera, getNotes, flyTo, updateWalls, blo
   }
   // The note I was led to may have been deleted meanwhile.
   function sync() { if (at && !getNotes().some((n) => n.id === current)) clear(); }
-  return { next, clear, step, sync };
+  return { block, next, clear, step, sync };
 }
