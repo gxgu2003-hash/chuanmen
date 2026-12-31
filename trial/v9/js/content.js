@@ -6,6 +6,7 @@
 //    Everything below is about ONE house, the one on show: ?w=<house id> in the address, or my own.
 // Pages must `await ready` once before calling the synchronous helpers (isOwner, noteCounts, loadAvailability …).
 import { SUPABASE, PERSONAL_SITE } from './config.js';
+import { cleanLibrary, settleLibrary, takeOut, moved, libObject } from './library.js';
 
 let C = null; // the cloud module once it is up
 // On my own computer, add ?local to the address to try things without touching the live database.
@@ -298,13 +299,16 @@ const deletedPlace = (id) => !!allScenes && (!!allScenes.goneAt[id] || allScenes
 export const deletedPlaces = (s) => [...s.list.filter((x) => x.off).map((x) => ({ id: x.id, name: x.name, gone: x.gone, replaced: !x.gone && !!x.from })),
   ...(s.away || []).filter((p) => s.goneAt[p] || (C.world().admin && s.list.some((x) => x.from === p)) || s.list.some((x) => x.from === p)).map((p) => ({ id: p, gone: s.goneAt[p], builtIn: true, replaced: !s.goneAt[p] }))].filter((p) => !p.gone || p.gone + WEEK > Date.now());
 const floorsOn = (s, id) => { const up = s.list.find((x) => x.on === id && !x.off); return up ? [up.id, ...floorsOn({ ...s, list: s.list.filter((x) => x !== up) }, up.id)] : []; }; // what stands on it goes with it
+export const withFloors = (s, id) => [id, ...floorsOn(s, id)];
 // How much is written in a place (and on the floors above it), for the question before it is deleted.
 export async function whatIsIn(id) {
   const s = cleanScenes(await C.loadScenes()), ids = [id, ...floorsOn(s, id)], [posts, things] = await Promise.all([C.loadPosts(), C.loadThings()]), root = rootOf(things);
   return { floors: ids.length - 1, posts: posts.filter((p) => ids.includes(placeOf(p.object))).length, things: things.filter((x) => ids.includes(placeOf(root(x.in)))).length };
 }
 const rootOf = (things) => { const up = new Map(things.map((x) => [x.id, x.in])), root = (p, n = 0) => (up.has(p) && n < 30 ? root(up.get(p), n + 1) : p); return root; };
-export async function deletePlace(id) {
+// ops: its furniture goes to 我的库 first (library.js: storing)
+export async function deletePlace(id, ops = null) {
+  if (ops?.length) { const at = FIXED.includes(id) ? '' : id; await saveMoving((await C.loadRoom(at)) || {}, ops, at); }
   const s = cleanScenes(await C.loadScenes()), now = Date.now(), base = s.list.find((x) => x.id === id)?.on, ids = [id, ...floorsOn(s, id)];
   const next = FIXED.includes(id) ? { ...putAway(s, id), goneAt: { ...s.goneAt, [id]: now } } : s;
   await saveScenes({ ...next, list: next.list.map((x) => (ids.includes(x.id) ? { ...x, off: true, gone: now } : x)) });
@@ -328,10 +332,15 @@ async function stairs(place, on) { // they lead to the floor above: they go and 
 }
 export async function loadBin() { return (await C.loadBin()).filter((b) => b.at + WEEK > Date.now()); }
 export const restoreBin = (b) => C.restoreBin(b);
+async function tidyLibrary() { // a deleted piece with something written in it stays: words are not thrown away with a chair
+  const lib = await loadLibrary(), due = (x) => x.gone && x.gone + WEEK < Date.now(); if (!lib.items.some(due)) return;
+  const written = await writtenIn(); if (lib.items.some((x) => due(x) && !written[libObject(x.id)])) await changeLibrary((l) => { l.items = l.items.filter((x) => !(due(x) && !written[libObject(x.id)])); });
+}
 // What has waited a week goes for good: with a scene everything that is in it. Asked on the owner's page, and by the clock of the server.
 export async function emptyBin() {
   if (!C || !isOwner()) return;
   const rows = await C.loadBin(), all = cleanScenes(await C.loadScenes()), old = (at) => Number.isFinite(at) && at + WEEK < Date.now();
+  await tidyLibrary().catch((e) => console.warn('library', e));
   if (!rows.some((b) => old(b.at)) && !all.list.some((x) => old(x.gone)) && !Object.values(all.goneAt).some(old)) return;
   const now = Date.parse((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).headers.get('date') || '');
   const due = (at) => Number.isFinite(now) && Number.isFinite(at) && at + WEEK < now;
@@ -445,7 +454,45 @@ export async function saveOther(id, { house, room }) {
   scene = id;
   try { await saveRoom(room); await saveHouse(house); } finally { scene = back; }
 }
-export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? [] : forOthers(allScenes, room)); writeKey(inScene(KEYS.room, scene), room); }
+export async function saveRoom(room) {
+  if (!isOwner()) throw new Error('not the owner');
+  if (room?.lib) { const { lib, ...rest } = room; if (C && lib.ops?.length) return saveMoving(rest, lib.ops); room = rest; }
+  if (C) return C.saveRoom(room, scene, scene || !allScenes ? [] : forOthers(allScenes, room));
+  writeKey(inScene(KEYS.room, scene), room);
+}
+/* ---------- 我的库 (library.js) ---------- */
+export async function loadLibrary() { return cleanLibrary(C && isOwner() ? await C.loadLibrary() : null); }
+// Something about the library alone: names, categories, deleting. Always on top of how it is saved now.
+export async function changeLibrary(fn) { const lib = await loadLibrary(); fn(lib); await C.saveLibrary(lib); return lib; }
+// A room is saved together with what came out of the library or went into it, all in one go: nothing is ever in two places, or in none.
+// What is written in the pieces follows right after; if that is interrupted, the next visit goes on with it.
+async function saveMoving(room, ops, place = scene) {
+  const all = allScenes || cleanScenes(await C.loadScenes()), { lib, only, marks } = settleLibrary(await C.loadLibrary(), ops, all.only), rows = [{ id: 'room:my-library', data: lib }];
+  const key = (at) => (FIXED.includes(at) || !at ? '' : at), rooms = new Map([[key(place), room]]);
+  for (const m of marks) { const k = key(m.place); if (!rooms.has(k)) rooms.set(k, (await C.loadRoom(k)) || {}); takeOut(rooms.get(k), FIXED.includes(m.place) ? m.place : 'home', m.id); }
+  for (const [k, data] of rooms) rows.push({ id: k ? 'room:' + k : 'room', data });
+  const home = rooms.get('') || (await C.loadRoom('')), next = { ...all, only };
+  if (JSON.stringify(only) !== JSON.stringify(all.only || {})) rows.push({ id: 'scenes-private', data: next }, ...forOthers(next, home, true)); else rows.push(...forOthers(all, home));
+  await C.saveRows(rows); if (allScenes) allScenes = next;
+  await finishMoves().catch((e) => console.warn('moving what is written', e));
+  return { rooms: Object.fromEntries(rooms), only };
+}
+// Posts and things change their place after the piece they are in. Every one is written on its own, and it does no harm to do it twice.
+let finishing = Promise.resolve();
+export const finishMoves = () => (finishing = finishing.catch(() => {}).then(async () => {
+  if (!C || !isOwner()) return;
+  const { moves } = await loadLibrary(); if (!moves.length) return;
+  const [posts, things] = await Promise.all([C.loadPosts(), C.loadThings()]);
+  for (const p of posts) { const to = moved(moves, p.object); if (p.object && to !== p.object) await C.savePost({ ...p, object: to }); }
+  for (const x of things) { const to = moved(moves, x.in); if (x.in && to !== x.in) await C.saveThing({ ...x, in: to }); }
+  await changeLibrary((lib) => { if (JSON.stringify(lib.moves.slice(0, moves.length)) === JSON.stringify(moves)) lib.moves = lib.moves.slice(moves.length); }); // new ones are added at the end
+}));
+// How much is written in every object: { <object as it is saved>: posts and things }
+export async function writtenIn() {
+  const [posts, things, lib] = await Promise.all([C.loadPosts(), C.loadThings(), loadLibrary()]), out = {}, add = (o) => { o = moved(lib.moves, o).split('/')[0]; if (o) out[o] = (out[o] || 0) + 1; };
+  for (const p of posts) add(p.object); for (const x of things) if (!/^t-/.test(x.in || '')) add(x.in);
+  return out;
+}
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more
 export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } const h = C ? await C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); return h?.cottage ? null : h; }

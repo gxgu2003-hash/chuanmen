@@ -194,6 +194,9 @@ export async function dayNow() { const { data, error } = await sb.rpc('day_now',
 // What is in my own house, wherever I am now: my album (polaroid.js), my rooms (to give away a copy of something).
 const mineTopic = async (id) => { const row = ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', id).maybeSingle()); return row ? (await unfold([row.data]))[0] : null; };
 export const loadAlbum = () => mineTopic('room:my-album');
+// 我的库 (library.js)
+export const loadLibrary = () => mineTopic('room:my-library');
+export async function saveLibrary(lib) { await write('site', [{ id: 'room:my-library', data: lib }]); }
 export async function saveAlbum(photos) { await write('site', [{ id: 'room:my-album', data: { photos } }]); }
 export async function myRooms() { return unfold(ok(await sb.from('site').select('id, data').eq('world', mine.world).like('id', 'room%'))); }
 // Presents (schema.sql: gifts). They come with everything in them, so nothing has to be fetched from the giver's files.
@@ -215,6 +218,7 @@ export async function loadFriends() {
 }
 export async function saveFriends(list) { await write('site', [{ id: 'room:my-friends', data: { yes: list.filter((f) => f.on && !f.usual).map((f) => f.id), no: list.filter((f) => !f.on && f.usual).map((f) => f.id) } }]); }
 // all: every scene · rows: what others may know of them (content.js: forOthers). In one go, so nothing is ever half hidden.
+export async function saveRows(rows) { await write('site', rows); changed('xw-room'); }
 export async function saveScenes(all, rows) { await write('site', [{ id: 'scenes-private', data: all }, ...rows]); }
 export const rawSite = () => topic('site');
 export const ownSite = async () => ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', 'site').maybeSingle())?.data || null;
