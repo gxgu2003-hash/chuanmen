@@ -111,3 +111,4 @@ body.at-setup .loading { display: none; }
 .oa-tag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #2a2828; font: 600 12px/1.5 var(--font-body); vertical-align: 1px; white-space: nowrap; }
 .oa-first { display: grid; gap: 4px; width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px 14px; border: 1.5px solid var(--accent); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); text-align: left; cursor: pointer; }
 .oa-first b { font-size: 15px; } .oa-first span { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.oa-or { margin: 0 0 8px; color: var(--muted); font-size: 13px; } .dy-body .oa-first { margin-top: 10px; }
