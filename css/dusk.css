@@ -50,5 +50,7 @@ body.editing .tb-sign { display: none; }
 .tb-card ul { margin: 4px 0 16px; padding-left: 20px; }
 .tb-card small { display: block; margin-top: 10px; color: var(--muted); }
 .tb-x { position: absolute; right: 16px; top: 16px; }
+.tb-things { display: grid; margin: 6px 0 18px; } .tb-thing { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.tb-card .tb-thing p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); } .tb-do { display: grid; justify-items: center; gap: 2px; } .tb-card .tb-do small { margin: 0; color: #4c7a2f; font-weight: 700; }
 .tb-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .tb-row .pn-btn:disabled { opacity: .45; cursor: default; }

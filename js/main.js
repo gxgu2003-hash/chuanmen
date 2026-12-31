@@ -1012,7 +1012,7 @@ const editor = createRoomEditor({
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
-  map: isOn('map') ? sceneMap : null, drawLofts: isOn('loft'),
+  map: isOn('map') ? sceneMap : null, drawLofts: isOn('loft'), design: isOn('design'),
   joins: isOn('map') ? null : {
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links().filter((l) => l.base === placeId),

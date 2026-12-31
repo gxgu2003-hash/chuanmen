@@ -1,8 +1,0 @@
-{ "publish": "https://github.com/gxgu2003-hash/chuanmen/pull/3", "news": [
-  { "zh": "一个场景里放几个房间，每个房间都有自己固定的位置。点哪个房间，镜头就移过去，别的房间都还在", "en": "A scene holds several rooms, each in a place of its own. Tap a room and the camera moves there; the others stay where they are" },
-  { "zh": "点房间名字旁的 ⋯ ：选它在哪个场景，在小地图上拖它的位置，挨着或者远远地放都行", "en": "Tap ⋯ next to a room name: choose its scene and drag it to its place on the little map, next to another room or far away" },
-  { "zh": "底下的 ＋ ：加一个房间到这个场景，或者开一个新场景", "en": "The ＋ at the bottom adds a room to this scene or starts a new scene" },
-  { "zh": "自己画阁楼：编辑房间 → 房间 → 阁楼，在平面图上拖出形状，可以擦，可以挪，楼梯沿着边拖。小人走得上去", "en": "Draw your own loft: Edit room → Room → Loft. Drag its shape on the plan, erase, move, and drag the stairs along its edge. Your little person can walk up" },
-  { "zh": "点椅子、沙发、床，可以坐下或躺下。编辑时点一件东西，可以复制", "en": "Tap a chair, a sofa or a bed to sit or lie down. While editing, tap a piece to duplicate it" },
-  { "zh": "你在这里改的都是真的，正式版也一起变", "en": "What you change here is real and changes on the real site too" }
-] }
