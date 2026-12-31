@@ -523,11 +523,13 @@ let seatPop = null;
 const dropSeat = () => { seatPop?.remove(); seatPop = null; };
 addEventListener('pointerdown', (e) => { if (seatPop && !seatPop.contains(e.target)) dropSeat(); }, true);
 function askSeat({ it, can, point }, t, e) {
-  const b = (label, fn) => h('button', { type: 'button', onclick: () => { dropSeat(); fn(); } }, label);
+  // Only what is pressed on the menu itself counts: a phone sends the click of the tap that opened it to the nearest button.
+  let pressed = false; const b = (label, fn) => h('button', { type: 'button', onclick: (ev) => { if (ev.detail && !pressed) return; dropSeat(); fn(); } }, label);
   dropSeat();
   seatPop = h('div', { class: 'seat-pop', role: 'group', 'aria-label': T(it.name) },
     can.here ? b('起来', () => people.up()) : null, b('坐下', () => people.rest(it, 'sit', point)), can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
     t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
+  seatPop.addEventListener('pointerdown', () => { pressed = true; });
   document.body.append(seatPop); setHover(null);
   const w = seatPop.offsetWidth, tall = seatPop.offsetHeight;
   seatPop.style.left = clamp(e.clientX - w / 2, 8, innerWidth - w - 8) + 'px'; seatPop.style.top = clamp(e.clientY - tall - 14, 8, innerHeight - tall - 8) + 'px';
