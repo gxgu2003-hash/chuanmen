@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 import { modal } from './login.js';
 import { T } from './i18n.js';
-import { isOn } from './features.js';
+import { isOn, lookLabel } from './features.js';
 
 // [name, what it is, key of the action main.js gives, or nothing]
 const HOME = [
@@ -38,7 +38,7 @@ const AWAY = [
   ['走一走', '点地面，你的小人就走过去。左下角可以换成第一视角。', 'eyes'],
   ['打招呼', '点主人的小人，TA 会收到你的招呼。'],
   ['看看房间里的东西', '点一件东西，看主人在里面写了什么，也可以评论。'],
-  ...(isOn('stars') ? [['哪些东西能点', '点左下角的「能点什么」，能点开的东西会亮起来 10 秒。写着 new 的星星是这一天里新加的，点开看过就灭。']] : []),
+  ...(isOn('stars') ? [['哪些东西能点', T`点左下角的「${T(lookLabel())}」，能点开的东西会亮起来 10 秒。写着 new 的星星是这一天里新加的，点开看过就灭。`]] : []),
 ];
 
 // can: { key: function } what is possible on this page · away: at a friend's house
@@ -53,7 +53,7 @@ export function showGuide({ can, away }) {
         here && can[key] ? h('button', { type: 'button', class: 'pn-btn', 'aria-label': T`去看看：${T(name)}`, 'data-tap': '去看看', onclick: () => { box.remove(); can[key](); } }, '去看看') : null)));
     body.scrollTop = 0;
   };
-  const box = modal(h('h3', {}, '能做什么'), body);
+  const box = modal(h('h3', {}, isOn('book') ? '指南' : '能做什么'), body);
   box.querySelector('.lg-card').classList.add('dy');
   paint();
 }

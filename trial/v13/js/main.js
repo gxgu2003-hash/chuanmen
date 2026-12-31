@@ -114,7 +114,7 @@ async function openGuide() {
   (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
 }
 // Said once on every device, when the house has been looked at for a moment.
-function offerGuide() { if (!localStorage.getItem('cm-guide')) setTimeout(() => { if (document.querySelector('.lg') || editor.isOpen() || panel.isOpen()) return; localStorage.setItem('cm-guide', '1'); toast('想知道这里能做什么？点右上角你的名字，选「能做什么」', 9000); }, 12000); }
+function offerGuide() { if (!localStorage.getItem('cm-guide')) setTimeout(() => { if (document.querySelector('.lg') || editor.isOpen() || panel.isOpen()) return; localStorage.setItem('cm-guide', '1'); toast(isOn('book') ? '想知道这里能做什么？点右上角的小书' : '想知道这里能做什么？点右上角你的名字，选「能做什么」', 9000); }, 12000); }
 function dressMe(first = false) { showAvatarSetup({ look: data.site.look, first, onSave: (look) => { data.site.look = look; avatar.setLook(look); people?.look(look); } }); }
 if (content.isCloud()) { $('#owner-share').hidden = false; $('#owner-share').addEventListener('click', () => { const at = extra ? placeId : currentView; shareScene(at, placeName(at)); }); if (content.canBeOwner()) readyShare(); }
 // Somebody who came with an invitation looks around here first; their own house is one tap away.
