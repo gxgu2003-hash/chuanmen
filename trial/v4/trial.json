@@ -1,9 +1,0 @@
-{ "publish": "https://github.com/gxgu2003-hash/chuanmen/pull/3", "news": [
-  { "zh": "一间房能铺几种地板：编辑房间 → 房间 → 地板，用手指拖出一块", "en": "Several floors in one room: Edit room → Room → Floor, then drag out an area" },
-  { "zh": "搭夹层：编辑房间 → 家具 → 加一件「夹层」。家具能拖上去，小人也走得上去", "en": "Lofts: Edit room → Furniture → add a “Loft”. Drag furniture onto it, and your little person can walk up" },
-  { "zh": "点椅子、沙发、床，可以坐下或躺下", "en": "Tap a chair, a sofa or a bed to sit or lie down" },
-  { "zh": "编辑时点一件东西，按「复制」就有一样的第二件", "en": "While editing, tap a piece and press “Duplicate” for a second one" },
-  { "zh": "几个房间放进一个场景：点底下房间名字旁的 ⋯ ，在小地图上把房间拖到挨着", "en": "Several rooms in one scene: tap ⋯ next to the room name at the bottom and drag the rooms side by side on the little map" },
-  { "zh": "谁能看分三档：所有人、仅朋友、只有我。房间在 ⋯ 里选，日历和柜子点开就能选", "en": "Three choices of who can see it: everyone, friends, only me. For rooms under ⋯ , for the calendar and cabinets right where you open them" },
-  { "zh": "放心改，你在这里改的会替你存好，正式上线那天自动搬过去", "en": "Change anything you like. It is kept for you and moves over when this version goes live" }
-] }
