@@ -102,6 +102,7 @@ function storyEvent(type, text = '') {
 
 // Whose house this is, and the way to the others.
 $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), content.canBeOwner()) : '';
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.offsetHeight) + 'px')).observe($('.hud-top')); // css/dusk.css
 $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
