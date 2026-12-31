@@ -15,9 +15,14 @@ export const ready = (async () => {
   if (backend !== 'cloud') return;
   try { const m = await import('./cloud.js'); await m.init(); C = m; }
   catch (e) { console.error('Cloud backend failed to start.', e); }
+  if (C?.fromTheTrial()?.done) await tellOthers().catch((e) => console.warn('from the trial', e));
   // Members, and guests with a link to a house. index.html shows the login (gate.js); every other page sends people there.
   if (!isMember() && !(isGuest() && /\/card\.html$/.test(location.pathname)) && !/(\/|\/index\.html)$/.test(location.pathname)) { location.replace(siteUrl('index.html')); await new Promise(() => {}); }
 })();
+// What came over from the trial version: null, or { done, doubt, use } (carry.js)
+export const fromTheTrial = () => C?.fromTheTrial() || null;
+export async function useFromTrial(trial) { const c = C.fromTheTrial(); for (const d of c.doubt) await c.use(d, trial); await tellOthers(); }
+async function tellOthers() { const s = await C.loadScenes(); if (s) { const all = cleanScenes(s); await C.saveScenes(all, forOthers(all, await C.loadRoom(''), true)); } } // the rows others read, made again
 export const isCloud = () => !!C;
 export const isMember = () => backend !== 'cloud' || !!C?.me();
 export const isGuest = () => !!C?.isGuest(); // no account, came with a link: may look at what is open, nothing else
@@ -237,31 +242,45 @@ export async function loadScenes() {
   if (scenesAhead) { const s = scenesAhead; scenesAhead = null; return s; }
   const all = cleanScenes(C ? await C.loadScenes() : readKey(KEYS.scenes, null));
   if (canBeOwner()) allScenes = all;
-  return isOwner() || !canBeOwner() ? all : openScenes(all);
+  return isOwner() || !canBeOwner() ? all : openScenes(all, Object.keys(all.only || {}));
 }
 let scenesAhead = null, allScenes = null; // gate.js already looked · my own, for saving
 export async function peekScenes() { scenesAhead = null; return (scenesAhead = await loadScenes()); }
 const FIXED = ['home', 'garden', 'studio', 'office'];
-// Said in the trial version (scenes with rooms at fixed places, what is only for friends): kept as it is; a place for friends is private here.
+// Who may see what: 'all', 'friends' or 'me'. A place for friends is in `hidden` like a private one, and in `friends` too; a piece (the calendar, a bookcase)
+// is in `only`: { <object>: 'friends' | 'me' }. So whatever does not know about friends takes it for private. shut: what is closed to whoever looks.
 const someFriends = (s) => { const l = (Array.isArray(s?.friends) ? s.friends : []).filter((x) => s.hidden?.includes(x)); return l.length ? { friends: l } : {}; };
 const someOnly = (s) => { const l = Object.entries(s?.only || {}).filter(([k, v]) => /^[\w:-]{1,80}$/.test(k) && ['friends', 'me'].includes(v)); return l.length ? { only: Object.fromEntries(l) } : {}; };
+export const levelOf = (s, id) => (!s.hidden.includes(id) ? 'all' : s.friends?.includes(id) ? 'friends' : 'me');
+export const withLevel = (s, id, level) => ({ ...s, hidden: [...s.hidden.filter((x) => x !== id), ...(level === 'all' ? [] : [id])], friends: [...(s.friends || []).filter((x) => x !== id), ...(level === 'friends' ? [id] : [])] });
+const whole = (o) => { o = String(o || '').split('/')[0]; return /(^|:)calendar$/.test(o) ? 'calendar' : o; }, wholeOf = (object) => whole(saved(object)); // one calendar, wherever it hangs
+export const thingLevel = (s, object) => s.only?.[wholeOf(object)] || 'all';
+export const withThingLevel = (s, object, level) => { const { [wholeOf(object)]: _, ...only } = s.only || {}; return { ...s, only: level === 'all' ? only : { ...only, [wholeOf(object)]: level } }; };
+export const isShut = (s, object) => (isOwner() ? false : preview() ? !!allScenes?.only?.[wholeOf(object)] : !!s.shut?.includes(wholeOf(object)));
+export const loadFriends = () => C.loadFriends(), knowsFriends = () => C.knowsFriends();
+export const saveFriends = (list) => C.saveFriends(list);
+// The rows others read: 'scenes' and 'room-open' for everybody, 'room:for-friends' for friends (empty when there is nothing only for them).
+function forOthers(s, room, all = false) {
+  const kind = { ...s, hidden: s.hidden.filter((x) => !s.friends?.includes(x)) }, some = !!(s.friends?.length || Object.keys(s.only || {}).length);
+  return [...(all ? [{ id: 'scenes', data: openScenes(s, Object.keys(s.only || {})) }] : []), { id: 'room-open', data: publicRoom(room, shutPlaces(s)) },
+    { id: 'room:for-friends', data: some ? { scenes: openScenes(kind, Object.keys(s.only || {}).filter((k) => s.only[k] === 'me')), room: publicRoom(room, shutPlaces(kind)) } : {} }];
+}
 const cleanScenes = (s) => ({ garden: !!s?.garden, ...(s?.noPhotos ? { noPhotos: true } : {}), caps: Object.fromEntries(Object.entries(s?.caps || {}).filter(([k, v]) => isPlace(k) && Number.isInteger(v) && v >= 0 && v <= 30)), goneAt: Object.fromEntries(Object.entries(s?.goneAt || {}).filter(([k, v]) => k !== 'home' && FIXED.includes(k) && Number.isFinite(v))), away: (Array.isArray(s?.away) ? s.away : []).filter((x) => x !== 'home' && FIXED.includes(x)), hidden: (Array.isArray(s?.hidden) ? s.hidden : []).filter((x) => typeof x === 'string'),
-  ...someFriends(s), ...someOnly(s),
+  ...someFriends(s), ...someOnly(s), ...(Array.isArray(s?.shut) && s.shut.length ? { shut: s.shut.filter((x) => typeof x === 'string') } : {}),
   list: (Array.isArray(s?.list) ? s.list : []).filter((x) => /^[a-z0-9]{4,16}$/.test(x?.id)).map((x) => ({ id: x.id, name: String(x.name || '场景').slice(0, 24), ...(x.page ? { page: true } : {}), ...(x.off ? { off: true } : {}), ...(x.off && Number.isFinite(x.gone) ? { gone: x.gone } : {}), ...(FIXED.includes(x.from) ? { from: x.from } : {}), ...(isPlace(x.on) && x.on !== x.id ? { on: x.on } : {}) })),
   links: (Array.isArray(s?.links) ? s.links : []).filter((l) => isPlace(l?.a) && isPlace(l?.b) && l.a !== l.b).slice(0, 24).map((l) => ({ a: l.a, b: l.b, ...(l.apart ? { apart: true } : { as: side(l.as), bs: side(l.bs), shift: Number.isFinite(l.shift) ? Math.max(-20, Math.min(20, l.shift)) : 0 }) })),
   ...(Array.isArray(s?.sets) && s.sets.length ? { sets: cleanSets(s.sets) } : {}), ...(s?.spots ? { spots: cleanSpots(s.spots) } : {}) });
 const cleanSets = (l) => { const met = new Set(); return (Array.isArray(l) ? l : []).filter((g) => /^[a-z0-9-]{1,40}$/.test(g?.id) && Array.isArray(g.rooms)).slice(0, 30).map((g) => ({ id: g.id, name: String(g.name || '').slice(0, 24), ...(typeof g.around === 'string' ? { around: g.around.slice(0, 12) } : {}), rooms: g.rooms.filter((id) => isPlace(id) && !met.has(id) && met.add(id)) })).filter((g) => g.rooms.length); };
 const cleanSpots = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => isPlace(k) && ['x', 'z', 'r'].every((q) => Number.isFinite(v?.[q]) && Math.abs(v[q]) < 300)).slice(0, 60).map(([k, v]) => [k, { x: Math.round(v.x * 1000) / 1000, z: Math.round(v.z * 1000) / 1000, r: v.r }]));
-
 const isPlace = (id) => id === 'home' || (typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id)), side = (s) => (['north', 'west', 'east', 'south'].includes(s) ? s : '');
 const shutPlaces = (s) => [...new Set([...s.hidden, ...Object.keys(s.goneAt || {})])]; // private, or deleted: nobody else sees what is there
-const openScenes = (s) => ({ caps: s.caps, ...(s.noPhotos ? { noPhotos: true } : {}), garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)),
+const openScenes = (s, shut = []) => ({ ...(shut.length ? { shut } : {}), caps: s.caps, ...(s.noPhotos ? { noPhotos: true } : {}), garden: s.garden && !s.hidden.includes('garden'), away: s.away, hidden: shutPlaces(s).filter((x) => FIXED.includes(x)), list: s.list.filter((x) => !x.off && !s.hidden.includes(x.id)), links: s.links.filter((l) => !s.hidden.includes(l.a) && !s.hidden.includes(l.b)),
   ...(s.sets ? { sets: s.sets.map((g) => ({ ...g, rooms: g.rooms.filter((id) => mayShow(s, id)) })).filter((g) => g.rooms.length) } : {}), ...(s.spots ? { spots: Object.fromEntries(Object.entries(s.spots).filter(([id]) => mayShow(s, id))) } : {}) });
 const mayShow = (s, id) => !s.hidden.includes(id) && (id === 'home' || s.list.some((x) => x.id === id && !x.off));
 export async function saveScenes(s) {
   if (!isOwner()) throw new Error('not the owner');
   s = cleanScenes(s);
-  if (C) await C.saveScenes(s, openScenes(s), publicRoom(await C.loadRoom(''), shutPlaces(s))); else writeKey(KEYS.scenes, s);
+  if (C) await C.saveScenes(s, forOthers(s, await C.loadRoom(''), true)); else writeKey(KEYS.scenes, s);
   allScenes = s;
 }
 // The places of the house itself that whoever looks may see. The cottage has all four.
@@ -304,7 +323,7 @@ async function stairs(place, on) { // they lead to the floor above: they go and 
   const at = place === 'home' ? '' : place, room = await C.loadRoom(at), list = (room?.added || []).filter((a) => a.kind === 'stairs' && !a.gone);
   if (!list.length || (on && list.some((a) => !a.off))) return;
   for (const a of on ? list.slice(0, 1) : list) a.off = !on;
-  await C.saveRoom(room, at, at || !allScenes ? null : publicRoom(room, shutPlaces(allScenes)));
+  await C.saveRoom(room, at, at || !allScenes ? [] : forOthers(allScenes, room));
 }
 export async function loadBin() { return (await C.loadBin()).filter((b) => b.at + WEEK > Date.now()); }
 export const restoreBin = (b) => C.restoreBin(b);
@@ -324,7 +343,7 @@ export async function emptyBin() {
   await C.dropNotes(ids);
   for (const id of ids) if (!FIXED.includes(id)) for (const k of ['house:', 'room:', 'house:old-', 'room:old-']) await C.dropRow('site', k + id);
   const parts = ids.filter((id) => FIXED.includes(id));
-  if (parts.length) { const room = await C.loadRoom(''); if (room) { for (const p of parts) delete room[p]; await C.saveRoom(room, '', publicRoom(room, shutPlaces(all))); } }
+  if (parts.length) { const room = await C.loadRoom(''); if (room) { for (const p of parts) delete room[p]; await C.saveRoom(room, '', forOthers(all, room)); } }
   const s = cleanScenes(await C.loadScenes()); // it may have changed meanwhile
   await saveScenes({ ...s, list: s.list.filter((x) => !(x.off && ids.includes(x.id))), hidden: s.hidden.filter((x) => FIXED.includes(x) || !ids.includes(x)), links: s.links.filter((l) => !ids.includes(l.a) && !ids.includes(l.b)), goneAt: Object.fromEntries(Object.entries(s.goneAt).filter(([p]) => !ids.includes(p))) });
 }
@@ -362,12 +381,29 @@ export function setsOf(s) {
 }
 export const setOf = (s, id) => { const at = groundOf(s, id); return setsOf(s).find((g) => g.rooms.includes(at)) || { id: 'set-' + at, name: '', rooms: [at] }; };
 export const setLinks = (s, g) => linksOf(s).filter((l) => g.rooms.includes(l.a) && g.rooms.includes(l.b));
+// How the rooms of a scene stand now: links (together.js: linksAt) and spots. What is said about other scenes stays.
+export const withPlan = (s, g, links, spots) => ({ ...withLinks(s, links, g.rooms), sets: setsOf(s), spots: { ...s.spots, ...spots } });
+// A room goes to another scene ('new': one of its own), or a new room into one.
+export function intoSet(s, id, to) {
+  const { [id]: _, ...spots } = s.spots || {}, sets = setsOf(s).map((g) => ({ ...g, rooms: g.rooms.filter((x) => x !== id) }));
+  if (to === 'new') sets.push({ id: 'set-' + Date.now().toString(36), name: '', rooms: [id] }); else (sets.find((g) => g.id === to) || sets[0]).rooms.push(id);
+  const links = (s.links || []).filter((l) => l.a !== id && l.b !== id); if (s.list.find((x) => x.id === id)?.from === 'garden') links.push({ a: 'home', b: id, apart: true });
+  return { ...s, links, spots, sets: sets.filter((g) => g.rooms.length) };
+}
 export const withSet = (s, id, more) => ({ ...s, sets: setsOf(s).map((g) => (g.id === id ? { ...g, ...more } : g)) });
 // next: { here, there, shift }, or null to take them apart
 export function joinPlaces(s, id, other, next) {
   const links = [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }], { [other]: _, ...spots } = s.spots || {};
   if (!next || !s.sets) return { ...s, links };
   const sets = setsOf(s), to = sets.find((g) => g.rooms.includes(id)); return { ...s, links, spots, sets: sets.map((g) => (g === to ? { ...g, rooms: [...g.rooms.filter((x) => x !== other), other] } : { ...g, rooms: g.rooms.filter((x) => x !== other) })).filter((g) => g.rooms.length) }; // it comes into this scene
+}
+// links: how the rooms `ids` stand now. What is said about others stays; a place made instead of the garden is only apart when that is written down.
+export const withLinks = (s, links, ids) => ({ ...s, links: [...(s.links || []).filter((l) => !ids.includes(l.a) || !ids.includes(l.b)), ...links, ...s.list.filter((x) => x.from === 'garden' && ids.includes(x.id) && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', b: x.id, apart: true }))] });
+// The row of rooms by scene: [{ set, ids }]
+export function scenesTogether(s, ids) {
+  const sets = setsOf(s), out = new Map();
+  for (const id of ids) { const at = groundOf(s, id), g = sets.find((x) => x.rooms.includes(at)) || sets.find((x) => x.rooms.includes('home')) || { id: 'set-' + at, name: '', rooms: [at] }; if (!out.has(g.id)) out.set(g.id, { set: g, ids: [] }); out.get(g.id).ids.push(id); }
+  return [...out.values()];
 }
 // An upper floor and what it stands on: below = [the floor right under this one, the next one down …], above = the scene on top or null.
 export function floorsOf(s, id) {
@@ -408,7 +444,7 @@ export async function saveOther(id, { house, room }) {
   scene = id;
   try { await saveRoom(room); await saveHouse(house); } finally { scene = back; }
 }
-export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? null : publicRoom(room, shutPlaces(allScenes))); writeKey(inScene(KEYS.room, scene), room); }
+export async function saveRoom(room) { if (!isOwner()) throw new Error('not the owner'); if (C) return C.saveRoom(room, scene, scene || !allScenes ? [] : forOthers(allScenes, room)); writeKey(inScene(KEYS.room, scene), room); }
 // Which house it is (house.js builds the usual one when this is null).
 let ahead; // gate.js already looked: the answer is used once more
 export async function loadHouse() { if (ahead !== undefined) { const h = ahead; ahead = undefined; return h; } const h = C ? await C.loadHouse(scene) : readKey(inScene(KEYS.house, scene), null); return h?.cottage ? null : h; }
@@ -426,7 +462,7 @@ const isCottage = (house) => !house || house.cottage === true;
 const swapHouse = (house, room, before) => {
   if (!isOwner()) throw new Error('not the owner');
   const old = { house: { house: before.house || COTTAGE }, room: { room: before.room || {} } };
-  if (C) return C.replaceHouse(scene, { house, room, open: scene || !allScenes ? null : publicRoom(room, shutPlaces(allScenes)), at: OLD(), old });
+  if (C) return C.replaceHouse(scene, { house, room, rows: scene || !allScenes ? [] : forOthers(allScenes, room), at: OLD(), old });
   writeKey(inScene(KEYS.house, scene), isCottage(house) ? null : house); writeKey(inScene(KEYS.room, scene), room); writeKey(inScene(KEYS.house, OLD()), old.house); writeKey(inScene(KEYS.room, OLD()), old.room);
 };
 const loadOld = async () => { const [a, b] = C ? await Promise.all([C.loadHouse(OLD()), C.loadRoom(OLD())]) : [readKey(inScene(KEYS.house, OLD()), null), readKey(inScene(KEYS.room, OLD()), null)]; return a?.house ? { house: a.house, room: b?.room || {} } : null; };
@@ -454,7 +490,7 @@ export function hasLocalSite() { return !C && readKey(KEYS.site, null) != null; 
 
 /* ------------------------------------------------------------------ posts */
 export async function loadPosts() {
-  if (C) return (await C.loadPosts()).filter((p) => !p.draft && !deletedPlace(placeOf(p.object)) && (!preview() || isOpen(placeOf(p.object)))).map((p) => ({ ...p, object: seen(p.object) })).sort(byDateDesc);
+  if (C) return (await C.loadPosts()).filter((p) => !p.draft && !deletedPlace(placeOf(p.object)) && (!preview() || (isOpen(placeOf(p.object)) && !allScenes?.only?.[whole(p.object)]))).map((p) => ({ ...p, object: seen(p.object) })).sort(byDateDesc);
   const base = await getJSON('content/posts.json', []);
   return mergeById(base, readLocal(KEYS.posts)).filter((p) => !p.draft).sort(byDateDesc);
 }
@@ -495,7 +531,7 @@ export async function loadThings() {
   if (C) {
     try { 
       let list = await C.loadThings(); thingsProblem = '';
-      { const root = rootOf(list), all = list; list = all.filter((t) => { const at = placeOf(root(t.in)); return !deletedPlace(at) && (!preview() || isOpen(at)); }); }
+      { const root = rootOf(list), all = list; list = all.filter((t) => { const at = placeOf(root(t.in)); return !deletedPlace(at) && (!preview() || (isOpen(at) && !allScenes?.only?.[whole(root(t.in))])); }); }
       return list.filter((t) => isOwner() || !t.hidden).map((t) => ({ ...t, in: seen(t.in) }));
     }
     catch (e) { thingsProblem = /things|relation|schema|PGRST/i.test(e.message || '') ? 'no-table' : (e.message || 'error'); return []; }

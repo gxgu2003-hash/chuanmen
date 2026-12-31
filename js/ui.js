@@ -22,11 +22,12 @@ async function loadPanel(kind) {
 }
 
 // reload(): re-reads posts/ideas/site into `data` (main.js owns the data).
-export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose }) {
+// who(objectId): the choice who may see it, for its owner, or null · shut(objectId): it is not for whoever looks
+export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose, who = () => null, shut = () => false }) {
   const root = document.getElementById('panel');
   const stage = root.querySelector('.panel-stage');
   const title = root.querySelector('.panel-title');
-  const hint = root.querySelector('.panel-hint');
+  const hint = root.querySelector('.panel-hint'), circle = H('div', { class: 'pn-who', hidden: true }); hint.after(circle);
   const body = root.querySelector('.panel-body');
   root.querySelector('.panel-close').addEventListener('click', () => close());
   root.addEventListener('click', (e) => { if (e.target === root) close(); });
@@ -123,6 +124,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     root.classList.toggle('wide', !!o.wide);
     title.textContent = objName(objectId);
     hint.textContent = objHint(objectId);
+    const choice = reading ? null : who(objectId); circle.hidden = !choice; circle.replaceChildren(choice || '');
     showModel(objectId);
     requestAnimationFrame(() => { resize(); if (!raf) raf = requestAnimationFrame(loop); });
     onOpen && onOpen(objectId);
@@ -138,6 +140,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     const holder = document.createElement('div');
     holder.className = `panel-content kind-${o.kind}`;
     setBody(holder);
+    if (shut(objectId)) return void holder.append(H('div', { class: 'empty' }, H('div', { class: 'empty-icon' }, '🌿'), H('p', {}, '这里主人没有开放')));
     const mod = await loadPanel(o.kind);
     if (!mod || typeof mod.render !== 'function') {
       holder.innerHTML = `<div class="empty"><div class="empty-icon">🛠</div><p>${t('panel.wip')}</p></div>`;

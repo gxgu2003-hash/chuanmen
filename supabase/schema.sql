@@ -123,11 +123,29 @@ create table if not exists public.things (
 
 -- ---------- public and private scenes ----------
 -- The house, garden, studio and office are open unless the row 'scenes' hides them; an added scene is open only if it is listed there.
+-- Three circles: everybody, friends, only me. What friends may know as well is in the row 'room:for-friends' ({ scenes, room }), which only they get;
+-- 'scenes' says nothing about it. Friends of a house: whom its owner invited, who invited them, and whoever the owner ticked ('room:my-friends': { yes, no }).
+create or replace function public.is_friend(w uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.worlds h join public.members o on o.user_id = h.owner join public.members me on me.user_id = auth.uid()
+    left join public.site f on f.world = h.id and f.id = 'room:my-friends'
+    where h.id = w and case when h.owner = me.user_id then true
+      when coalesce(f.data -> 'yes' @> to_jsonb(me.user_id::text), false) then true
+      when coalesce(f.data -> 'no' @> to_jsonb(me.user_id::text), false) then false
+      else coalesce(me.invited_by = o.user_id, false) or coalesce(o.invited_by = me.user_id, false) end)
+$$;
+-- The scenes as whoever asks may know them.
+create or replace function public.scenes_seen(w uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    (select data -> 'scenes' from public.site where world = w and id = 'room:for-friends' and jsonb_typeof(data -> 'scenes') = 'object' and public.is_friend(w)),
+    (select data from public.site where world = w and id = 'scenes'), '{}'::jsonb)
+$$;
 create or replace function public.scene_open(w uuid, s text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case when s in ('home', 'garden', 'studio', 'office')
-    then not exists (select 1 from public.site where world = w and id = 'scenes' and data -> 'hidden' @> to_jsonb(s))
-    else exists (select 1 from public.site where world = w and id = 'scenes' and data -> 'list' @> jsonb_build_array(jsonb_build_object('id', s))) end
+    then not coalesce(public.scenes_seen(w) -> 'hidden' @> to_jsonb(s), false)
+    else coalesce(public.scenes_seen(w) -> 'list' @> jsonb_build_array(jsonb_build_object('id', s)), false) end
 $$;
 -- Which scene a piece of furniture is in: 'books' the house, '<scene>:books' an added scene (js/content.js: placeOf does the same).
 create or replace function public.scene_of(o text) returns text
@@ -138,18 +156,27 @@ language sql immutable set search_path = '' as $$
     when split_part(o, '/', 1) = 'garden' or o like 'item-garden-%' then 'garden'
     else 'home' end
 $$;
+-- A single piece may be for friends or only for its owner too ('shut' in the scenes): the bookcase with all its shelves, the calendar.
+create or replace function public.object_open(w uuid, o text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.scene_open(w, public.scene_of(o)) and not coalesce(public.scenes_seen(w) -> 'shut' @> to_jsonb(split_part(o, '/', 1)), false)
+$$;
+create or replace function public.calendar_open(w uuid) returns boolean
+language sql stable security definer set search_path = '' as $$ select not coalesce(public.scenes_seen(w) -> 'shut' @> '"calendar"'::jsonb, false) $$;
 -- A thing may lie in another thing, as deep as its owner likes: the outermost place counts.
 create or replace function public.thing_open(w uuid, p text) returns boolean
 language sql stable security definer set search_path = '' as $$
   with recursive up (at, n) as (
     select p, 0 union all select t.parent, up.n + 1 from up join public.things t on t.world = w and t.id = up.at where up.at like 't-%' and up.n < 30)
-  select coalesce((select public.scene_open(w, public.scene_of(at)) from up order by n desc limit 1), true)
+  select coalesce((select public.object_open(w, at) from up order by n desc limit 1), true)
 $$;
 create or replace function public.site_open(w uuid, topic text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select case when topic in ('scenes-private', 'inbox') then false
+    when topic = 'room:for-friends' then public.is_friend(w)
     when topic = 'house' then public.scene_open(w, 'home')
     when topic = 'room' then public.scene_open(w, 'home') and public.scene_open(w, 'garden') and public.scene_open(w, 'studio') and public.scene_open(w, 'office')
+      and coalesce(public.scenes_seen(w) -> 'shut', '[]'::jsonb) = '[]'::jsonb
     when topic like 'house:%' or topic like 'room:%' then public.scene_open(w, split_part(topic, ':', 2))
     else true end
 $$;
@@ -158,7 +185,7 @@ $$;
 create or replace function public.post_open(w uuid, p text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.posts where world = w and id = p and data -> 'draft' is distinct from 'true'::jsonb
-    and public.scene_open(w, public.scene_of(coalesce(data ->> 'object', ''))))
+    and public.object_open(w, coalesce(data ->> 'object', '')))
 $$;
 
 -- ---------- sticky notes, replies to ideas, comments under posts ----------
@@ -202,7 +229,7 @@ create unique index if not exists bookings_slot on public.bookings (world, slot)
 -- Everyone sees which hours are taken, never by whom.
 create or replace function public.taken_slots(w uuid) returns setof text
 language sql stable security definer set search_path = '' as $$
-  select slot from public.bookings where world = w and status <> 'declined' and public.is_member()
+  select slot from public.bookings where world = w and status <> 'declined' and public.is_member() and public.calendar_open(w)
 $$;
 
 -- ---------- shared counters: garden water, waves ----------
@@ -391,7 +418,7 @@ alter table public.visits enable row level security; alter table public.settings
 revoke all on public.visits, public.settings from anon, authenticated;
 
 do $$ declare f text; begin
-  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','my_invite()','set_member_invites(int)','came(uuid)','numbers()','tapped(jsonb)','taps_report()','taken_slots(uuid)','bump_counter(uuid, text)'] loop
+  foreach f in array array['is_member()','is_admin()','owns_world(uuid)','is_friend(uuid)','scenes_seen(uuid)','object_open(uuid, text)','calendar_open(uuid)','scene_open(uuid, text)','scene_of(text)','thing_open(uuid, text)','site_open(uuid, text)','post_open(uuid, text)','note_open(uuid, text)','inbox()','join_village(text, text)','new_invite(int)','my_invite()','set_member_invites(int)','came(uuid)','numbers()','tapped(jsonb)','taps_report()','taken_slots(uuid)','bump_counter(uuid, text)'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
@@ -408,14 +435,14 @@ create policy "read" on public.invites for select to authenticated using (public
 
 drop policy if exists "read" on public.posts;
 create policy "read" on public.posts for select to authenticated
-  using (public.owns_world(world) or (public.is_member() and data -> 'draft' is distinct from 'true'::jsonb and public.scene_open(world, public.scene_of(coalesce(data ->> 'object', '')))));
+  using (public.owns_world(world) or (public.is_member() and data -> 'draft' is distinct from 'true'::jsonb and public.object_open(world, coalesce(data ->> 'object', ''))));
 drop policy if exists "read" on public.things;
 create policy "read" on public.things for select to authenticated
   using (public.owns_world(world) or (public.is_member() and data -> 'hidden' is distinct from 'true'::jsonb and public.thing_open(world, parent)));
 drop policy if exists "read" on public.site;
 create policy "read" on public.site for select to authenticated using (public.owns_world(world) or (public.is_member() and public.site_open(world, id)));
 do $$ declare t text; begin
-  foreach t in array array['ideas','availability','counters'] loop
+  foreach t in array array['ideas','counters'] loop
     execute format('drop policy if exists "read" on public.%I', t);
     execute format('create policy "read" on public.%I for select to authenticated using (public.is_member())', t);
   end loop;
@@ -424,6 +451,9 @@ do $$ declare t text; begin
     execute format('create policy "write" on public.%I for all to authenticated using (public.owns_world(world)) with check (public.owns_world(world))', t);
   end loop;
 end $$;
+
+drop policy if exists "read" on public.availability;
+create policy "read" on public.availability for select to authenticated using (public.owns_world(world) or (public.is_member() and public.calendar_open(world)));
 
 drop policy if exists "read" on public.notes;
 create policy "read" on public.notes for select to authenticated
@@ -458,7 +488,7 @@ drop policy if exists "read" on public.bookings;
 create policy "read" on public.bookings for select to authenticated using (public.owns_world(world) or person = auth.uid());
 drop policy if exists "add" on public.bookings;
 create policy "add" on public.bookings for insert to authenticated with check (public.is_member() and person = auth.uid()
-  and exists (select 1 from public.availability a where a.world = bookings.world and a.slot = bookings.slot));
+  and exists (select 1 from public.availability a where a.world = bookings.world and a.slot = bookings.slot) and public.calendar_open(world));
 drop policy if exists "manage" on public.bookings;
 create policy "manage" on public.bookings for update to authenticated using (public.owns_world(world)) with check (public.owns_world(world));
 drop policy if exists "delete" on public.bookings;
@@ -503,8 +533,8 @@ language sql stable security definer set search_path = '' as $$
       and (s.id in ('site', 'scenes', 'room', 'room-open', 'house') or s.id like 'room:%' or s.id like 'house:%')),
     'comments', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'text', n.text, 'scene', n.scene, 'author', a.name, 'byOwner', n.author = h.owner, 'created_at', n.created_at) order by n.created_at), '[]')
       from public.notes n join public.members a on a.user_id = n.author where n.world = h.id and n.scene like 'post|%' and public.post_open(h.id, split_part(n.scene, '|', 2))),
-    'avail', (select coalesce(jsonb_agg(v.slot), '[]') from public.availability v where v.world = h.id),
-    'taken', (select coalesce(jsonb_agg(b.slot), '[]') from public.bookings b where b.world = h.id and b.status <> 'declined'),
+    'avail', (select coalesce(jsonb_agg(v.slot), '[]') from public.availability v where v.world = h.id and public.calendar_open(h.id)),
+    'taken', (select coalesce(jsonb_agg(b.slot), '[]') from public.bookings b where b.world = h.id and b.status <> 'declined' and public.calendar_open(h.id)),
     'counters', (select coalesce(jsonb_object_agg(c.key, c.value), '{}') from public.counters c where c.world = h.id))
   from here h
 $$;

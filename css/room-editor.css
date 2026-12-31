@@ -104,6 +104,8 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-add { color: var(--muted); }
 .re-add b { display: block; margin-bottom: 2px; font: 400 22px/1 var(--font-body); }
 .re-add:hover { color: var(--ink); }
+/* 大小 · 地板 · 阁楼 · 高度 */
+.re-pair.re-four { grid-template-columns: repeat(4, 1fr); } .re-pair.re-four button:not(:first-child):not(:last-child) { border-right: 0; border-radius: 0; }
 .re-pair.re-three { grid-template-columns: 1fr 1.35fr 1fr; }
 .re-pair.re-three button:nth-child(2):not(:last-child) { border-right: 0; border-radius: 0; }
 .re-making { display: grid; justify-items: center; gap: 12px; padding: 14px 0; text-align: center; }
@@ -127,3 +129,26 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .re-chips button.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
 .re-side { display: grid; grid-template-columns: 52px 1fr; align-items: center; margin-top: 10px; font-size: 13px; }
 .re-said { margin: 4px 0 12px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: var(--radius-sm); line-height: 1.6; white-space: pre-line; }
+
+/* floors in parts of the room (js/floor-areas.js) */
+.re-floor { display: grid; grid-template-columns: 58px 1fr; align-items: center; margin-top: 8px; font-size: 13px; }
+.re-floor > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.re-floor button, .re-any { position: relative; width: 36px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; overflow: hidden; }
+.re-floor button::after { content: ''; position: absolute; inset: 0; }
+.re-floor [data-kind=boards]::after { background: repeating-linear-gradient(90deg, #0002 0 1px, transparent 1px 9px); }
+.re-floor [data-kind=herring]::after { background: repeating-linear-gradient(45deg, #0003 0 1px, transparent 1px 8px), repeating-linear-gradient(-45deg, #0002 0 1px, transparent 1px 8px); }
+.re-floor [data-kind=tiles]::after { background: conic-gradient(#0001 25%, transparent 0 50%, #0001 0 75%, transparent 0) 0 0 / 18px 18px; }
+.re-floor [data-kind=carpet]::after { background: radial-gradient(#0002 1px, transparent 1.5px) 0 0 / 5px 5px; }
+.re-floor [data-kind=plain]::after { background: radial-gradient(#0003 1px, transparent 2px) 0 0 / 11px 9px; }
+.re-floor button.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.re-any { display: grid; place-items: center; background: conic-gradient(#e8a598, #e8d39a, #a8c9a0, #9dbbd6, #c5a8d0, #e8a598); }
+.re-any input { position: absolute; inset: -8px; width: 60px; height: 60px; opacity: 0; cursor: pointer; }
+.pl-area { stroke: #fff; stroke-width: 1.5; }
+.pl-area-on { fill: none; stroke: #e5822a; stroke-width: 4; }
+/* a loft from above */
+.pl-loft { fill: #b9824f66; stroke: none; } .pl-loft.on { fill: #e5a35fb0; } .pl-loft-edge { stroke: #7a4f2e; stroke-width: 3; } .pl-loft-edge.on { stroke: #e5822a; stroke-width: 4; }
+.pl-stairs { cursor: grab; } .pl-stairs-box { fill: #fffaf0e0; stroke: #7a4f2e; stroke-width: 2; } .pl-stairs.on .pl-stairs-box { stroke: #e5822a; stroke-width: 3; } .pl-step { stroke: #7a4f2e80; stroke-width: 1.2; } .pl-arrow { stroke: #e5822a; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pl-erase { fill: #d6453d33; stroke: #d6453d; stroke-width: 2; stroke-dasharray: 6 4; }
+.pl-new { fill: #e5822a33; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 6 4; }
+
+.re-hint.re-warn { color: #c2452d; }

@@ -2,13 +2,14 @@
 // imported directly by pages. Tables and access rules: supabase/schema.sql (that file decides, not this one).
 import { SUPABASE, AI_TRANSLATE } from './config.js';
 import { lang, setTranslator, translatorBroke } from './i18n.js';
-import { TRIAL, trialClient } from './trial.js';
+import { TRIAL, KEPT, trialClient } from './trial.js';
 
 let sb = null, session = null;
 let mine = null;                 // { id, name, admin, world } once logged in and joined
 let houses = [];                 // [{ id, owner, name }] in the order people joined
 let here = null;                 // the house on show: one of `houses`
 let names = new Map();           // user id → name
+let broughtBy = new Map();       // user id → who invited them
 let guest = null;                // somebody without an account who opened a link to a house: all they may see of it (schema.sql: visit)
 const cache = { notes: [], avail: new Set(), taken: new Set(), bookings: [], play: { waves: 0, water: 0 } };
 const VIEW_AS_VISITOR = 'cm-view-as-visitor', MEDIA = 'cm-media-links';
@@ -33,20 +34,21 @@ export async function init() {
   const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   // The login is kept on this device and renewed by itself, until I log out.
   sb = createClient(SUPABASE.url, SUPABASE.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  if (TRIAL) sb = await trialClient(sb); // nothing is written to the database
+  if (TRIAL) sb = await trialClient(sb); // the real houses; how each looked before is kept
   session = ok(await sb.auth.getSession()).session;
   sb.auth.onAuthStateChange((event, s) => {
     const before = session?.user?.id; session = s;
     if (before && before !== s?.user?.id) location.reload(); // logged out, or somebody else, in another tab
   });
   await enter();
+  if (loggedInAsOwner()) await fromTrial().catch((e) => console.warn('from the trial', e));
   if (TRIAL) import('./trial-bar.js').then((m) => m.mountTrialBar(!!mine?.admin));
 }
 async function enter() {
   mine = here = guest = null; houses = [];
   if (!session) return visit();
   const [m, w] = await Promise.all([sb.from('members').select('user_id, name, is_admin, invited_by').then(ok), sb.from('worlds').select('id, owner').order('created_at').then(ok)]);
-  names = new Map(m.map((x) => [x.user_id, x.name]));
+  names = new Map(m.map((x) => [x.user_id, x.name])); broughtBy = new Map(m.map((x) => [x.user_id, x.invited_by]));
   const admins = new Set(m.filter((x) => x.is_admin).map((x) => x.user_id));
   const me = m.find((x) => x.user_id === session.user.id), home = w.find((x) => x.owner === session.user.id);
   if (!me || !home) return; // logged in, but no invite code used yet: the database shows nothing
@@ -56,6 +58,14 @@ async function enter() {
   here = houses.find((x) => x.id === want) || houses.find((x) => x.id === home.id);
   sb.rpc('came', { w: here.id }).then(({ error }) => { if (error) console.warn('came', error.message); }); // that I was here today, not what I do
   await Promise.all([refreshNotes(), refreshCalendar(), refreshPlay()]);
+}
+// What I changed in the trial version (trial.js, carry.js): brought into my real house before anything of it is read.
+let carried = null;
+export const fromTheTrial = () => carried;
+async function fromTrial() {
+  if (!ok(await sb.from('site').select('id').eq('world', mine.world).like('id', KEPT + '%').range(0, 0)).length) return;
+  carried = await (await import('./carry.js')).carry(sb, mine.world);
+  if (carried.done) await Promise.all([refreshNotes(), refreshCalendar()]);
 }
 // Looking around before signing up: ?w=<house>, or an invitation (?code=), which leads to the house of whoever sent it.
 async function visit() {
@@ -168,7 +178,7 @@ async function topic(id) {
 }
 export const loadSite = () => topic('site');
 const of = (id, scene) => (scene ? `${id}:${scene}` : id);
-export const loadRoom = async (scene) => (await topic(of('room', scene))) ?? (scene || loggedInAsOwner() ? null : topic('room-open')); // how a scene is arranged ('' = the house itself)
+export const loadRoom = async (scene) => (await topic(of('room', scene))) ?? (scene || loggedInAsOwner() ? null : (await asFriend())?.room ?? topic('room-open')); // how a scene is arranged ('' = the house itself)
 // Houses that are built. Someone whose home is private shows no 'house' row, but always has a 'scenes' row.
 export async function builtWorlds() {
   if (guest) return new Set([here.id]);
@@ -189,16 +199,28 @@ export async function give(w, data, card) { ok(await sb.rpc('give', { w, d: data
 export async function myGifts() { const { data, error } = await sb.rpc('my_gifts'); if (error) { console.warn('gifts', error.message); return []; } return data || []; }
 export async function takeGift(id) { ok(await sb.rpc('take_gift', { g: id })); }
 export const loadHouse = (scene) => topic(of('house', scene)); // which room it is
-export const loadScenes = () => topic(loggedInAsOwner() ? 'scenes-private' : 'scenes'); // the database gives the first to nobody else
-// all: every scene · open: what visitors may know · room: the open part of the house's arrangement. In one go, so nothing is ever half hidden.
-export async function saveScenes(all, open, room) { await write('site', [{ id: 'scenes-private', data: all }, { id: 'scenes', data: open }, { id: 'room-open', data: room }]); }
+// What only friends may know (schema.sql: is_friend); the database gives nothing to anybody else.
+let forFriends = null;
+const asFriend = () => (guest || !mine ? null : (forFriends ||= topic('room:for-friends').catch(() => null)));
+export const loadScenes = async () => (loggedInAsOwner() ? topic('scenes-private') : (await asFriend())?.scenes ?? topic('scenes')); // the database gives the first to nobody else
+// Can the database tell friends from others (schema.sql: is_friend)? Asked once.
+let knows = null;
+export const knowsFriends = () => (knows ||= sb.rpc('is_friend', { w: here.id }).then(({ error }) => !error, () => false));
+// Who my friends are: everybody here, [{ id, name, on }]. Whom I invited and who invited me are friends until I say otherwise.
+export async function loadFriends() {
+  const said = (await mineTopic('room:my-friends')) || {}, usual = (id) => broughtBy.get(id) === mine.id || broughtBy.get(mine.id) === id;
+  return [...names].filter(([id]) => id !== mine.id).map(([id, name]) => ({ id, name, usual: usual(id), on: said.yes?.includes(id) || (!said.no?.includes(id) && usual(id)) }));
+}
+export async function saveFriends(list) { await write('site', [{ id: 'room:my-friends', data: { yes: list.filter((f) => f.on && !f.usual).map((f) => f.id), no: list.filter((f) => !f.on && f.usual).map((f) => f.id) } }]); }
+// all: every scene · rows: what others may know of them (content.js: forOthers). In one go, so nothing is ever half hidden.
+export async function saveScenes(all, rows) { await write('site', [{ id: 'scenes-private', data: all }, ...rows]); }
 export const rawSite = () => topic('site');
 export const ownSite = async () => ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', 'site').maybeSingle())?.data || null;
 export async function saveSite(site) { await write('site', [{ id: 'site', data: site }]); changed('xw-site'); }
-export async function saveRoom(room, scene, open) { await write('site', [{ id: of('room', scene), data: room }, ...(open ? [{ id: 'room-open', data: open }] : [])]); changed('xw-room'); }
+export async function saveRoom(room, scene, rows = []) { await write('site', [{ id: of('room', scene), data: room }, ...rows]); changed('xw-room'); }
 export async function saveHouse(house, scene) { await write('site', [{ id: of('house', scene), data: house }]); }
-export async function replaceHouse(scene, { house, room, open, at, old }) {
-  await write('site', [{ id: of('house', scene), data: house }, { id: of('room', scene), data: room }, { id: of('house', at), data: old.house }, { id: of('room', at), data: old.room }, ...(open ? [{ id: 'room-open', data: open }] : [])]);
+export async function replaceHouse(scene, { house, room, rows = [], at, old }) {
+  await write('site', [{ id: of('house', scene), data: house }, { id: of('room', scene), data: room }, { id: of('house', at), data: old.house }, { id: of('room', at), data: old.room }, ...rows]);
 }
 async function remove(table, id) { ok(await sb.from(table).delete().eq('world', mine.world).eq('id', id)); changed('xw-' + table); }
 export async function savePost(p) { await write('posts', [doc(p)]); changed('xw-posts'); }

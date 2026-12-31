@@ -40,6 +40,9 @@ import { PETS, COTTAGE } from './pets.js';
 import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
+import { createSceneMap } from './scene-map.js';
+import { whoCan } from './who.js';
+import { NEXT } from './trial.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
@@ -59,6 +62,7 @@ function toast(msg, ms = 2600) {
 // posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
 const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
 let play = null; // game layer (play.js), created at boot
+let friendly = false; // the database knows who friends are (schema.sql: is_friend)
 let people = null; // everybody who is here now (people.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
@@ -112,7 +116,12 @@ $('#nav-mind').href = document.querySelector('#invite .invite-go').href = conten
 
 /* ---------------- renderer + camera ---------------- */
 const host = $('#scene');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { // say so, instead of a door that never opens
+    $('#loading .loading-box').replaceChildren(h('p', {}, '这个浏览器现在画不出 3D 画面。关掉别的标签页，把浏览器重新打开再试；还不行的话换一个浏览器，或者在浏览器设置里打开「硬件加速」。'), h('button', { type: 'button', class: 'pn-btn', onclick: () => location.reload() }, '再试一次'));
+    throw e;
+  }
+})();
 // Sharp on phones (their screens are 2–3× dense); capped at 2 so it stays smooth.
 const MAX_DPR = Math.min(devicePixelRatio || 1, 2);
 renderer.setPixelRatio(MAX_DPR);
@@ -281,6 +290,9 @@ scene.add(avatar.group);
 /* ---------------- panel ---------------- */
 let returnPose = null;
 const panel = createPanel({
+  shut: (id) => content.isShut(scenes, id),
+  who: (id) => (friendly && owner() && content.isCloud() && ['posts', 'things', 'collection', 'calendar'].includes(OBJECTS[id]?.kind) ? whoCan({ level: () => content.thingLevel(scenes, id),
+    set: async (level) => { const all = content.withThingLevel(scenes, id, level); await content.saveScenes(all); Object.assign(scenes, all); }, note: () => '' }) : null),
   findHotspot: groupOf,
   data,
   reload,
@@ -431,6 +443,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
+  if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
+  act(t, e);
+});
+function act(t, e) {
   if (!t) { if (!panel.isOpen() && people?.tap(pick(e.clientX, e.clientY, [world.root]))) tapped('小屋', '点地面走路'); return; }
   if (['hs', 'taps', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   t.taps?.room.tapIt(t.taps);
@@ -444,7 +460,27 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
   if (t.kind === 'me') { if (owner()) openDays(); else if (!content.isMember() || preview || content.canBeOwner() || !content.isCloud()) { play.wave(); sayHi(); } else meetOwner(); }
-});
+}
+/* ---- a chair, a sofa, a bed: sit down, lie down, or what it opens (seats.js) ---- */
+function seatAt(x, y) {
+  if (!people || panel.isOpen() || closed) return null;
+  const hit = pick(x, y, [world.root]); if (!hit) return null;
+  for (let it = pieceOf(hit.object); it; it = it.parent) { const can = people.seat(it); if (can) return { it, can, point: hit.point }; } // the pillow on the bed is the bed
+  return null;
+}
+let seatPop = null;
+const dropSeat = () => { seatPop?.remove(); seatPop = null; };
+addEventListener('pointerdown', (e) => { if (seatPop && !seatPop.contains(e.target)) dropSeat(); }, true);
+function askSeat({ it, can, point }, t, e) {
+  const b = (label, fn) => h('button', { type: 'button', onclick: () => { dropSeat(); fn(); } }, label);
+  dropSeat();
+  seatPop = h('div', { class: 'seat-pop', role: 'group', 'aria-label': T(it.name) },
+    can.here ? b('起来', () => people.up()) : null, b('坐下', () => people.rest(it, 'sit', point)), can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
+    t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
+  document.body.append(seatPop); setHover(null);
+  const w = seatPop.offsetWidth, tall = seatPop.offsetHeight;
+  seatPop.style.left = clamp(e.clientX - w / 2, 8, innerWidth - w - 8) + 'px'; seatPop.style.top = clamp(e.clientY - tall - 14, 8, innerHeight - tall - 8) + 'px';
+}
 
 /* ---------------- 拍立得 and presents ---------------- */
 const pieceById = (id) => allPieces().find((it) => it.id === id);
@@ -895,6 +931,12 @@ const roots = areas.map((a) => a.root);
 const stay = (p, n) => () => ({ pos: p.clone(), normal: n.clone() });
 const inScene = (id, title, name, room, more) => ({ id, title, name, room, roots, noteAnchor: (p, n) => room.noteAnchor(p, n) || stay(p, n), ...more });
 for (const it of allPieces()) it.plays = !!it.group.userData.play; // the watering can already does something when clicked
+// The rooms from above (scene-map.js): which of them stand together. What always stands at the house is on it too.
+const flyHome = () => { if (near.many()) { const p = poseOver(ground); flyTo(p.target, p.pos, 700); } };
+function sceneMap() {
+  return createSceneMap({ scenes, here: ground, load: loadRoomOf, parts, home: () => data.room, name: placeName, size: () => (ground === placeId ? world.room.size : null),
+    save: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); paintScenes(); const was = spotOfView(); await layScene(); controls.target.copy(near.fromScene(was.target)); camera.position.copy(near.fromScene(was.pos)); controls.update(); flyHome(); tick(true); } });
+}
 // 编辑房间 edits the scene on show
 const editable = {
   home: inScene('home', '编辑房间', '房间', world.room, { noteAnchor: world.noteAnchor }),
@@ -912,7 +954,8 @@ const editor = createRoomEditor({
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
-  joins: {
+  map: NEXT ? sceneMap : null, drawLofts: NEXT,
+  joins: NEXT ? null : {
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links().filter((l) => l.base === placeId),
     free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
@@ -1027,7 +1070,7 @@ document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('clic
   if (want && !content.canBeOwner()) return; // only reachable by me; logging in happens on the 发布台 page
   if (want && !content.isCloud() && !confirm(T('进入主人模式？（本地模式：只在这台电脑的这个浏览器里有效）'))) return;
   content.setOwner(want);
-  if (visiting || scenes.hidden.length || scenes.list.length) return location.reload(); // what can be seen is different
+  if (visiting || scenes.hidden.length || scenes.only || scenes.list.length) return location.reload(); // what can be seen is different
   finder.clear();
   paintMode();
   await reload();
@@ -1055,7 +1098,8 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; } });
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: NEXT ? sceneMap : null, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
+  moved: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); await layScene(); flyHome(); tick(true); } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
   $('#owner-room').textContent = T(editable[currentView].title);
@@ -1163,7 +1207,7 @@ window.__xw = {
     return [Math.round(r.left + ((c.x + 1) / 2) * r.width), Math.round(r.top + ((1 - c.y) / 2) * r.height)];
   },
   ids: () => [...hsById.keys()],
-  scene, camera, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
+  scene, camera, controls, editor, panel, near, room: world.room, rooms: { home: world.room, garden: world.garden, studio: studio.room, office: office.room }, think: showThought,
   info: () => {
     let meshes = 0, casters = 0, sprites = 0; const byArea = {};
     scene.traverseVisible((o) => { if (o.isMesh) { meshes++; if (o.castShadow) casters++; } if (o.isSprite) sprites++; });
@@ -1176,6 +1220,16 @@ window.__xw = {
   peek: (id, k = 1.4) => { const g = hsById.get(id); if (!g) return; const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()); flyTo(c, c.clone().add(new THREE.Vector3(k, 0.4, 0.5)), 300); },
   closeUp: (k = 1.6) => { const c = avatar.headPos(); flyTo(c.clone().setY(c.y - 0.35), c.clone().add(camera.position.clone().sub(controls.target).normalize().multiplyScalar(k)), 600); avatar.look(6000); },
 };
+
+/* ---------------- what I changed in the trial version (carry.js) ---------------- */
+function sayFromTrial() {
+  const c = content.fromTheTrial(); if (!c) return;
+  if (!c.doubt.length) return void (c.done && toast('你在试用版里改的，都搬过来了', 6000));
+  const nameOf = (d) => { const id = d.key.split('|')[1] || '', [k, at] = id.split(':'), x = d.row || d.now || {}; return d.table === 'site' ? (['room', 'house'].includes(k) && (!at || scenes.list.some((s) => s.id === at)) ? T`「${placeName(at || 'home')}」的布置` : k === 'scenes-private' ? T('房间的名字和谁能看') : k === 'site' ? T('名片和状态') : T('一些小设置')) : d.table === 'posts' ? T`帖子「${labelOf(x.data || {}) || ''}」` : T('一些小东西'); };
+  const pick = (trial) => async (e) => { for (const b of e.currentTarget.parentElement.children) b.disabled = true; try { await content.useFromTrial(trial); location.reload(); } catch (err) { console.warn(err); toast('没存上，再试一次', 4000); for (const b of e.target.parentElement?.children || []) b.disabled = false; } };
+  modal(h('h3', {}, '用哪一份？'), h('p', {}, '这几样你在试用版和正式版都改过：'), h('ul', {}, [...new Set(c.doubt.map(nameOf))].map((x) => h('li', {}, x))),
+    h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: pick(true) }, '用试用版的'), h('button', { type: 'button', class: 'pn-btn', onclick: pick(false) }, '留正式版的')), h('p', { class: 'gate-small' }, '没选的那份也替你存着，不会丢。'));
+}
 
 /* ---------------- boot ---------------- */
 // Open what an address points at: ?p= a post, ?i= an idea, ?n= a sticky note, ?b= a booking; c= which comment. false: it points at nothing here.
@@ -1198,6 +1252,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready; await readDays();
+  if (content.isCloud() && content.canBeOwner()) content.knowsFriends().then((yes) => { friendly = yes; });
   if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || sceneNow().rooms.length > 1) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
@@ -1221,13 +1276,13 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     tick(true);
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
-  const shut = !!scenes.hidden.includes(placeId) || closed;
+  const shut = (scenes.hidden.includes(placeId) && !scenes.friends?.includes(placeId)) || closed;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, world, avatar, place: placeId, shut, cap: content.guestsIn(scenes, placeId), garden: hasScene('garden') && !closed && !scenes.hidden.includes('garden'),
     look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null });
   window.__xw.people = people; lookForPresents();
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
-  setTimeout(tellAnswers, 4000);
+  setTimeout(tellAnswers, 4000); setTimeout(sayFromTrial, 1200);
   setTimeout(() => content.emptyBin().catch((e) => console.warn('bin', e)), 8000);
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {

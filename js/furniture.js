@@ -301,7 +301,7 @@ export const KINDS = {
   closet: { name: '大衣柜', styles: [['white', '白衣柜', closet(COL.white, '#ebe6dc', COL.metal)], ['wood', '木衣柜', closet(COL.woodLight, '#dcb68a', '#5b4031')], ['dark', '深色衣柜', closet('#6e4c36', '#7f5940', '#d6b25a')]], add: true },
   bedside: { name: '床头柜', styles: [['wood', '木床头柜', bedside(COL.woodLight, '#dcb68a')], ['white', '白床头柜', bedside(COL.white, '#ebe6dc')], ['legs', '细脚床头柜', bedside(COL.wood, '#c99a6c', COL.black)]], add: true },
   stairs: { name: '楼梯', styles: [['wood', '木楼梯', stairs(COL.woodLight, COL.wood, '#5b4031')], ['white', '白楼梯', stairs(COL.wood, COL.white, COL.white)], ['spiral', '旋转楼梯', spiral]] },
-  loft: { name: '阁楼', styles: [['wood', '木阁楼', loft(COL.woodLight, COL.wood, '#5b4031')], ['white', '白阁楼', loft(COL.woodLight, COL.white, COL.white)], ['glass', '玻璃栏杆', loft('#b9824f', COL.black, COL.black, true)]] },
+  loft: { name: '阁楼', styles: [['wood', '木阁楼', loft(COL.woodLight, COL.wood, '#5b4031')], ['white', '白阁楼', loft(COL.woodLight, COL.white, COL.white)], ['glass', '玻璃栏杆', loft('#b9824f', COL.black, COL.black, true)]], add: true },
   tv: { name: '电视', styles: [['wood', '木柜电视', television(COL.woodLight, '#dcb68a')], ['white', '白柜电视', television(COL.white, '#ebe6dc')], ['dark', '黑柜电视', television('#3a3a3e', '#4a4a50')]], add: true },
 };
 

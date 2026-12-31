@@ -24,6 +24,7 @@ import { isOwnRoom } from './own-room.js';
 import { fromLink, fromFiles, pack, reason } from './page-import.js';
 import { mountFrame } from './page-frame.js';
 import { askOut } from './page-scene.js';
+import { NEXT } from './trial.js';
 
 const ICON = {
   photo: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 15h8l3-5h12l3 5h8v24H7z"/><circle cx="24" cy="26" r="7.5"/></svg>',
@@ -331,7 +332,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
       else await content.replaceHouse(house, arranged); // how it was is kept: 撤回 in 编辑房间 (remake.js)
       if (scene?.isNew) { // last, so a scene in the list always has its room; read again: another device may have added one
         const all = await content.loadScenes();
-        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `场景 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}), ...(house.page ? { page: true } : {}) }] });
+        if (!all.list.some((s) => s.id === scene.id)) await content.saveScenes(((s, id, to) => (NEXT || s.sets ? content.intoSet(s, id, to) : s))({ ...(scene.from ? content.putAway(all, scene.from) : all), hidden: state.shut ? [...all.hidden, scene.id] : all.hidden, list: [...all.list, { id: scene.id, name: state.name.trim().slice(0, 24) || `房间 ${all.list.length + 2}`, ...(scene.from ? { from: scene.from } : {}), ...(house.page ? { page: true } : {}) }] }, scene.id, house.page ? 'new' : sessionStorage.getItem('cm-into') || 'new'));
       } else if (scene) { // from a page to a room, or the other way round
         const all = await content.loadScenes(), x = all.list.find((s) => s.id === scene.id);
         if (x && !!x.page !== !!house.page) await content.saveScenes({ ...all, list: all.list.map((s) => (s === x ? { ...s, page: !!house.page } : s)) });

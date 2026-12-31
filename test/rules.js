@@ -47,6 +47,32 @@ r = await sees(A, 'site'); check('owner sees all rows', r.split(' ').length === 
 await site('scenes', { hidden: ['home'], list: [] });
 r = await sees(C, 'site'); check('the house itself private', r === 'room-open scenes site', r); r = await sees(C, 'posts'); check('its posts too', r === 'p-garden p-gpiece p-studio', r);
 await site('scenes', { hidden: 'home', list: null }); r = await sees(C, 'site'); check('a broken list hides nothing it should not and breaks nothing', /site/.test(r), r);
+// three circles: everybody, friends, only me
+{
+  const L = (...ids) => ids.map((id) => ({ id, name: id })), was = (await db.query('select user_id, invited_by from members')).rows;
+  await db.query('update members set invited_by = null'); await db.query('update members set invited_by = $1 where user_id = $2', [A, C]); // C is a friend: A brought them; D is not
+  for (const id of ['room:for-friends', 'room:my-friends', 'house:sfrnd', 'room:sfrnd']) await site(id);
+  await as(A, `insert into posts (world, id, data) values ('${WA}', 'p-friend', '{"object":"sfrnd:books"}')`);
+  await site('scenes', { hidden: ['garden'], list: L('s0pen'), shut: ['books', 'calendar', 's0pen:bins'] });
+  r = await sees(C, 'site'); check('friends: nothing for them yet, so what everybody sees', !/sfrnd|sshut/.test(r) && !/(^| )room( |$)/.test(r), r);
+  await site('room:for-friends', { scenes: { hidden: [], list: L('s0pen', 'sfrnd'), shut: ['s0pen:bins'] }, room: {} });
+  r = await sees(C, 'site'); check('friends see their scenes', /house:sfrnd/.test(r) && /room:for-friends/.test(r) && !/sshut|my-friends|private|bin-/.test(r), r);
+  r = await sees(D, 'site'); check('others see nothing of them, not even that there are any', !/frnd|friends|sshut/.test(r), r);
+  r = await sees(C, 'posts'); check('friends: posts', r === 'p-friend p-garden p-gpiece p-home p-none p-open p-studio', r); r = await sees(D, 'posts'); check('others: posts, without the shut bookcase', r === 'p-none p-open p-studio', r);
+  r = await sees(C, 'things'); check('friends: things', r === 't-1 t-2 t-7', r); r = await sees(D, 'things'); check('others: things', r === '', r);
+  r = await sees(D, 'notes'); check('others: notes on the wall', !/garden/.test(r), r); r = await sees(A, 'posts'); check('the owner sees everything', /p-shut/.test(r) && /p-friend/.test(r), r);
+  await as(A, `insert into availability (world, slot) values ('${WA}', '2030-01-01T10')`);
+  const book = (who, id) => as(who, `insert into bookings (id, world, slot, name, contact) values ('${id}', '${WA}', '2030-01-01T10', 'x', 'y')`), hours = async (who) => (await as(who, `select slot from availability where world = '${WA}'`)).rows.length;
+  check('the calendar is for friends', await hours(C) === 1 && await hours(D) === 0 && await hours(A) === 1); check('others cannot book', !!(await book(D, 'bk-d')).err); check('friends can', !(await book(C, 'bk-c')).err);
+  check('others do not see what is taken', !(await as(D, `select * from taken_slots('${WA}')`)).rows.length && (await as(C, `select * from taken_slots('${WA}')`)).rows.length === 1);
+  let g = (await as(null, 'select visit($1, null) v', [WA])).rows[0].v; check('without an account: like others', !g.avail.length && !g.taken.length && !JSON.stringify(g).includes('frnd') && !g.posts.some((p) => p.id === 'p-home'), g);
+  const live = async (who, t) => (await as(who, 'select live_open($1) v', [`place:${WA}:${t}`])).rows?.[0]?.v; check('who is there: friends only', await live(C, 'sfrnd') === true && await live(D, 'sfrnd') === false && await live(null, 'sfrnd') === false && await live(A, 'sfrnd') === true);
+  await site('room:my-friends', { yes: [D], no: [C] }); r = [await sees(C, 'site'), await sees(D, 'site')]; check('the owner chooses who is a friend', !/frnd/.test(r[0]) && /house:sfrnd/.test(r[1]), r);
+  check('nobody makes themselves a friend', !!(await as(C, `insert into site (world, id, data) values ('${WA}', 'room:my-friends', '{"yes":["${C}"]}') on conflict (world, id) do update set data = excluded.data`)).err);
+  await site('room:my-friends', { yes: 'x', no: 5 }); check('a broken list breaks nothing', /house:sfrnd/.test(await sees(C, 'site')));
+  await site('room:for-friends', {}); r = await sees(C, 'site'); check('nothing for friends any more', !/house:sfrnd/.test(r), r);
+  await db.query('delete from bookings'); await db.query('delete from availability'); await as(A, `delete from posts where id = 'p-friend'`); for (const m of was) await db.query('update members set invited_by = $2 where user_id = $1', [m.user_id, m.invited_by]);
+}
 await as(A, 'delete from site'); await db.query('delete from notes');
 
 // comments under posts, and what somebody without an account sees with a link (function visit)
