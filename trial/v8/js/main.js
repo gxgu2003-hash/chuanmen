@@ -106,7 +106,7 @@ async function openGuide() {
   localStorage.setItem('cm-guide', '1');
   const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
   const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null, photo: seen('.hr-cam'), gift: () => showGive({ name: content.ownerName() }) }
-    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
+    : { calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#scenes .on') || seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
   (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
 }
 // Said once on every device, when the house has been looked at for a moment.
@@ -1156,11 +1156,12 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: isOn('map') ? sceneMap : null, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: isOn('map') ? sceneMap : null, edit: () => { if (owner() && !moving) editor.start(data.room, currentView); }, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
   moved: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); await layScene(); flyHome(); tick(true); people?.enter(peopleHere()); } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
   $('#owner-room').textContent = T(editable[currentView].title);
+  $('#owner-room').hidden = sceneBar.canSet(); // it is in the settings of the room then
 };
 function goView(name) {
   if (!VIEWS[name] || !hasScene(name)) return;
@@ -1361,7 +1362,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
     sessionStorage.removeItem('cm-new');
-    toast(moved === 'deleted' ? '删掉了。7 天内能在右上角头像的「最近删除」里恢复' : moved === 'floor' ? '新的一层搭好了，这里是空的，点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
+    toast(moved === 'deleted' ? '删掉了。7 天内能在右上角头像的「最近删除」里恢复' : moved === 'floor' ? '新的一层搭好了，这里是空的，点房间名字，再点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
