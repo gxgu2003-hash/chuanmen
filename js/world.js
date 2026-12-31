@@ -8,6 +8,7 @@ import { B, C, S, group, mat, glass, canvasTex, boardTex, tileTex, rng, shadows,
 import { addWall } from './walls.js';
 import { KINDS, COL, plant, books, woodChair } from './furniture.js';
 import { createRoom, partOf } from './room.js';
+import { createAreas } from './floor-areas.js';
 import { drawRails } from './floors.js';
 import { ORIGINAL, eastOf, widest, lengthOf, ridgeX, housePlan, fixedPlan } from './house.js';
 import { isOwnRoom, planOf, painter, at3 } from './own-room.js';
@@ -311,6 +312,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     shadows(shell); shadows(beam); bakeStatic(shell);
   }
   buildShell(plan.original);
+  const areas = createAreas(root, plan); let laid = []; // other floors in parts of the room
 
   /* walls */
   const wallTex = boardTex(COL.wall, 128, 6, false); wallTex.repeat.set(1 / 0.9, 1 / 2.6);
@@ -811,7 +813,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     setAround(layout?.around || own?.around);
     const look = own && JSON.stringify({ ...own.look, ...layout?.look }); // the owner's other colours (adjust.js)
     if (own && look !== colours) { colours = look; setLook(JSON.parse(look)); }
-    room.apply(layout);
+    room.apply(layout); areas(laid = layout?.floors, room.size, holes);
     garden.apply(partOf(layout, 'garden'));
     for (const f of follow) f();
     setPets(layout?.pets);
@@ -837,7 +839,7 @@ export function buildWorld(scene, { posts = [], house = null, yard: hasYard = tr
     for (const [k, s] of Object.entries(spots)) if (k !== 'garden') move(s.pos);
     for (const c of catSpots) c.p = move(new THREE.Vector3(...c.p)).toArray();
   }
-  function setHoles(list) { holes = list; buildShell(room.size); drawRails(rails, holes, room.size); dryFeet(); }
+  function setHoles(list) { holes = list; buildShell(room.size); areas(laid, room.size, holes); drawRails(rails, holes, room.size); dryFeet(); }
   const blocked = (a, b) => room.blocked(a, b) || holes.some((h) => { for (let k = 0; k <= 12; k++) if (inHole({ x: a[0] + ((b[0] - a[0]) * k) / 12, z: a[1] + ((b[1] - a[1]) * k) / 12 }) === h) return true; return false; });
   const setLook = (look) => { own.paint.setLook(look); buildShell(room.size); }; // colours, tried out in the setup
 

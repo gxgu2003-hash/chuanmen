@@ -333,6 +333,15 @@ export function linksOf(s) {
 }
 // The same, seen from one place: [{ id, here, there, shift, from }]. from: it was measured on the other one's side.
 export const neighboursOf = (s, id) => linksOf(s).filter((l) => l.a === id || l.b === id).map((l) => (l.a === id ? { id: l.b, here: l.as, there: l.bs, shift: l.shift } : { id: l.a, here: l.bs, there: l.as, shift: l.shift, from: true }));
+// All that stands in the same scene as this place, the nearest first: the same, with base = the place it is joined to. again: both are there already, only the way between them.
+export function togetherWith(s, id) {
+  const out = [], seen = [id], done = new Set(), links = linksOf(s);
+  for (const at of seen) for (const n of neighboursOf(s, at)) {
+    const key = [at, n.id].sort().join(); if (done.has(key)) continue; done.add(key);
+    out.push({ ...n, base: at, ...(seen.includes(n.id) ? { again: true } : {}) }); if (!seen.includes(n.id)) seen.push(n.id);
+  }
+  return links.length ? out : [];
+}
 // next: { here, there, shift }, or null to take them apart
 export const joinPlaces = (s, id, other, next) => ({ ...s, links: [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }] });
 // An upper floor and what it stands on: below = [the floor right under this one, the next one down …], above = the scene on top or null.
