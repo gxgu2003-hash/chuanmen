@@ -45,6 +45,7 @@ import { createSceneMap } from './scene-map.js';
 import { whoCan } from './who.js';
 import { isOn } from './features.js';
 import { setSources } from './room.js';
+import { newsOf, loadSeen, saveSeen, stillNew, DAY } from './news.js';
 import { LIB, allOf, storing } from './library.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
@@ -81,6 +82,7 @@ async function reload(all = null) {
   avatar.setLook(s.look);
   data.room = room;
   if (!editor.isOpen()) showRoom(room);
+  readNews(); placeSparkles();
   learnNames();
 }
 // Names and titles in the language this reader does not read: once translated, every list, tooltip and button shows them (i18n.js: learn).
@@ -292,7 +294,7 @@ function lightLamps(least = 0) {
 }
 takeStage(buildStage(extra || 'home'));
 const sceneNow = () => content.setOf(scenes, placeId), scenePlan = () => { const g = sceneNow(); return { ids: g.rooms, links: content.setLinks(scenes, g), spots: scenes.spots || {}, around: g.around, parts, room: () => data.room }; };
-async function layScene() { await near.set(scenePlan()); controls.maxDistance = 24 + (near.many() ? near.land().half * 1.6 : 0); near.place(); }
+async function layScene() { await near.set(scenePlan()); controls.maxDistance = 24 + (near.many() ? near.land().half * 1.6 : 0); near.place(); placeNew(); }
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
 const opens = (it) => it.room.objectOf(it); // the object a piece opens, or null
 const allPieces = () => rooms.flatMap((r) => [...r.items.values()]);
@@ -335,6 +337,7 @@ const panel = createPanel({
 });
 
 function focusAndOpen(id, extra, open = () => panel.openObject(id, extra)) {
+  lookedAt(id);
   const g = groupOf(id);
   if (!g || !visibleChain(g) || people?.seeing()) return open(); // put away (编辑房间): its stories still open
   const box = new THREE.Box3().setFromObject(g);
@@ -376,7 +379,11 @@ function pick(clientX, clientY, roots, accept = () => true) {
 const giftBox = new THREE.Group(); scene.add(giftBox); // presents at the door, not unwrapped yet
 const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift || it.room.canTap(it)) && it.room.shown(it)).map((it) => it.group);
 let openedPieces = []; // plain furniture I made clickable
-const pickTarget = (x, y) => hoverTarget(pick(x, y, [...clickables, ...openedPieces, ...keepsakes(), giftBox, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
+function starAt(x, y) { // a tap on the star is a tap on what it stands over
+  const on = [newStars, sparkles].filter((g) => isOn('stars') && g.visible && g.children.length); if (!on.length) return null;
+  const s = pick(x, y, on)?.object.userData; return !s ? null : s.next ? { kind: 'next', id: s.next, how: '' } : { kind: 'hs', id: s.id };
+}
+const pickTarget = (x, y) => starAt(x, y) || hoverTarget(pick(x, y, [...clickables, ...openedPieces, ...keepsakes(), giftBox, notesGroup, avatar.group], hoverTarget)); // things only for show let the click through
 
 function highlight(id, on) {
   for (const g of groupsOf(id)) {
@@ -571,7 +578,7 @@ async function putUp(piece) { // into the room on show, with the editor open so 
 const polaroid = createPolaroid({
   canvas: renderer.domElement, where: () => ({ scene: placeId, place: placeName(extra ? placeId : currentView) }),
   sky: () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; },
-  draw: () => { const was = sparkles.visible; sparkles.visible = false; renderer.render(scene, camera); sparkles.visible = was; },
+  draw: () => { const was = sparkles.visible, too = newStars.visible; sparkles.visible = newStars.visible = false; renderer.render(scene, camera); sparkles.visible = was; newStars.visible = too; },
   hang: content.canBeOwner() ? (p) => putUp(photoPiece(p)) : null,
 });
 const mayShoot = () => content.isMember() && (content.canBeOwner() || !scenes.noPhotos);
@@ -897,7 +904,37 @@ function stepCats(dt, t) {
   }
 }
 
-/* ---------------- sparkles over clickable things (first seconds of a visit) ---------------- */
+/* ---------------- stars: over everything that opens (the first seconds of a first visit, or 能点什么), and over what is new, until one has opened it (news.js) ---------------- */
+let seenHere = loadSeen(content.worldId()), fresh = new Set();
+function readNews() {
+  fresh = new Set(); if (!isOn('stars')) return;
+  const rooms = [[content.sceneId(), data.room], ...[...layouts].filter(([k]) => k !== LIB && (k || '') !== content.sceneId())].map(([id, r]) => ({ id: id || 'home', content: r?.content }));
+  const news = newsOf({ posts: data.posts || [], things: data.things || [], rooms }, (o) => content.savedName(placeInfo(o, data.things)?.root || String(o || '').split('/')[0]));
+  fresh = stillNew(news, owner() ? {} : seenHere); // whose house it is sees them all day
+}
+function lookedAt(id) { // opened: for this person it is no longer new
+  if (owner() || !isOn('stars')) return;
+  const o = content.savedName(id); if (!fresh.has(o)) return;
+  seenHere = { ...seenHere, [o]: Date.now() }; saveSeen(content.worldId(), seenHere); readNews(); placeSparkles();
+}
+const newTex = (() => { // the same star, larger, and a small "new" above it
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.lineJoin = 'round'; g.fillStyle = '#fff6d6'; g.strokeStyle = '#f19e4a'; g.lineWidth = 5;
+  g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 13 : 38, a = (i / 8) * Math.PI * 2; g.lineTo(64 + Math.cos(a) * r, 84 + Math.sin(a) * r); } g.closePath(); g.stroke(); g.fill();
+  g.font = '800 34px system-ui, sans-serif'; g.textAlign = 'center'; g.strokeStyle = '#2b2440'; g.lineWidth = 9; g.strokeText('new', 64, 34); g.fillStyle = '#ffcf8f'; g.fillText('new', 64, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const newStars = new THREE.Group(); scene.add(newStars);
+function placeNew() {
+  const spots = [];
+  for (const s of sparkles.children) if (s.visible && fresh.has(content.savedName(s.userData.id))) spots.push([s.position.x, s.userData.y0 + 0.06, s.position.z, { id: s.userData.id, next: '' }]);
+  if (near.many()) for (const id of new Set([...fresh].map((o) => (o.includes(':') ? o.split(':')[0] : 'home')))) if (id !== placeId && near.has(id)) { const m = near.middle(id); spots.push([m.x, 2.6, m.z, { id: '', next: id }]); } // in the room next door: one for all of it
+  while (newStars.children.length > spots.length) { const s = newStars.children.at(-1); newStars.remove(s); s.material.dispose(); }
+  while (newStars.children.length < spots.length) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: newTex, transparent: true, depthTest: false })); s.scale.setScalar(0.42); s.renderOrder = 11; s.userData.ph = Math.random() * 6; newStars.add(s); }
+  spots.forEach(([x, y, z, to], i) => { const s = newStars.children[i]; s.position.set(x, y, z); Object.assign(s.userData, to, { y0: y }); });
+}
+const showStars = () => { if (panel.isOpen() || editor.isOpen()) return; placeSparkles(); sparkUntil = performance.now() + 10000; };
+setInterval(() => { if (fresh.size && !document.hidden) { readNews(); placeNew(); } }, 600000); // a day is over at some time
 const sparkTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 32;
   const g = c.getContext('2d'); g.fillStyle = '#fff6d6'; g.strokeStyle = '#f19e4a'; g.lineWidth = 2;
@@ -920,10 +957,13 @@ function placeSparkles() {
     s.visible = !!g && !box.isEmpty();
     if (s.visible) s.position.set((box.min.x + box.max.x) / 2, s.userData.y0 = box.max.y + 0.16, (box.min.z + box.max.z) / 2);
   }
+  placeNew();
 }
 let sparkUntil = 0; // set at boot: only on a first visit
 function stepSparkles(now) {
-  const on = now < sparkUntil && !panel.isOpen() && !editor.isOpen();
+  const free = !panel.isOpen() && !editor.isOpen() && !placing, on = now < sparkUntil && free;
+  newStars.visible = free && newStars.children.length > 0;
+  if (newStars.visible) for (const s of newStars.children) s.position.y = s.userData.y0 + Math.sin(now / 520 + s.userData.ph) * 0.03;
   sparkles.visible = on;
   if (!on) return;
   const fade = clamp((sparkUntil - now) / 1500, 0, 1);
@@ -1373,7 +1413,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   play = createPlay({ scene, world: () => world, avatar, toast, isOwner: owner });
   if (!owner()) storyEvent('visit');
   applyDom();
-  if (play.visitor.visits <= 1) sparkUntil = performance.now() + 9000;
+  if (play.visitor.visits <= 1) sparkUntil = performance.now() + 10000;
   paintMode();
   tick(true);
   setTimeout(() => { avatar.look(3500); if (currentAct.id !== 'sleep') avatar.wave(1400); }, 1200); // she notices you arrive
@@ -1387,7 +1427,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, avatar, at: peopleHere(), nameOf: placeName,
-    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null });
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null, stars: isOn('stars') ? showStars : null });
   window.__xw.people = people; lookForPresents();
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);

@@ -13,6 +13,7 @@
 .hr-row { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; pointer-events: none; }
 .hr-row > * { pointer-events: auto; }
 .hr-btn { min-height: 42px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--plum); color: var(--cream); font: 600 14px var(--font-body); cursor: pointer; box-shadow: 0 3px 14px rgba(43, 36, 64, .25); }
+.hr-stars { display: inline-flex; align-items: center; gap: 7px; } .hr-stars i { color: #ffcf8f; font-style: normal; }
 .hr-btn:hover { background: #433653; } .hr-btn.on { background: var(--cream); color: var(--ink); }
 .hr-form { flex: 1 1 220px; display: flex; min-width: 0; min-height: 42px; border-radius: 22px; background: var(--card); box-shadow: 0 3px 14px rgba(43, 36, 64, .25); overflow: hidden; }
 .hr-text { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 0 4px 0 16px; color: var(--ink); font: 16px var(--font-body); }

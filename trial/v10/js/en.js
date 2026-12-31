@@ -808,4 +808,12 @@ export const EN = {
   '还有 {} 篇没写在能搬走的东西里，会一起删掉。': '{} more are not written in anything that can be moved and will be deleted too.',
   '家具换个房间摆': 'Move furniture to another room',
   '编辑房间，点一件东西，选「收进库」，保存。再到别的房间，编辑房间 → 我的库，点它就摆出来，写在里面的帖子跟着走。': 'Edit the room, tap a thing, choose “To library” and save. In another room: Edit room → My library, tap it to put it there. The posts in it go with it.',
+  // stars
+  '新东西会亮星星': 'Stars on what is new',
+  '24 小时内写了新帖子、加了能点开的东西，那里就亮一颗写着 new 的星星，点开看过就灭。左下角多一个「能点什么」。': 'For 24 hours a new post, or a new thing that opens, has a star that says “new”. It goes out once you have opened it. Below on the left there is “What opens?”.',
+  '写了新帖子，或者加了能点开的东西，那里会亮一颗写着 new 的星星，亮 24 小时。朋友点开看过，TA 那边就灭了，你自己一直看得到。': 'Write a post or add something that opens, and a star that says “new” shines there for 24 hours. When a friend has opened it, it goes out for them. You see it all the time.',
+  '哪些东西能点': 'What can be opened',
+  '点左下角的「能点什么」，能点开的东西会亮起来 10 秒。写着 new 的星星是这一天里新加的，点开看过就灭。': 'Tap “What opens?” below on the left: everything that opens lights up for 10 seconds. A star that says “new” came within the last day and goes out once you have opened it.',
+  '能点什么': 'What opens?',
+  '看看哪些东西能点开': 'See what can be opened',
 };

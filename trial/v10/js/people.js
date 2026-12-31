@@ -15,7 +15,7 @@ const PACE = 1.15, EYE = 1.12;
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
 // and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null }) {
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null }) {
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   let { world } = at, plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
@@ -62,7 +62,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   let list0 = [];
   const paintList = () => here.people(list0.map((p) => { const who = folk.get(p.key), r = who && at.out && !p.me && who.pos && roomFor(who); return r && r !== '-' && r !== at.room && at.knows(r) ? { ...p, where: nameOf(r) } : p; }), list0.find((p) => p.me));
 
-  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot });
+  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot, stars });
   const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, on: {
     people(list) {
       const before = new Set(folk.keys());

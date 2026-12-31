@@ -138,7 +138,7 @@ export const itemsOf = (p) => [...(p.own ? [p.id] : []), ...(p.id === 'desk' ? [
 /* ---------------- the house ---------------- */
 // items: pieces read from photos (from-photos.js), with their mats, the footprints they take and what they cover; away: which of them are put away.
 // wanted: the pieces above that are out. Returns { house, room (what is put away), full (what did not fit) }.
-export function makeHouse({ size, look, openings: planned, sides = {}, around, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [] }) {
+export function makeHouse({ size, look, openings: planned, sides = {}, around, items = [], mats = [], covers = {}, away = new Set(), wanted, taken = [], extra = null }) {
   const real = (w) => !sides[w] || sides[w] === 'wall', openings = planned.filter((o) => real(o.wall) || (o.kind === 'door' && sides[o.wall] !== 'none')); // no windows in a fence
   const { places, full } = arrange(size, wanted, openings, taken.filter((t) => !away.has(t[6])), covers, sides), mid = { x: r3(size.w / 2), y: 0, z: r3(size.l / 2), r: 0 };
   const own = [...items], keep = {}, off = Object.fromEntries([...away].map((id) => [id, { off: true }])), shown = (i) => i && !off[i.id];
@@ -157,11 +157,12 @@ export function makeHouse({ size, look, openings: planned, sides = {}, around, i
   const walls = Object.fromEntries(WALL_IDS.map((w) => [w, openings.filter((o) => o.wall === w && !o.off).map((o) => ({ id: o.id, kind: o.kind, u0: r3(o.u + 0.05 - o.w / 2), u1: r3(o.u + 0.05 + o.w / 2), sill: o.sill, head: r3(o.sill + o.h), style: o.style, ...(o.curtain ? { curtain: true } : {}) }))]));
   const at = (id) => own.find((i) => i.id === id && !off[id]) || (keep[id] && !off[id] && !keep[id].on ? { ...keep[id], id } : null);
   const by = (role) => items.find((i) => i.role === role && shown(i)) || at(role);
-  const ahead = (it, k) => { const [fx, fz] = front(it.r || 0); return [r3(it.at[0] + fx * k), 0, r3(it.at[2] + fz * k)]; };
+  const upOf = (it) => (it?.at[1] > 0.5 && !it.on ? it.at[1] : 0); // it stands on a loft
+  const ahead = (it, k) => { const [fx, fz] = front(it.r || 0); return [r3(it.at[0] + fx * k), upOf(it), r3(it.at[2] + fz * k)]; };
   const bed = by('bed'), desk = by('desk'), chair = by('chair'), fridge = by('fridge'), lamp = by('lamp');
-  const mid3 = [mid.x, 0, r3(size.l * 0.62)], top = bed?.top ?? 0.5, me = {};
+  const mid3 = [mid.x, 0, r3(size.l * 0.62)], top = (bed?.top ?? 0.5) + upOf(bed), me = {};
   if (desk || chair) {
-    const spot = chair || desk, a = chair ? [chair.at[0], 0, chair.at[2]] : ahead(desk, 0.7);
+    const spot = chair || desk, a = chair ? [chair.at[0], upOf(chair), chair.at[2]] : ahead(desk, 0.7);
     const r = desk && chair ? Math.atan2(desk.at[0] - chair.at[0], desk.at[2] - chair.at[2]) : (spot.r || 0) + Math.PI;
     me.desk = { at: a, r: r3(r), on: spot.id, pose: chair ? 'sit' : 'stand', gone: { pose: 'stand', at: mid3 } };
   } else me.desk = { at: mid3, r: 0.6, pose: 'stand' };
@@ -179,7 +180,7 @@ export function makeHouse({ size, look, openings: planned, sides = {}, around, i
       slots: own.some((i) => i.id === 'bookcase') ? Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`books/${n}`, { on: 'bookcase', y: r3(0.08 + (5 - n) * 0.36), x0: 0.34, step: -0.125, z: 0.15, max: 6 }])) : {},
       front: out || { mat: [mid.x, -0.02, r3(size.l + 0.35)], plant: [0.4, -0.02, r3(size.l + 0.4)], note: [mid.x + 0.8, -0.02, r3(size.l + 0.5), Math.PI] },
     },
-    room: Object.keys(off).length ? { items: off } : {}, full,
+    room: { ...(Object.keys(off).length ? { items: off } : {}), ...Object.fromEntries(Object.entries(extra || {}).filter(([, v]) => v?.length)) }, full, // extra: lofts, inner walls, other floors (from-photos.js)
   };
 }
 // The doormat, a plant and the notepad before the front door, whichever wall it is in. The garden's deck is behind the south wall.
