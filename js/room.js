@@ -4,12 +4,12 @@
 // Layout = {
 //   size:     { w, l, k, b, d, h, p }   the house itself (house.js), missing = as built
 //   look:     { wall, floor }   other colours than the house was made with (own-room.js); only for rooms of one's own
-//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off, gone, redo } }   only what differs from the original (metres, radians, scale)
+//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off, gone, away, redo } }   only what differs from the original (metres, radians, scale)
 //             r: turned on the spot; rx, rz: leaning forwards and sideways, around its own middle
 //   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
 //             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
-//             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room · kind 'loft' with { h, shape, stairs } (loft.js)
+//             kind 'copy' with { of, name, cat, on }: looks like the piece `of` that came with the room; src: of the place `src` of the cottage (library.js) · kind 'loft' with { h, shape, stairs } (loft.js)
 //   floors:   [{ id, x0, x1, z0, z1, kind, color }]   other floors in parts of the room (floor-areas.js)
 //   pets:     [{ id, kind, … }]   the animals (pets.js); only in the house itself, not in the garden, studio or office
 //   content:  { <item id>: { open, name, hint }, '@<object id>': { open } }  can it be opened, or is it only for show?
@@ -28,7 +28,7 @@ import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
 import { STEPS, riseOf } from './floors.js';
-import { itemObjectId } from './objects.js';
+import { itemObjectId, SINGLE } from './objects.js';
 import { housePlan } from './house.js';
 import { painter } from './own-room.js';
 
@@ -97,7 +97,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
   function objectOf(it) {
     const c = content[it.id] ?? (it.hs ? content['@' + it.hs] : null); // '@…': switched before it was a piece
     if (it.hs) return c?.open === false ? null : it.hs;
-    return c?.open ? itemObjectId(it.id) : null;
+    return !c?.open ? null : SINGLE.includes(c.like) ? c.like : itemObjectId(it.id);
   }
   const doorObject = (openingId) => doorHot.get(openingId)?.userData.hotspot || null; // what a door opens (the front door: my card)
   const isClosed = (objectId) => content['@' + objectId]?.open === false; // for clickable things that are not pieces
@@ -246,6 +246,8 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     if (it.cat !== 'wall') g.position.y += Math.abs(e[1]) * half.x + Math.abs(e[5]) * half.y + Math.abs(e[9]) * half.z - half.y;
   }
 
+  const placed = (a) => !!KINDS[a.kind] && !!a.cat; // ready-made, but out of the library: it has a name and may stand anywhere
+  const model0 = (a) => { const it = a.src ? source(a.src)?.items.get(a.of) : items.get(a.of); return it && !it.added ? it : null; }; // what a copy is a copy of
   let applied = null;
   function apply(layout) {
     layout = layout || {};
@@ -255,7 +257,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     const s = plan.clean(layout.size);
     if (!plan.same(s, size)) { size = s; onSize(size); }
     content = layout.content && typeof layout.content === 'object' ? layout.content : {};
-    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a) || (a.kind === 'copy' && items.has(a.of) && !items.get(a.of).added))).map((a) => [a.id, a]));
+    const extra = new Map((Array.isArray(layout.added) ? layout.added : []).filter((a) => a && a.id && (KINDS[a.kind] || isOwn(a) || (a.kind === 'copy' && model0(a)))).map((a) => [a.id, a]));
     for (const it of [...items.values()]) if (it.added && !extra.has(it.id)) {
       for (const o of items.values()) if (o.parent === it) { o.parent = null; root.add(o.group); }
       for (const m of motionsOf(it)) m.end();
@@ -263,24 +265,24 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     }
     for (const a of extra.values()) {
       if (items.has(a.id)) continue;
-      if (a.kind === 'copy') { add(a.id, '', group(root), { added: true }); copyOf(items.get(a.of), items.get(a.id).group); }
-      else if (isOwn(a)) { add(a.id, '', group(root), { added: true }); painter({ mats: a.model.mats }).parts(items.get(a.id).group, a.model.parts); }
+      if (a.kind === 'copy') { add(a.id, '', group(root), { added: true }); copyOf(model0(a), items.get(a.id).group); }
+      else if (isOwn(a)) { add(a.id, '', group(root), { added: true }); painter(a.model).parts(items.get(a.id).group, a.model.parts); }
       else add(a.id, KINDS[a.kind].name, group(root), { kind: a.kind, style: a.style, added: true });
       const it = items.get(a.id);
       wrap(it); it.base = { x: plan.put[0], y: plan.put[1], z: plan.put[2], r: 0 };
       shadows(it.group); if (isOwn(a)) it.asBuilt = moving(it.body, a.model); bakeStatic(it.skin || it.body);
-      it.own = isOwn(a) || a.kind === 'copy'; it.copy = a.kind === 'copy';
+      it.own = isOwn(a) || a.kind === 'copy' || placed(a); it.copy = a.kind === 'copy';
       if (it.own && /^(https?:|blob:|data:image\/)/.test(a.photo?.src || '')) { // a photo (polaroid.js): the picture on the white card
         const map = pictures.load(a.photo.src); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
         const face = new THREE.Mesh(new THREE.PlaneGeometry(FRAME.pic, FRAME.pic), new THREE.MeshStandardMaterial({ map, roughness: 0.6, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.22 }));
         face.position.set(0, FRAME.h - FRAME.pic / 2 - (FRAME.w - FRAME.pic) / 2, FRAME.d / 2 + 0.0015); it.body.add(face);
       }
     }
-    for (const a of extra.values()) if (isOwn(a) || a.kind === 'copy') { // what it is called, where it may stand, and on what
+    for (const a of extra.values()) if (isOwn(a) || a.kind === 'copy' || placed(a)) { // what it is called, where it may stand, and on what
       const it = items.get(a.id), on = a.cat === 'top' ? items.get(a.on) : null;
       it.name = String(a.name || '物品').slice(0, 24); it.photo = a.photo?.src ? a.photo : null; it.gift = a.gift || null;
       it.cat = ['floor', 'top', 'wall'].includes(a.cat) ? a.cat : 'floor';
-      it.inset = a.kind === 'copy' ? num(a.inset, items.get(a.of).inset, 0, 3) : num((a.redo || a.model).dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
+      it.inset = Number.isFinite(a.inset) ? num(a.inset, 0, 0, 3) : a.kind === 'copy' ? num(model0(a).inset, 0, 0, 3) : num((a.redo || a.model)?.dim?.[2], 0.1, 0.005, 3) * num(a.sz, 1, 0.1, 6) / 2 + 0.004;
       let ok = !!on; for (let n = on; n; n = n.parent) if (n === it) ok = false;
       const to = ok ? on : null;
       if (it.parent !== to) { it.parent = to; (to ? to.group : root).add(it.group); }
@@ -419,6 +421,19 @@ export function keepOwn(added, [x, y, z], stands = () => false) {
     const { on, ...o } = a, side = ((i % 5) - 2) * 0.3;
     return o.cat === 'wall' ? { ...o, x: r3(x + side), y: num(o.y, 1.3), z: r3(num(o.model.dim?.[2], 0.05) / 2 + 0.004), r: 0 } : { ...o, x: r3(x + side), y, z: r3(z + Math.floor(i / 5) * 0.3), r: 0 };
   });
+}
+// The cottage's pieces are drawn by code. source(place) → its room, built somewhere out of sight, so a copy can stand in any other room (main.js).
+let source = () => null;
+export const setSources = (fn) => { source = fn; };
+// What a piece of the library looks like, for its small picture.
+export function drawPiece(p) {
+  const g = new THREE.Group();
+  if (Array.isArray(p.redo?.parts)) painter({ mats: p.redo.mats }).parts(g, p.redo.parts);
+  else if (isOwn(p)) painter(p.model).parts(g, p.model.parts);
+  else if (p.kind === 'copy') { const it = source(p.src)?.items.get(p.of); if (it) copyOf(it, g); }
+  else if (KINDS[p.kind]) buildKind(g, p.kind, p.style || KINDS[p.kind].styles[0][0], p.kind === 'loft' ? loftOf(p) : p.params ? cleanParams(p.kind, p.params) : undefined);
+  g.scale.set(num(p.sx, 1, 0.1, 6), num(p.sy, 1, 0.1, 6), num(p.sz, 1, 0.1, 6));
+  return g;
 }
 const pictures = new THREE.TextureLoader(); pictures.setCrossOrigin('anonymous');
 const isOwn = (a) => a.kind === 'own' && Array.isArray(a.model?.parts);

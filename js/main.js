@@ -44,6 +44,8 @@ import { createSceneBar } from './scenes.js';
 import { createSceneMap } from './scene-map.js';
 import { whoCan } from './who.js';
 import { isOn } from './features.js';
+import { setSources } from './room.js';
+import { LIB, allOf, storing } from './library.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
@@ -215,14 +217,38 @@ const scenes = await surely(content.loadScenes), homePlaces = content.placesOf(s
 let house = await surely(content.loadHouse);
 let extra = content.sceneId();                                // one of the added scenes, or '' for the house itself
 const layouts = new Map(await Promise.all([{ id: '' }, ...scenes.list].map(async (s) => [s.id, s.id === extra ? null : await content.loadRoom(s.id).catch(() => null)])));
+const libraryNames = async () => Object.fromEntries((await content.loadLibrary()).items.filter((x) => x.opens).map((x) => [x.id, x.opens])); // what lies in 我的库 keeps its name on the timeline
+if (content.isCloud() && content.isOwner()) await libraryNames().then((c) => layouts.set(LIB, { content: c }), () => {});
 const loaded = new Map(); // other rooms, asked for once
 const loadRoomOf = (id) => { if (!loaded.has(id)) loaded.set(id, content.loadPlace(id).then((p) => p && { ...p, parts: id === 'home' ? parts : [] })); return loaded.get(id); };
+/* ---- rooms built out of sight: the cottage's own pieces, for a copy of one elsewhere (room.js: setSources), and any room, to see what is in it (library.js) ---- */
+const sources = new Map();
+setSources((place) => {
+  if (!sources.has(place)) {
+    const g = new THREE.Group(); if (place === 'studio') sources.set(place, buildStudio(g).room); else if (place === 'office') sources.set(place, buildOffice(g).room);
+    else { const w = buildWorld(g, { posts: [], house: null, yard: true, near: true }); sources.set('home', w.room); sources.set('garden', w.garden); }
+  }
+  return sources.get(place);
+});
+async function roomApart(id) { // → what library.js needs of a room, as it is saved now
+  const fixed = ['garden', 'studio', 'office'].includes(id), got = await content.loadPlace(fixed ? 'home' : id), g = new THREE.Group(); if (!got) throw new Error('nothing there');
+  const w = id === 'studio' ? buildStudio(g) : id === 'office' ? buildOffice(g) : buildWorld(g, { posts: [], house: got.house, yard: true, near: true }); w.setLayout(got.room);
+  return { place: id, area: fixed ? id : 'home', room: id === 'garden' ? w.garden : w.room, layout: got.room || {}, house: fixed ? null : got.house };
+}
+// Before a room is deleted: its furniture, ready for the library, and the floors above it (content.js: deletePlace).
+async function storeAll(id) {
+  const written = await content.writtenIn(), ops = []; let n = 0;
+  for (const p of content.withFloors(scenes, id)) { const at = await roomApart(p), list = allOf(at, (o) => !!written[o]); ops.push(...storing(at, list, { newId: (k) => `${k}-${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 5)}`, mark: true }).map(({ took, ...o }) => o)); }
+  const goes = ops.reduce((m, o) => m + (o.was ? written[o.was] || 0 : 0), 0); return { ops, goes };
+}
+const library = isOn('library') && content.isCloud() ? { load: content.loadLibrary, change: content.changeLibrary, written: content.writtenIn, room: roomApart, here: () => placeId,
+  places: () => [...homePlaces, ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].map((id) => ({ id, name: placeName(id) })) } : null;
 const copies = new Map(); // how the rooms of this scene look from the others (joined.js)
 /* ---- the room on show, and all that belongs to it. Another room of the same scene takes its place without a new page: enter() below. ---- */
 let stage, stand, world, office, placeId, ground, near, areas, rooms, roots, floors, hotspots, spots, things3d, anim, windows, hsById, clickables;
 let places, closed; // what this page can show; closed: the house itself is private, its garden or studio is not
 const hasScene = (id) => places.includes(id);
-const known = () => { registerScenes(extra, [{ id: '', name: tr('scene.home') }, ...scenes.list].map((s) => ({ ...s, room: s.id === extra ? null : layouts.get(s.id) })), homePlaces); registerHouse({ ...house, scenes: places }); };
+const known = () => { registerScenes(extra, [{ id: '', name: tr('scene.home') }, ...scenes.list].map((s) => ({ ...s, room: s.id === extra ? null : layouts.get(s.id) })).concat(content.isOwner() && layouts.get(LIB) ? { id: LIB, lib: true, name: T('我的库'), room: layouts.get(LIB) } : []), homePlaces); registerHouse({ ...house, scenes: places }); };
 function buildStage(id) { // the room `id`, whose house was just read
   const stand = new THREE.Group(), extra = id === 'home' ? '' : id, places = extra ? ['home'] : homePlaces, closed = !extra && !places.includes('home');
   scene.add(stand);
@@ -1007,14 +1033,19 @@ asEditable();
 const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
-  save: async (layout) => {
-    await content.saveRoom(layout); data.room = layout; layouts.set(extra, layout); placedPresents(layout);
+  save: async ({ lib, ...layout }) => {
+    const more = await content.saveRoom(lib ? { ...layout, lib } : layout); data.room = layout;
+    if (more?.rooms) { // other rooms gave something away as well
+      if (scenes.only || Object.keys(more.only).length) scenes.only = more.only;
+      for (const [k, room] of Object.entries(more.rooms)) if (k !== extra) { layouts.set(k, room); loaded.delete(k || 'home'); }
+      layouts.set(LIB, { content: await libraryNames() }); layouts.set(extra, layout); resetObjects(); known(); registerRoom(layout); await layScene();
+    } layouts.set(extra, layout); placedPresents(layout);
     if (near.many() && layout?.around && layout.around !== world.around0) { const all = content.withSet(scenes, sceneNow().id, { around: layout.around }); await content.saveScenes(all); Object.assign(scenes, all); await layScene(); } // one land for the whole scene
   },
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
-  map: isOn('map') ? sceneMap : null, drawLofts: isOn('loft'), design: isOn('design'),
+  map: isOn('map') ? sceneMap : null, drawLofts: isOn('loft'), design: isOn('design'), library,
   joins: isOn('map') ? null : {
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links().filter((l) => l.base === placeId),
@@ -1159,6 +1190,7 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 
 /* ---------------- scenes ---------------- */
 const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: isOn('map') ? sceneMap : null, edit: () => { if (owner() && !moving) editor.start(data.room, currentView); }, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
+  store: library ? storeAll : null,
   moved: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); await layScene(); flyHome(); tick(true); people?.enter(peopleHere()); } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
@@ -1360,6 +1392,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000); setTimeout(sayFromTrial, 1200);
+  if (content.isOwner()) content.finishMoves().catch((e) => console.warn('moving what is written', e));
   setTimeout(() => content.emptyBin().catch((e) => console.warn('bin', e)), 8000);
   const moved = sessionStorage.getItem('cm-new');
   if (moved) {
