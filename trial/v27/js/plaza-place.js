@@ -75,25 +75,45 @@ export function buildPlaza(scene) {
     const parts = [[0, 6.3, 0, 1.75]]; for (let i = 0; i < 7; i++) { const a = i * 0.898; parts.push([Math.sin(a) * 2.1, 4.9 + (i % 2) * 0.55, Math.cos(a) * 2.1, 1.35 + (i % 3) * 0.16]); }
     parts.forEach(([x, y, z, s], i) => { S(crown, s, LEAVES[i % 4], x, y, z, 1).rotation.set(i, i * 2, 0); });
     crown.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-    crown.userData.card = 'all'; for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.3, d = 2.2 + (i % 2) * 0.55, y = 2.75 + (i % 3) * 0.24; C(hang, 0.008, 0.008, 4.4 - y, '#5b4031', Math.sin(a) * d, y, Math.cos(a) * d, 4); lantern(hang, Math.sin(a) * d, y, Math.cos(a) * d); }
+    crown.userData.card = 'new'; for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.3, d = 2.2 + (i % 2) * 0.55, y = 2.75 + (i % 3) * 0.24; C(hang, 0.008, 0.008, 4.4 - y, '#5b4031', Math.sin(a) * d, y, Math.cos(a) * d, 4); lantern(hang, Math.sin(a) * d, y, Math.cos(a) * d); }
   }
-  /* what people hung on it: a card each, on a string, turned to all sides */
-  const cards = group(root), CARD = [0.36, 0.44], HANGS = 30; let carded = '';
-  const cardFace = (t) => {
-    const map = canvasTex(288, 352, (g, w, l) => { g.fillStyle = '#fffaf0'; g.fillRect(0, 0, w, l); }), g = map.image.getContext('2d'), photo = /^data:image\/jpeg;base64,/.test(t.piece?.photo || '') ? t.piece.photo : '';
+  /* what people hung on it: every card is there, on its own string; the more there are, the fuller the tree. One blank card is for the next. */
+  const cards = group(root), CARD = [0.36, 0.44], SHARP = 40, hung = new Map(), slots = []; let strings = null, tried = 0, fresh = null; // hung: id → { g, m }
+  const face = new THREE.BufferGeometry(); { // one card, the same on both sides, hanging from its upper edge
+    const [w, l] = [CARD[0] / 2, CARD[1]], q = (s, z) => [[-w * s, -l, z], [w * s, -l, z], [w * s, 0, z], [-w * s, 0, z]].flat();
+    face.setAttribute('position', new THREE.Float32BufferAttribute([...q(1, 0.004), ...q(-1, -0.004)], 3)); face.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1].flatMap((k) => Array(4).fill([0, 0, k ? -1 : 1]).flat()), 3));
+    face.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2)); face.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  }
+  const cardFace = (t, k) => { // k: 1 or, for the many older ones, half the size
+    const map = canvasTex(288 * k, 352 * k, (g) => { g.scale(k, k); g.fillStyle = '#fffaf0'; g.fillRect(0, 0, 288, 352); }), g = map.image.getContext('2d'), photo = /^data:image\/jpeg;base64,/.test(t.piece?.photo || '') ? t.piece.photo : ''; g.setTransform(k, 0, 0, k, 0, 0);
+    if (t.blank) { g.strokeStyle = '#b3a99c'; g.lineWidth = 5; g.setLineDash([16, 12]); g.strokeRect(14, 14, 260, 324); g.setLineDash([]); g.fillStyle = '#a0968a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 150px ${FONT}`; g.fillText('+', 144, 140); g.font = `600 38px ${FONT}`; g.fillText(cutTo(g, T('挂一张'), 250), 144, 270); return map; }
     const write = (top, size, most) => { g.fillStyle = '#4a4058'; g.font = `${size}px ${FONT}`; g.textBaseline = 'top'; let s = [...String(t.text || '').replace(/\s+/g, ' ')], y = top; for (let n = 0; n < most && s.length; n++) { let k = 1; while (k <= s.length && g.measureText(s.slice(0, k).join('')).width < 246) k++; k = Math.max(1, k - 1); g.fillText(s.slice(0, k).join('') + (n === most - 1 && k < s.length ? '…' : ''), 20, y); s = s.slice(k); y += size * 1.35; } };
     if (photo) { const img = new Image(); img.onload = () => { g.drawImage(img, 18, 18, 252, 252); write(286, 30, 1); map.needsUpdate = true; }; img.src = photo; } else { g.fillStyle = ['#f2c98a', '#bcd39a', '#cdbfe6', '#f0b7a0'][String(t.id).charCodeAt(0) % 4]; g.fillRect(0, 0, 288, 22); write(48, 36, 6); }
     return map;
   };
-  function setTree(list) { // the newest ones; the rest is in the list that opens
-    const as = list.map((t) => t.id).join(); if (as === carded) return; carded = as;
-    cards.traverse((o) => { if (o.isMesh) { o.material.map?.dispose(); if (o.userData.own) { o.material.dispose(); o.geometry.dispose(); } } }); cards.clear();
-    list.slice(-HANGS).forEach((t, i) => {
-      const a = i * 2.4 + 0.5, d = 1.55 + (i % 3) * 0.55, y = 1.72 + ((i * 7) % 4) * 0.2, x = Math.sin(a) * d, z = Math.cos(a) * d, g = group(cards, x, y, z, a); g.userData.card = t.id;
-      C(g, 0.006, 0.006, 4.3 - y - CARD[1], '#5b4031', 0, CARD[1], 0, 4); const m = new THREE.MeshStandardMaterial({ map: cardFace(t), roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.22 }); m.emissiveMap = m.map;
-      for (const s of [0, Math.PI]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(...CARD), m); f.position.set(0, CARD[1] / 2, s ? -0.004 : 0.004); f.rotation.y = s; f.userData.own = true; g.add(f); }
-    });
+  const BLANK = { x: 0.12, y: 2.16, z: 2.5 };
+  // Where the n-th card hangs: the first ten where one comes in, then all around; the first ones low, the later ones also higher up between them; never two in one spot.
+  function slot(n) {
+    while (slots.length <= n) {
+      const k = ++tried, turn = (k * 0.8191725) % 1, a = slots.length < 10 ? (turn - 0.5) * 2 : turn * 6.2832, d = 1.35 + Math.sqrt((k * 0.6710436) % 1) * 1.65, y = 2.2 + ((k * 0.5497005) % 1) * (0.45 + Math.min(1, slots.length / 70) * 1.35), p = { x: Math.sin(a) * d, y, z: Math.cos(a) * d, a };
+      const room = tried > 6000 ? 0 : 0.44; if ([BLANK, ...slots].every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= room || Math.abs(q.y - y) >= room + 0.06)) slots.push(p);
+    }
+    return slots[n];
   }
+  function setTree(list) {
+    const all = [{ id: 'new', blank: true }, ...list], left = new Set(hung.keys()), ends = [];
+    all.forEach((t, i) => {
+      left.delete(t.id); let c = hung.get(t.id);
+      if (!c) {
+        const map = cardFace(t, i && i <= list.length - SHARP ? 0.5 : 1), m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.22 }), g = group(cards); g.userData.card = t.id; g.add(new THREE.Mesh(face, m)); hung.set(t.id, c = { g, m });
+      }
+      const p = i ? slot(i - 1) : BLANK; c.g.position.set(p.x, p.y, p.z); c.g.rotation.y = p.a || 0; ends.push(p.x, p.y, p.z, p.x, 4.4, p.z);
+    });
+    for (const id of left) { const c = hung.get(id); c.g.removeFromParent(); c.m.map.dispose(); c.m.dispose(); hung.delete(id); }
+    if (strings) { strings.removeFromParent(); strings.geometry.dispose(); } else strings = new THREE.LineSegments(undefined, new THREE.LineBasicMaterial({ color: '#5b4031' }));
+    strings.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ends, 3)); strings.raycast = () => {}; root.add(strings);
+  }
+  const showCard = (id) => { fresh = { id, t: 0 }; }; // the one just hung up moves for a moment, so that one finds it
   const bench = (p) => { for (const x of [-0.6, 0.6]) B(p, 0.1, 0.4, 0.4, '#5b4031', x, 0, 0, 0.02); for (const z of [-0.14, 0.02, 0.18]) B(p, 1.5, 0.05, 0.13, '#b9824f', 0, 0.4, z, 0.015); for (const y of [0.6, 0.76]) B(p, 1.5, 0.11, 0.05, '#b9824f', 0, y, -0.24, 0.015); for (const x of [-0.6, 0.6]) B(p, 0.07, 0.5, 0.06, '#5b4031', x, 0.4, -0.21, 0.02); };
   for (const [i, a] of [Math.PI * 0.5, -Math.PI * 0.5, Math.PI * 0.78, -Math.PI * 0.78].entries()) item('bench' + i, '长椅', Math.sin(a) * 3.3, Math.cos(a) * 3.3, a, bench);
   for (const [i, [x, z]] of [[-6.6, 5.2], [6.6, 5.2], [-6.8, -4.6], [6.8, -4.6], [-1.9, 12.6], [1.9, 12.6]].entries()) item('light' + i, '路灯', x, z, 0, (p) => { C(p, 0.05, 0.08, 2.5, '#4a4058', 0, 0, 0, 8); C(p, 0.16, 0.16, 0.06, '#4a4058', 0, 2.5, 0, 8); lantern(p, 0, 2.72, 0, 1.25); });
@@ -174,6 +194,8 @@ export function buildPlaza(scene) {
   let thin = 1;
   function step(dt, camera, me) {
     const inside = !!me && me.x > K.x0 - 0.3 && me.x < K.x1 + 0.3 && me.z > K.z0 && me.z < K.z1 + 0.5; roof.visible = front.visible = !inside;
+    for (const c of hung.values()) c.g.visible = camera.position.distanceToSquared(c.g.position) > 1.4; // none right before one's eyes
+    if (fresh) { const c = hung.get(fresh.id); fresh.t += dt; const on = c && fresh.t < 5; if (c) { c.g.scale.setScalar(on ? 1.25 + Math.sin(fresh.t * 7) * 0.25 : 1); } if (!on) fresh = null; }
     if (!me) return;
     const a = camera.position, b = me.clone().setY(1), dir = b.clone().sub(a), len = dir.length(); dir.normalize();
     const to = new THREE.Vector3(0, 5.3, 0).sub(a), u = Math.max(0, Math.min(len, to.dot(dir))), near = a.clone().addScaledVector(dir, u).distanceTo(new THREE.Vector3(0, 5.3, 0)) < 4;
@@ -182,5 +204,5 @@ export function buildPlaza(scene) {
   }
   // For a picture: the crown is there, whatever stands before it
   const whole = (on) => { crown.traverse((o) => { if (o.isMesh) { o.material.opacity = on ? 1 : thin; o.material.depthWrite = on || thin > 0.6; } }); hang.visible = on || thin > 0.6; if (on) roof.visible = front.visible = true; };
-  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, setTree, shape, free, step, boxOf };
+  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, setTree, showCard, hung, shape, free, step, boxOf };
 }

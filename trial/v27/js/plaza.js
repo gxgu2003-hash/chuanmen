@@ -95,10 +95,10 @@ async function open(me, state) {
   }
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
-  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), picture, move: (t) => startPlacing(t), again: () => folk.again(), unread: check,
+  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), again: () => folk.again(), unread: check,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });
   const trade = createTrade(cards, { me: me.id, admin: content.isAdmin(), name, reload, unread: check });
-  const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.tree(), trade: trade.board };
+  const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.hangUp(), trade: trade.board };
   let tradeTag = null, waits = 0; const waiting = (n) => { waits = n || 0; if (tradeTag) { tradeTag.textContent = waits; tradeTag.hidden = !waits; } };
 
   /* ---------- small labels over what can be opened ---------- */
@@ -106,7 +106,7 @@ async function open(me, state) {
   function tags() {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
-    add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(0, 1.75, 1.3, 'fixed', '大树', 99, () => cards.tree()); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
+    add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
     for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event ? 14 : 9, () => cards.thing(t)); }
   }
   const v = new THREE.Vector3();
@@ -124,6 +124,10 @@ async function open(me, state) {
   const ray = new THREE.Raycaster(), aim = (e) => { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); return ray; }, flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const itemOf = (o) => { for (let n = o; n; n = n.parent) if (n.userData.item) return place.items.get(n.userData.item); return null; };
   const visible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+  const cardNear = (e, far) => { // a card is small on a phone: a tap right beside one means it
+    let best = null, least = 20; for (const [id, c] of place.hung) { if (!c.g.visible) continue; v.copy(c.g.position); v.y -= 0.22; if (v.distanceTo(camera.position) > far + 1) continue; v.project(camera); if (v.z > 1) continue; const d = Math.hypot(((v.x + 1) / 2) * innerWidth - e.clientX, ((1 - v.y) / 2) * innerHeight - e.clientY); if (d < least) { least = d; best = id; } }
+    return best;
+  };
   let down = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary) { down = null; return; } down = [e.clientX, e.clientY, performance.now()];
@@ -138,7 +142,9 @@ async function open(me, state) {
     aim(e); if (placing) { const p = ray.ray.intersectPlane(flat, v); if (p) putAt(p.x, p.z); return; }
     const hit = ray.intersectObject(place.root, true).find((x) => visible(x.object) && !(x.object.material.transparent && x.object.material.opacity < 0.9)), who = folk.touched(ray);
     if (who && (!hit || who.distance < hit.distance + 0.05)) return who.u ? cards.person(who.u) : null;
-    if (!hit) return; for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.tree(n.userData.card); const it = itemOf(hit.object);
+    if (!hit) return; for (let n = hit.object; n; n = n.parent) if (n.userData.card && n.userData.card !== 'new') return cards.tree(n.userData.card);
+    const it = itemOf(hit.object), close = it?.hot && it.hot !== 'tree' ? null : cardNear(e, hit.distance); if (close) return close === 'new' ? cards.hangUp() : cards.tree(close);
+    for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.hangUp();
     if (it?.hot) return OPENS[it.hot]();
     const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && (t.kind || t.by === me.id)) return cards.thing(t);
     if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
