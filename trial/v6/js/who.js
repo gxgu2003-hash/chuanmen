@@ -3,13 +3,12 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
-import { TRIAL } from './trial.js';
 
 const LEVELS = [['all', '所有人'], ['friends', '仅朋友'], ['me', '🔒 只有我']];
 // level(): the choice now · set(level): keeps it (a promise)
 export function whoCan({ level, set, note = null }) {
   const row = h('div', { class: 'su-chips', role: 'group', 'aria-label': '谁能看' }), say = h('p', { class: 'gate-small wh-say' }), list = h('div', { class: 'wh-list', hidden: true }), box = h('div', { class: 'wh' }, row, say, list);
-  let busy = false, friends = null;
+  let busy = false, friends = null, ready = null; // ready: the database knows friends
   const people = async () => (friends ||= await content.loadFriends());
   function draw() {
     const now = level();
@@ -18,7 +17,7 @@ export function whoCan({ level, set, note = null }) {
       try { await set(id); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); }
       busy = false; box.classList.remove('busy'); draw();
     } }, text)));
-    if (TRIAL && now === 'friends') { list.hidden = true; say.textContent = T('先按「只有我」处理。等这一版正式上线，朋友就能看到了。'); return; } // the database learns about friends when it is published
+    if (now === 'friends' && !ready) { list.hidden = true; if (ready === false) say.textContent = T('先按「只有我」处理，等数据库更新好，朋友就能看到了。'); else content.knowsFriends().then((yes) => { ready = yes; draw(); }); return; }
     if (now !== 'friends') { list.hidden = true; say.replaceChildren(note?.(now) || ''); return; }
     people().then((all) => {
       if (level() !== 'friends') return;

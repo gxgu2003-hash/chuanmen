@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as content from './content.js';
 import { t } from './i18n.js';
 
+// world(): the room on show
 export function createPlay({ scene, world, avatar, toast, isOwner }) {
   const v = content.loadVisitor();
   const today = new Date().toISOString().slice(0, 10);
@@ -90,13 +91,14 @@ export function createPlay({ scene, world, avatar, toast, isOwner }) {
     lastWater = now;
     const p = await content.bumpPlay('water');
     v.waters += 1; content.saveVisitor(v);
-    const c = world.gardenCenter;
+    const c = world().gardenCenter;
     for (let k = 0; k < 3; k++) setTimeout(() => burst(dropTex, c.clone().add(new THREE.Vector3((k - 1) * 1.6, 1.1, 0)), 10, { up: -0.2, gravity: 3, spread: 1.2, life: 0.9, size: 0.08 }), k * 200);
-    world.setGrowth(growthOf(p.water));
+    world().setGrowth(growthOf(p.water));
     toast(t('water.done', p.water));
   }
   const growthOf = (n) => Math.min(1, n / 30);
-  Promise.resolve(content.loadPlay()).then((p) => world.setGrowth(growthOf(p.water)));
+  const changed = () => Promise.resolve(content.loadPlay()).then((p) => world().setGrowth(growthOf(p.water)));
+  changed();
 
-  return { petCat, wave, water, step, busy, visitor: v };
+  return { changed, petCat, wave, water, step, busy, visitor: v };
 }

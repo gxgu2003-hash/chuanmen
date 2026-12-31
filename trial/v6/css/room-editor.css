@@ -152,3 +152,7 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 .pl-new { fill: #e5822a33; stroke: #e5822a; stroke-width: 2; stroke-dasharray: 6 4; }
 
 .re-hint.re-warn { color: #c2452d; }
+/* 硬装 and 软装 */
+.re-parts { margin: 0 0 10px; } .re-parts button { min-height: 44px; font-size: 15px; }
+.pl-swing { fill: none; stroke: #b7a58a; stroke-width: 1.5; }
+.pl-plus circle { fill: #fff; stroke: #8b8077; stroke-width: 1.5; stroke-dasharray: 4 3; } .pl-plus path { stroke: #8b8077; stroke-width: 2; stroke-linecap: round; }

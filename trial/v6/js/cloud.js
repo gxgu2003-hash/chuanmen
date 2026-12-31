@@ -3,6 +3,7 @@
 import { SUPABASE, AI_TRANSLATE } from './config.js';
 import { lang, setTranslator, translatorBroke } from './i18n.js';
 import { TRIAL, KEPT, trialClient } from './trial.js';
+import { setLive } from './features.js';
 
 let sb = null, session = null;
 let mine = null;                 // { id, name, admin, world } once logged in and joined
@@ -40,7 +41,7 @@ export async function init() {
     const before = session?.user?.id; session = s;
     if (before && before !== s?.user?.id) location.reload(); // logged out, or somebody else, in another tab
   });
-  await enter();
+  await Promise.all([enter(), sb.rpc('features').then(({ data, error }) => { if (!error) setLive(data); }, () => {})]);
   if (loggedInAsOwner()) await fromTrial().catch((e) => console.warn('from the trial', e));
   if (TRIAL) import('./trial-bar.js').then((m) => m.mountTrialBar(!!mine?.admin));
 }
@@ -116,6 +117,7 @@ export async function numbers() { return ok(await sb.rpc('numbers')); }
 export async function sendTaps(list) { ok(await sb.rpc('tapped', { list })); }
 export async function tapsReport() { return ok(await sb.rpc('taps_report')); }
 export async function setAiCap(p, dollars) { return Number(ok(await sb.rpc('set_ai_cap', { p, dollars }))); }
+export async function setFeature(f, on) { setLive(ok(await sb.rpc('set_feature', { f, live: on }))); } // the admin publishes one thing (features.js), or takes it back
 export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
 /* ---------- owner of the house on show ---------- */
@@ -203,6 +205,9 @@ export const loadHouse = (scene) => topic(of('house', scene)); // which room it 
 let forFriends = null;
 const asFriend = () => (guest || !mine ? null : (forFriends ||= topic('room:for-friends').catch(() => null)));
 export const loadScenes = async () => (loggedInAsOwner() ? topic('scenes-private') : (await asFriend())?.scenes ?? topic('scenes')); // the database gives the first to nobody else
+// Can the database tell friends from others (schema.sql: is_friend)? Asked once.
+let knows = null;
+export const knowsFriends = () => (knows ||= sb.rpc('is_friend', { w: here.id }).then(({ error }) => !error, () => false));
 // Who my friends are: everybody here, [{ id, name, on }]. Whom I invited and who invited me are friends until I say otherwise.
 export async function loadFriends() {
   const said = (await mineTopic('room:my-friends')) || {}, usual = (id) => broughtBy.get(id) === mine.id || broughtBy.get(mine.id) === id;
