@@ -11,14 +11,13 @@ import { isOn } from './features.js';
 
 const leave = (url) => { document.getElementById('loading')?.classList.remove('done'); location.href = url; };
 
-// What can come with one tap: the ready-made places. Shown under the ways to make a new one. Deleted scenes come back from 最近删除 (bin.js).
+// What can come with one tap: the studio and office of a house that had them. Shown under the ways to make a new one. Deleted scenes come back from 最近删除 (bin.js).
 export function readyScenes(scenes) {
   const link = (text, next, url) => h('button', { type: 'button', class: 'pn-link', onclick: async (e) => {
     e.currentTarget.disabled = true;
     try { await content.saveScenes({ ...scenes, ...next }); leave(url); } catch (err) { console.warn(err); e.target.disabled = false; toast('没存上，再试一次', 4000); }
   } }, text);
-  return [content.placesOf(scenes).includes('garden') || scenes.goneAt.garden ? null : link('要一个现成的菜园', content.bringBack(scenes, 'garden'), content.sceneUrl('', 'garden')),
-    ...['studio', 'office'].filter((p) => scenes.away?.includes(p) && !scenes.goneAt[p]).map((p) => link(T`要一个现成的「${t('scene.' + p)}」`, content.bringBack(scenes, p), content.sceneUrl('', p)))].filter(Boolean);
+  return ['studio', 'office'].filter((p) => scenes.away?.includes(p) && !scenes.goneAt[p]).map((p) => link(T`要一个现成的「${t('scene.' + p)}」`, content.bringBack(scenes, p), content.sceneUrl('', p)));
 }
 
 // go(name): show a place of the house itself on this page. ok: false when the list could not be read, so it must not be changed.
