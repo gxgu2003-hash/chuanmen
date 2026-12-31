@@ -203,6 +203,9 @@ export const loadHouse = (scene) => topic(of('house', scene)); // which room it 
 let forFriends = null;
 const asFriend = () => (guest || !mine ? null : (forFriends ||= topic('room:for-friends').catch(() => null)));
 export const loadScenes = async () => (loggedInAsOwner() ? topic('scenes-private') : (await asFriend())?.scenes ?? topic('scenes')); // the database gives the first to nobody else
+// Can the database tell friends from others (schema.sql: is_friend)? Asked once.
+let knows = null;
+export const knowsFriends = () => (knows ||= sb.rpc('is_friend', { w: here.id }).then(({ error }) => !error, () => false));
 // Who my friends are: everybody here, [{ id, name, on }]. Whom I invited and who invited me are friends until I say otherwise.
 export async function loadFriends() {
   const said = (await mineTopic('room:my-friends')) || {}, usual = (id) => broughtBy.get(id) === mine.id || broughtBy.get(mine.id) === id;

@@ -710,5 +710,5 @@ export const EN = {
   '楼梯被墙或者家具挡住了，小人上不去。把楼梯挪一挪，或者换一种。': 'A wall or furniture is in the way of the stairs. Move them, or choose another kind.',
   '这里是你真的家。在这里改的，正式版也一起变，大家看到的都一样。第一次改之前的样子都替你留了一份。用 AI 会算进真的额度。': 'This is your real house. What you change here changes on the real site too, so everybody sees the same. How it was before your first change is kept for you. AI counts towards your real allowance.',
   '这是试用版。你在这里改的都是真的，正式版也一起变': 'This is the trial version. What you change here is real and changes on the real site too',
-  '先按「只有我」处理。等这一版正式上线，朋友就能看到了。': 'For now this counts as “Only me”. Friends will see it once this version goes live.',
+  '先按「只有我」处理，等数据库更新好，朋友就能看到了。': 'For now this counts as “Only me”. Friends will see it once the database is updated.',
 };

@@ -4,6 +4,7 @@
 import { toast } from './dom.js';
 
 export const TRIAL = /\/trial\//.test(location.pathname);
+export const NEXT = TRIAL; // what is still being tried out: rooms put together on a map, lofts drawn by hand. Published by writing `true` here
 const WAS = 'house:was5-site-', NO = '试用版里不能做这件事。注册、改密码和邀请朋友，请到正式版';
 const refuse = (error) => { toast(NO, 6000); return { data: null, error: { message: error } }; };
 

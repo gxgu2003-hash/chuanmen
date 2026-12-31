@@ -35,7 +35,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // scenes: { <id>: { id, title, room, root (everything a finger can land on), noteAnchor } }
-export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, album = null, remake = null, map = null, floors = null, showPets = () => {}, usualPets = () => [] }) {
+export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, album = null, remake = null, map = null, joins = null, drawLofts = false, floors = null, showPets = () => {}, usualPets = () => [] }) {
   let area = scenes.home, room = area.room, plan = room.plan; // the scene being edited; set in start()
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening' | 'wall', id }
@@ -995,7 +995,29 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     return [
       plan.sides ? [h('h4', { class: 're-h' }, '室内还是户外'), chips([['in', '室内'], ['out', '户外']], isOut() ? 'out' : 'in', (v) => setSides(all((id) => (v === 'in' || id === 'north' ? 'wall' : 'rail')))),
         isOut() ? sideIds().map((id) => h('div', { class: 're-side' }, h('span', {}, plan.wallNames[id]), chips(SIDE_STYLES, sideOf(id), (s) => setSides({ ...all(sideOf), [id]: s })))) : null] : null,
-      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); }), mapView()].flat(4).filter(Boolean);
+      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); }), mapView(), joinView()].flat(4).filter(Boolean);
+  }
+  /* ---- the scene next door (joined.js); saved at once, it belongs to both scenes ---- */
+  const SIDE = { north: '北边', west: '西边', east: '东边', south: '南边' };
+  function joinView() {
+    const others = joins && area.id === 'home' ? joins.all() : [];
+    if (!others.length) return null;
+    const now = joins.now(), set = async (id, next) => {
+      if (busy) return;
+      busy = true; paintHead();
+      try { await joins.set(id, next); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); }
+      busy = false; if (open) paint();
+    };
+    const free = (l) => joins.free().filter((s) => !now.some((x) => x !== l && x.here === s));
+    const start = (id) => { const s = free(null); if (!s.length) return toast('四边都接满了，先断开一个', 4000); const here = s.includes('south') ? 'south' : s[0]; set(id, { here, there: '', shift: 0 }); };
+    return [h('h4', { class: 're-h' }, '和别的场景连起来'), h('p', { class: 're-hint' }, '连起来以后，两边都能看到对方，中间开一道门，点一下就走过去。改了马上生效。'),
+      others.map(({ id, name }) => {
+        const l = now.find((x) => x.id === id), move = (d) => set(id, { ...l, shift: r3(clamp((l.along || 0) + d, -6, 6)) });
+        return h('div', { class: 're-join' }, h('div', { class: 're-title' }, h('b', {}, name), btn(l ? '断开' : '连起来', () => (l ? set(id, null) : start(id)))),
+          l ? [h('div', { class: 're-side' }, h('span', {}, '接在'), chips(free(l).map((s) => [s, SIDE[s]]), l.here, (here) => set(id, { ...l, here, shift: 0 }))),
+            h('div', { class: 're-side' }, h('span', {}, '对方的'), chips(Object.entries(SIDE), l.there, (there) => set(id, { ...l, there, shift: 0 }))),
+            h('div', { class: 're-side' }, h('span', {}, '挪一挪'), h('div', { class: 're-chips' }, (['north', 'south'].includes(l.here) ? [[-0.3, '往西'], [0.3, '往东']] : [[-0.3, '往北'], [0.3, '往南']]).map(([d, n]) => h('button', { type: 'button', onclick: () => move(d) }, n))))] : null);
+      })];
   }
   // the rooms of the house from above (scene-map.js); saved at once, it is about all of them
   function mapView() {
@@ -1039,7 +1061,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       if (Math.abs(m - v / 100) > 0.0005) toast(T`现在最多能在 ${Math.round(a * 100)} 到 ${Math.round(b * 100)} 之间`);
       setSize({ ...room.size, [e.key]: m }, e.key); flat.refresh();
     });
-    const modes = h('div', { class: 're-pair' + (area.id === 'home' ? ' re-four' : '') }, mode('flat', '大小'), area.id === 'home' ? mode('floor', '地板') : null, area.id === 'home' ? mode('loft', '阁楼') : null, mode('side', '高度'));
+    const lofts = area.id === 'home' && (drawLofts || loftsNow().length); // one that is there can be changed
+    const modes = h('div', { class: 're-pair' + (area.id === 'home' ? (lofts ? ' re-four' : ' re-three') : '') }, mode('flat', '大小'), area.id === 'home' ? mode('floor', '地板') : null, lofts ? mode('loft', '阁楼') : null, mode('side', '高度'));
     if (flat.mode === 'floor') return [modes, ...floorsView()];
     if (flat.mode === 'loft') return [modes, ...loftView()];
     return [modes,
@@ -1050,7 +1073,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function addView() {
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { adding = false; paint(); }), h('b', {}, '加一件')),
       photo ? h('p', { class: 're-hint' }, '拍照：让它占满画面，最多 3 张。照片和文字可以一起用，也可以只写文字。') : '',
-      h('div', { class: 're-grid' }, photo ? [...photoCard('item', '拍照，照着做'), wordsCard('item')] : null, album ? h('button', { type: 'button', class: 're-add', onclick: () => album((p) => addOwn(pieceOf(p))) }, h('b', { 'aria-hidden': 'true' }, '🖼'), '摆一张拍立得') : null, Object.entries(KINDS).filter(([, k]) => k.add && tab === 'floor').map(([id, k]) => card(picKind(id, k.styles[0][0]), k.name, { onpick: () => addPiece(id) })))];
+      h('div', { class: 're-grid' }, photo ? [...photoCard('item', '拍照，照着做'), wordsCard('item')] : null, album ? h('button', { type: 'button', class: 're-add', onclick: () => album((p) => addOwn(pieceOf(p))) }, h('b', { 'aria-hidden': 'true' }, '🖼'), '摆一张拍立得') : null, Object.entries(KINDS).filter(([id, k]) => k.add && tab === 'floor' && (id !== 'loft' || drawLofts)).map(([id, k]) => card(picKind(id, k.styles[0][0]), k.name, { onpick: () => addPiece(id) })))];
   }
 
   // One number with − and ＋ (hold to repeat); type an exact value in the middle.

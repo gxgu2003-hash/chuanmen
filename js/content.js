@@ -257,7 +257,7 @@ const whole = (o) => { o = String(o || '').split('/')[0]; return /(^|:)calendar$
 export const thingLevel = (s, object) => s.only?.[wholeOf(object)] || 'all';
 export const withThingLevel = (s, object, level) => { const { [wholeOf(object)]: _, ...only } = s.only || {}; return { ...s, only: level === 'all' ? only : { ...only, [wholeOf(object)]: level } }; };
 export const isShut = (s, object) => (isOwner() ? false : preview() ? !!allScenes?.only?.[wholeOf(object)] : !!s.shut?.includes(wholeOf(object)));
-export const loadFriends = () => C.loadFriends();
+export const loadFriends = () => C.loadFriends(), knowsFriends = () => C.knowsFriends();
 export const saveFriends = (list) => C.saveFriends(list);
 // The rows others read: 'scenes' and 'room-open' for everybody, 'room:for-friends' for friends (empty when there is nothing only for them).
 function forOthers(s, room, all = false) {
@@ -391,6 +391,12 @@ export function intoSet(s, id, to) {
   return { ...s, links, spots, sets: sets.filter((g) => g.rooms.length) };
 }
 export const withSet = (s, id, more) => ({ ...s, sets: setsOf(s).map((g) => (g.id === id ? { ...g, ...more } : g)) });
+// next: { here, there, shift }, or null to take them apart
+export function joinPlaces(s, id, other, next) {
+  const links = [...(s.links || []).filter((l) => !pair(l, id, other)), next ? { a: id, as: next.here, b: other, bs: next.there, shift: next.shift } : { a: id, b: other, apart: true }], { [other]: _, ...spots } = s.spots || {};
+  if (!next || !s.sets) return { ...s, links };
+  const sets = setsOf(s), to = sets.find((g) => g.rooms.includes(id)); return { ...s, links, spots, sets: sets.map((g) => (g === to ? { ...g, rooms: [...g.rooms.filter((x) => x !== other), other] } : { ...g, rooms: g.rooms.filter((x) => x !== other) })).filter((g) => g.rooms.length) }; // it comes into this scene
+}
 // links: how the rooms `ids` stand now. What is said about others stays; a place made instead of the garden is only apart when that is written down.
 export const withLinks = (s, links, ids) => ({ ...s, links: [...(s.links || []).filter((l) => !ids.includes(l.a) || !ids.includes(l.b)), ...links, ...s.list.filter((x) => x.from === 'garden' && ids.includes(x.id) && !links.some((l) => pair(l, 'home', x.id))).map((x) => ({ a: 'home', b: x.id, apart: true }))] });
 // The row of rooms by scene: [{ set, ids }]

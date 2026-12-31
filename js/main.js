@@ -42,7 +42,7 @@ import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
 import { createSceneMap } from './scene-map.js';
 import { whoCan } from './who.js';
-import { TRIAL } from './trial.js'; // there the database does not know yet who may see a single piece
+import { NEXT } from './trial.js';
 import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
@@ -62,6 +62,7 @@ function toast(msg, ms = 2600) {
 // posts = what this visitor can read; allPosts also has the earlier stories still folded (unlock.js)
 const data = { site: {}, posts: [], allPosts: [], lockedPosts: [], ideas: [], notes: [], things: [], room: null };
 let play = null; // game layer (play.js), created at boot
+let friendly = false; // the database knows who friends are (schema.sql: is_friend)
 let people = null; // everybody who is here now (people.js), created at boot
 const owner = () => content.isOwner();
 const myName = () => (isEn ? data.site.nameEn : data.site.name) || data.site.name || '';
@@ -290,7 +291,7 @@ scene.add(avatar.group);
 let returnPose = null;
 const panel = createPanel({
   shut: (id) => content.isShut(scenes, id),
-  who: (id) => (!TRIAL && owner() && content.isCloud() && ['posts', 'things', 'collection', 'calendar'].includes(OBJECTS[id]?.kind) ? whoCan({ level: () => content.thingLevel(scenes, id),
+  who: (id) => (friendly && owner() && content.isCloud() && ['posts', 'things', 'collection', 'calendar'].includes(OBJECTS[id]?.kind) ? whoCan({ level: () => content.thingLevel(scenes, id),
     set: async (level) => { const all = content.withThingLevel(scenes, id, level); await content.saveScenes(all); Object.assign(scenes, all); }, note: () => '' }) : null),
   findHotspot: groupOf,
   data,
@@ -953,7 +954,13 @@ const editor = createRoomEditor({
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
-  map: sceneMap,
+  map: NEXT ? sceneMap : null, drawLofts: NEXT,
+  joins: NEXT ? null : {
+    all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
+    now: () => near.links().filter((l) => l.base === placeId),
+    free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
+    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await layScene(); tick(true); },
+  },
   floors: content.isCloud() ? {
     above: () => floors.above, below: () => floors.below, name: placeName,
     full: () => (floors.below.length + 1 >= MAX_FLOORS ? '最多三层' : content.sceneCount(scenes) >= content.MAX_SCENES ? '场景已经满了，先删掉一个不要的' : ''),
@@ -1091,7 +1098,7 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: sceneMap, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), map: NEXT ? sceneMap : null, near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; },
   moved: async (all) => { await content.saveScenes(all); Object.assign(scenes, all); await layScene(); flyHome(); tick(true); } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
@@ -1245,6 +1252,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready; await readDays();
+  if (content.isCloud() && content.canBeOwner()) content.knowsFriends().then((yes) => { friendly = yes; });
   if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || sceneNow().rooms.length > 1) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);

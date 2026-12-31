@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { modal } from './login.js';
 import { T } from './i18n.js';
+import { NEXT } from './trial.js';
 
 // [name, what it is, key of the action main.js gives, or nothing]
 const HOME = [
@@ -44,7 +45,7 @@ export function showGuide({ can, away }) {
   const paint = () => {
     const here = (on === 'away') === away; // the buttons only lead to what is on this page
     body.replaceChildren(h('div', { class: 'su-chips' }, tab('home', '在我家'), tab('away', '去朋友家')),
-      ...(on === 'away' ? AWAY : HOME).map(([name, what, key]) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, name), h('p', {}, what)),
+      ...(on === 'away' ? AWAY : HOME.filter(([name]) => NEXT || !['搭一个阁楼', '把几个房间放在一起'].includes(name))).map(([name, what, key]) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, name), h('p', {}, what)),
         here && can[key] ? h('button', { type: 'button', class: 'pn-btn', 'aria-label': T`去看看：${T(name)}`, 'data-tap': '去看看', onclick: () => { box.remove(); can[key](); } }, '去看看') : null)));
     body.scrollTop = 0;
   };
