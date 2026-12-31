@@ -398,7 +398,7 @@ export const withPlan = (s, g, links, spots) => ({ ...withLinks(s, links, g.room
 export function intoSet(s, id, to) {
   const { [id]: _, ...spots } = s.spots || {}, sets = setsOf(s).map((g) => ({ ...g, rooms: g.rooms.filter((x) => x !== id) }));
   if (to === 'new') sets.push({ id: 'set-' + Date.now().toString(36), name: '', rooms: [id] }); else (sets.find((g) => g.id === to) || sets[0]).rooms.push(id);
-  const links = (s.links || []).filter((l) => l.a !== id && l.b !== id); if (s.list.find((x) => x.id === id)?.from === 'garden') links.push({ a: 'home', b: id, apart: true });
+  const links = (s.links || []).filter((l) => l.a !== id && l.b !== id); for (const x of s.list) if (x.from === 'garden' && (x.id === id || id === 'home')) links.push({ a: 'home', b: x.id, apart: true });
   return { ...s, links, spots, sets: sets.filter((g) => g.rooms.length) };
 }
 export const withSet = (s, id, more) => ({ ...s, sets: setsOf(s).map((g) => (g.id === id ? { ...g, ...more } : g)) });
