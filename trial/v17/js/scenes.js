@@ -86,8 +86,9 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     const shots = mayEdit() ? h('label', { class: 'sc-cap' }, h('span', {}, '客人可以拍照'), h('input', { type: 'checkbox', class: 'sc-switch', role: 'switch', checked: !scenes.noPhotos, onchange: (e) => save({ noPhotos: !e.target.checked }) })) : null;
     draw();
     const plan = mayEdit() ? map?.() : null, sets = content.setsOf(scenes), mySet = content.setOf(scenes, id), room = scenes.list.find((x) => x.id === id);
-    const where = isOn('map') && mayEdit() && own && !own.page && !room.on ? h('select', { class: 'pn-input', 'aria-label': '在哪个场景', onchange: async () => { where.disabled = true; try { await moved(content.intoSet(scenes, id, where.value)); paint(); box.remove(); settings(id); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); where.disabled = false; } } },
-      ...sets.map((g) => h('option', { value: g.id, selected: g.id === mySet.id }, sceneName(g))), mySet.rooms.length > 1 ? h('option', { value: 'new' }, '开一个新场景') : null) : null;
+    const swap = isOn('swap'), roomsIn = (g) => g.rooms.filter((x) => x !== id).map((x) => T(nameOf(x))).join(T('、')); // the first room too, and what else stands in each scene
+    const where = isOn('map') && mayEdit() && (own ? !own.page && !room.on : swap && id === 'home') ? h('select', { class: 'pn-input', 'aria-label': '在哪个场景', onchange: async () => { where.disabled = true; try { await moved(content.intoSet(scenes, id, where.value)); paint(); box.remove(); settings(id); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); where.disabled = false; } } },
+      ...sets.map((g) => h('option', { value: g.id, selected: g.id === mySet.id }, swap && g.id !== mySet.id ? T`${sceneName(g)}：${roomsIn(g)}` : sceneName(g))), mySet.rooms.length > 1 ? h('option', { value: 'new' }, '开一个新场景') : null) : null;
     const called = isOn('map') && mayEdit() && sets.length > 1 ? h('input', { class: 'pn-input', maxlength: 24, value: sceneName(mySet), 'aria-label': '场景的名字', onchange: () => { const v = called.value.trim(); if (v && v !== sceneName(mySet)) save({ sets: content.withSet(scenes, mySet.id, { name: v }).sets }); else called.value = sceneName(mySet); } }) : null;
     // from the top: its name, what is in it, who sees it, where it stands, the guests; what is dangerous comes last
     const part = (head, ...kids) => { const l = kids.filter(Boolean); return l.length ? h('section', { class: 'sc-part' }, h('h4', {}, head), ...l) : null; };
@@ -97,7 +98,7 @@ export function createSceneBar(host, { scenes, go, ok = true, near = () => false
     box.querySelector('.lg-card').append(h('div', { class: 'sc-set' },
       edit && id === now && !own?.page ? h('button', { type: 'button', class: 'pn-btn pn-btn--main sc-edit', onclick: () => { box.remove(); edit(); } }, h('b', {}, '编辑房间'), h('small', {}, '挪家具、换颜色、改墙和门窗')) : null,
       part('谁能看', who),
-      part('放在哪里', where?.options.length > 1 ? line('在哪个场景', where) : null, line('场景的名字', called), plan),
+      part('放在哪里', where?.options.length > 1 ? line(swap ? '换到哪个场景' : '在哪个场景', where) : swap && own?.on ? h('p', { class: 'gate-small' }, '楼上跟着楼下走，去楼下那间换场景。') : swap && builtIn && isOn('map') && mayEdit() ? h('p', { class: 'gate-small' }, '它和「家」连在一起。家换到哪个场景，它就跟到哪里。') : null, line('场景的名字', called), plan),
       part('来串门的客人', line('同时最多几位', cap), cap ? h('p', { class: 'gate-small' }, '满了以后还能进来看，只是没有小人。你自己不算在内。') : null, shots)),
       h('div', { class: 'gate-links sc-end' }, own?.page ? h('button', { type: 'button', class: 'pn-link', onclick: () => leave(content.sceneUrl(id, '', 'setup')) }, '换一个新版本') : null, back,
         h('span', { class: 'gate-small' }, '改了就自动保存'), own || builtIn ? h('button', { type: 'button', class: 'pn-link ad-del', onclick: del }, '删除这个房间') : null));
