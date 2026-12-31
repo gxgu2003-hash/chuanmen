@@ -170,19 +170,19 @@ check('no code: taken', no(await as(X, `select taken_slots('${WA}')`))); check('
 check('no code: note', !!(await as(X, `insert into notes (id, world, text) values ('x', '${WA}', 'hi')`)).err); check('no code: photo', !!(await put(X, X)).err);
 // AI allowance: only the server function takes from it, and never past the limit
 const S = 'service_role', left = async (u) => (await as(u, 'select ai_left() v')).rows?.[0].v, take = async (u, n) => (await as(S, 'select ai_take($1, $2) v', [u, n])).rows?.[0].v;
-r = await left(C); check('full allowance', r.cap === 2000000 && r.used === 0, r);
-const m1 = await take(C, 1500000); check('take', !!m1); check('not past the limit', !(await take(C, 600000))); check('the rest fits', !!(await take(C, 500000))); check('then nothing', !(await take(C, 1)));
+r = await left(C); check('full allowance', r.cap === 1000000 && r.used === 0, r);
+const m1 = await take(C, 700000); check('take', !!m1); check('not past the limit', !(await take(C, 400000))); check('the rest fits', !!(await take(C, 300000))); check('then nothing', !(await take(C, 1)));
 check('everybody has their own', !!(await take(D, 100)) && (await left(D)).used === 100);
-await as(S, 'select ai_settle($1, $2, $3)', [C, m1, -1900000]); r = await left(C); check('settled', r.used === 100000, r);
+await as(S, 'select ai_settle($1, $2, $3)', [C, m1, -900000]); r = await left(C); check('settled', r.used === 100000, r);
 await as(S, 'select ai_settle($1, $2, $3)', [C, m1, -9e6]); check('never below zero', (await left(C)).used === 0);
 await db.query(`insert into ai_usage values ($1, '2020-01-01', 2000000)`, [C]); check('a new month is full again', (await left(C)).used === 0);
 check('no negative take', !!(await as(S, 'select ai_take($1, -5)', [C])).err);
 for (const u of [A, C, X, null]) check('members cannot touch the books', !!(await as(u, `select ai_take('${C}', 1)`)).err && !!(await as(u, `select ai_settle('${C}', '${new Date().toISOString().slice(0, 10)}', -1)`)).err && !!(await as(u, 'select * from ai_usage')).err && !!(await as(u, `update ai_usage set used = 0`)).err);
 check('no code: no allowance', !(await left(X)));
 for (const u of [C, D, X, null]) check('limits: admin only', !!(await as(u, `select set_ai_cap('${C}', 50)`)).err && !!(await as(u, `select ai_cap_of('${C}')`)).err && !!(await as(u, 'select * from ai_caps')).err && !!(await as(u, `insert into ai_caps values ('${C}', 9)`)).err);
-check('limits: more for one', (await as(A, `select set_ai_cap('${C}', 5) v`)).rows?.[0].v === 5000000 && (await left(C)).cap === 5000000 && (await left(D)).cap === 2000000); check('limits: they can use it', !!(await take(C, 4900000)) && !(await take(C, 200000)));
+check('limits: more for one', (await as(A, `select set_ai_cap('${C}', 5) v`)).rows?.[0].v === 5000000 && (await left(C)).cap === 5000000 && (await left(D)).cap === 1000000); check('limits: they can use it', !!(await take(C, 4900000)) && !(await take(C, 200000)));
 r = (await as(A, 'select numbers() v')).rows[0].v.people.find((p) => p.id === C); check('limits: the admin sees it', r.cap === 5000000 && r.ai_now === 4900000, r);
-await as(A, `select set_ai_cap('${C}', 1)`); check('limits: less stops at once', !(await take(C, 1)) && (await left(C)).cap === 1000000); await as(A, `select set_ai_cap('${C}', null)`); check('limits: the usual one again', (await left(C)).cap === 2000000);
+await as(A, `select set_ai_cap('${C}', 0.5)`); check('limits: less stops at once', !(await take(C, 1)) && (await left(C)).cap === 500000); await as(A, `select set_ai_cap('${C}', null)`); check('limits: the usual one again', (await left(C)).cap === 1000000);
 await as(A, `select set_ai_cap('${C}', 1e9)`); check('limits: never above 100', (await left(C)).cap === 100000000); await as(A, `select set_ai_cap('${C}', null)`); await db.query('delete from ai_usage where member = $1 and used > 4000000', [C]);
 const next = (await as(A, 'select new_invite() c')).rows?.[0].c; check('new code', next && next !== code); check('old code dead', !!(await as(X, `select join_village('${code}', 'x')`)).err);
 // members bring friends only when the admin allows it
@@ -224,7 +224,7 @@ await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more'
   const kept = (await db.query(`select data from site where world = $1 and id = 'scenes-private'`, [WC])).rows[0]?.data;
   await db.query('delete from ai_caps where member = $1', [C]);
   r = await v(C, 'my_plan()'); check('plan: free at first', r.pro === false && r.asked === false, r); check('plan: the admin has Pro', (await v(A, 'my_plan()')).pro === true); check('plan: nobody', !(await v(null, 'my_plan()'))?.pro);
-  check('plan: 6 rooms', !(await rooms(6, 5)).err); check('plan: not 7', /too many rooms/.test((await rooms(7)).err)); check('plan: 2 dollars', (await cap()) === 2000000);
+  check('plan: 6 rooms', !(await rooms(6, 5)).err); check('plan: not 7', /too many rooms/.test((await rooms(7)).err)); check('plan: 1 dollar', (await cap()) === 1000000);
   check('plan: not for oneself', /admin only/.test(await v(C, `set_plan('${C}', true)`)) && !!(await as(C, `insert into plans values ('${C}', true)`)).err && /admin only/.test(await v(C, 'plan_list()')) && !!(await as(C, `select is_pro('${C}')`)).err);
   r = await v(C, `ask_pro('我想搭一条街')`); check('plan: asked', r.asked === true && r.pro === false, r); await v(C, `ask_pro('x')`);
   r = (await as(A, `select text from feedback where page = 'pro'`)).rows; check('plan: one message for the admin', r.length === 1 && r[0].text.endsWith('搭一条街'), r); check('plan: the admin sees who', (await v(A, 'plan_list()'))[C].asked === true); check('plan: asking gives nothing', !!(await rooms(7)).err);

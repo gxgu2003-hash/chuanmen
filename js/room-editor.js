@@ -15,7 +15,7 @@ import { PETS, MAX_PETS, buildPet } from './pets.js';
 import { mat } from './kit.js';
 import { modal } from './login.js';
 import { pieceOf } from './polaroid.js';
-import { ownAi } from './own-ai.js';
+import { ownAi, ownFirst } from './own-ai.js';
 import { OBJECTS } from './objects.js';
 import { createPlanView } from './room-plan.js';
 import { createHandles } from './handles.js';
@@ -648,7 +648,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     text.value = d.note;
     const more = photoInput(addPhotos);
     return [h('div', { class: 're-title' }, btn('‹ 返回', end), h('b', {}, it ? T`改「${T(it.name)}」` : '哪里要改')), d.ask ? h('p', { class: 're-said' }, d.ask) : null,
-      h('div', { class: 're-words' }, text),
+      ...ownFirst('用自己的 AI 改', () => ownWay(d, text.placeholder)), h('div', { class: 're-words' }, text),
       h('div', { class: 're-pics' }, d.photos.map((p, i) => h('div', { style: { backgroundImage: `url("${p.url}")` } }, h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.url); d.photos.splice(i, 1); paint(); } }, '×'))),
         d.photos.length >= photo.max ? null : h('button', { type: 'button', class: 're-more', onclick: () => more.click() }, d.photos.length ? '再加几张' : '加照片'), more),
       h('p', { class: 're-hint' }, '只改你说的地方，别的都不动。照片可以不加，想照着什么样子改就放一张。改完先给你看，不满意一点就撤销。'),
@@ -666,6 +666,9 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     if (making !== job) return;
     making = null;
     if (!got) return paint();
+    changed(d, got);
+  }
+  function changed(d, got) { // what our AI, or the owner's own, wants to change
     const say = String(got.say || '').trim().slice(0, 400);
     if (!got.understood) { d.ask = say || T('没看懂要改哪里，说得再具体一点'); return paint(); }
     const steps = undo.length, before = JSON.stringify(draft);
@@ -695,12 +698,12 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const text = h('textarea', { rows: check ? '6' : '4', maxlength: '600', 'aria-label': land ? '描述周围的风景' : pet ? '描述你的宠物' : '描述这件东西', oninput: () => { d.made = null; if (check) d.plan.description = text.value; else d.note = text.value; },
       placeholder: d.photos.length ? '想补充什么？可以不写。比如颜色、材料、多大，或者哪里要改' : land ? '比如：秋天的山谷，满山红叶，北边有一座小木屋冒着烟，一条小溪绕着房子流' : pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米。会动的也行，比如会转的旋转木马' });
     text.value = check ? d.plan.description : d.note;
-    const mine = check ? null : h('button', { type: 'button', class: 'oa-first', onclick: () => ownWay(d, text.placeholder) }, h('b', {}, '用自己的 AI 做', h('em', { class: 'oa-tag' }, '推荐')), h('span', {}, '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来'));
+    const mine = check ? null : ownFirst('用自己的 AI 做', () => ownWay(d, text.placeholder));
     const more = photoInput(addPhotos);
     const pics = h('div', { class: 're-pics' }, d.photos.map((p, i) => h('div', { style: { backgroundImage: `url("${p.url}")` } }, check ? null : h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.url); d.photos.splice(i, 1); paint(); } }, '×'))),
       check || d.photos.length >= photo.max ? null : h('button', { type: 'button', class: 're-more', onclick: () => more.click() }, d.photos.length ? '再加几张' : '加照片'), more);
     return [h('div', { class: 're-title' }, btn('‹ 返回', () => { if (check) d.plan = null; else { dropOrder(); if (land) adding = false; } paint(); }), h('b', {}, check ? '我打算这样做' : land ? '描述周围的风景' : pet ? '描述你的宠物' : '描述这件东西')),
-      mine, check && !d.photos.length ? null : pics, h('div', { class: 're-words' }, text),
+      ...(mine || []), check && !d.photos.length ? null : pics, h('div', { class: 're-words' }, text),
       h('p', { class: 're-hint' }, check ? '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。' : '照片和文字可以一起用。AI 会先写一段描述给你看，你点头了才开始做。'),
       h('div', { class: 're-row' }, check ? btn('就这样，开始做', () => { if (d.plan.description.trim()) work('make'); else text.focus(); }, 'main') : btn('下一步', () => { if (d.photos.length || d.note.trim()) work('look'); else text.focus(); }, 'main')),
       mine ? null : h('button', { type: 'button', class: 'pn-link', onclick: () => ownWay(d) }, '用自己的 AI 做，不花这里的额度 ›')].filter(Boolean);
@@ -708,7 +711,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function ownWay(d, hint) { // a text for the owner's own AI, and its answer back (own-ai.js); hint: nothing is agreed on yet, so what to make can be written here
     const say = hint ? h('textarea', { class: 'pn-input su-text', rows: 3, maxlength: 600, 'aria-label': '你想要的样子', placeholder: hint, oninput: () => { d.note = say.value; const t = body.querySelector('.re-words textarea'); if (t) t.value = say.value; } }) : null;
     if (say) say.value = d.note;
-    const box = modal(h('h3', {}, '用自己的 AI'), say, ownAi(d.what, () => ({ text: d.plan?.description || d.note, photos: d.photos.length > 0 }), (got) => { box.remove(); if (order === d) finish(d, got); }));
+    const box = modal(h('h3', {}, '用自己的 AI'), say, ownAi(d.what, () => ({ text: d.plan?.description || d.note, photos: d.photos.length > 0, ...(d.what === 'edit' ? { scene: describe(adjustKit(), d.note, d.focus) } : {}) }), (got) => { box.remove(); if (order === d) (d.what === 'edit' ? changed : finish)(d, got); }));
   }
   function finish(d, got) {
     const name = got.name || d.plan?.name || '';
