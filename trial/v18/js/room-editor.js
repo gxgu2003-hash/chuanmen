@@ -2,7 +2,8 @@
 // It edits a draft layout (format: room.js) and shows it live; nothing is stored until 保存.
 //   tap a piece = select it · drag the selected piece = move it · drag anywhere else = look around
 import { SIDE_STYLES } from './walls.js';
-import { AROUND } from './surroundings.js';
+import { AROUND, isAround } from './surroundings.js';
+import { myLands, MAX_LANDS } from './lands.js';
 import { T } from './i18n.js';
 import * as THREE from 'three';
 import { h } from './dom.js';
@@ -37,11 +38,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const newId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 // scenes: { <id>: { id, title, room, root (everything a finger can land on), noteAnchor } }
-export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, album = null, remake = null, map = null, joins = null, drawLofts = false, design = false, library = null, floors = null, showPets = () => {}, usualPets = () => [] }) {
+export function createRoomEditor({ scenes, scene, camera, controls, host, canvas, flyTo, preview, save, getNotes, moveNote, onOpen, onClose, toast, photo = null, lands = null, four = false, album = null, remake = null, map = null, joins = null, drawLofts = false, design = false, library = null, floors = null, showPets = () => {}, usualPets = () => [] }) {
   let area = scenes.home, room = area.room, plan = room.plan; // the scene being edited; set in start()
   let open = false, draft = {}, saved = '{}', undo = [], lastTag = '', lastAt = 0;
   let sel = null;            // { type: 'item' | 'opening' | 'wall', id }
-  let part = 'soft', solid = false; // design: 硬装 or 软装; 'lib': 我的库 (library-view.js); solid: 硬装 in the room itself, not on the plan
+  let part = 'soft', solid = false; // design: 硬装 or 软装; 'around': 周围 (four); 'lib': 我的库 (library-view.js); solid: 硬装 in the room itself, not on the plan
   let tab = 'floor', adding = false, leaving = false, busy = false;
   let petId = '', making = null; // the pet that is open; what is being made from photos or words
   let order = null; // something to be made by AI: { what: 'item' | 'pet', photos: [{ file, url }], note, plan: null | { name, description } }
@@ -558,7 +559,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   /* ---------------- selecting ---------------- */
   function select(next, look = false) {
     sel = next; adding = false; petId = ''; dropOrder();
-    if (part === 'lib' && sel) part = 'soft';
+    if ((part === 'lib' || part === 'around') && sel) part = 'soft';
     if (planned() && sel) { if (isHard()) { if (part !== 'hard' || look) solid = true; part = 'hard'; } else part = 'soft'; }
     if (sel?.type === 'item') tab = itemOf(sel.id).cat;
     if (sel?.type === 'opening') tab = openingOf(sel.id).kind;
@@ -679,7 +680,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function dropOrder() { order?.photos.forEach((p) => URL.revokeObjectURL(p.url)); order = null; }
   function startOrder(what, files) {
     if (what === 'item' && (here().added || []).filter((a) => a.kind === 'own' && !a.photo && !a.gone).length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件 AI 做的东西`, 4000);
-    dropOrder(); order = { what, photos: [], note: '', plan: null };
+    dropOrder(); order = { what, photos: [], note: '', plan: null }; if (what === 'land') adding = true;
     addPhotos(files);
   }
   function addPhotos(files) {
@@ -690,14 +691,14 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   // Two steps: photos and words in any mix, then the description of what will be made, to be corrected before it is made.
   function orderView() {
-    const d = order, pet = d.what === 'pet', check = !!d.plan;
-    const text = h('textarea', { rows: check ? '6' : '4', maxlength: '600', 'aria-label': pet ? '描述你的宠物' : '描述这件东西', oninput: () => { if (check) d.plan.description = text.value; else d.note = text.value; },
-      placeholder: d.photos.length ? '想补充什么？可以不写。比如颜色、材料、多大，或者哪里要改' : pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米。会动的也行，比如会转的旋转木马' });
+    const d = order, pet = d.what === 'pet', land = d.what === 'land', check = !!d.plan;
+    const text = h('textarea', { rows: check ? '6' : '4', maxlength: '600', 'aria-label': land ? '描述周围的风景' : pet ? '描述你的宠物' : '描述这件东西', oninput: () => { d.made = null; if (check) d.plan.description = text.value; else d.note = text.value; },
+      placeholder: d.photos.length ? '想补充什么？可以不写。比如颜色、材料、多大，或者哪里要改' : land ? '比如：秋天的山谷，满山红叶，北边有一座小木屋冒着烟，一条小溪绕着房子流' : pet ? '比如：一只橘色的胖猫，肚子和爪子是白的，尾巴很粗' : '比如：一张圆形的小木桌，三条腿，浅木色，桌面直径 60 厘米。会动的也行，比如会转的旋转木马' });
     text.value = check ? d.plan.description : d.note;
     const more = photoInput(addPhotos);
     const pics = h('div', { class: 're-pics' }, d.photos.map((p, i) => h('div', { style: { backgroundImage: `url("${p.url}")` } }, check ? null : h('button', { type: 'button', 'aria-label': T`去掉第 ${i + 1} 张`, onclick: () => { URL.revokeObjectURL(p.url); d.photos.splice(i, 1); paint(); } }, '×'))),
       check || d.photos.length >= photo.max ? null : h('button', { type: 'button', class: 're-more', onclick: () => more.click() }, d.photos.length ? '再加几张' : '加照片'), more);
-    return [h('div', { class: 're-title' }, btn('‹ 返回', () => { if (check) d.plan = null; else dropOrder(); paint(); }), h('b', {}, check ? '我打算这样做' : pet ? '描述你的宠物' : '描述这件东西')),
+    return [h('div', { class: 're-title' }, btn('‹ 返回', () => { if (check) d.plan = null; else { dropOrder(); if (land) adding = false; } paint(); }), h('b', {}, check ? '我打算这样做' : land ? '描述周围的风景' : pet ? '描述你的宠物' : '描述这件东西')),
       check && !d.photos.length ? null : pics, h('div', { class: 're-words' }, text),
       h('p', { class: 're-hint' }, check ? '哪里不对，直接在上面改。改描述几乎不花 AI 额度，点了开始才用。' : '照片和文字可以一起用。AI 会先写一段描述给你看，你点头了才开始做。'),
       h('div', { class: 're-row' }, check ? btn('就这样，开始做', () => { if (d.plan.description.trim()) work('make'); else text.focus(); }, 'main') : btn('下一步', () => { if (d.photos.length || d.note.trim()) work('look'); else text.focus(); }, 'main')),
@@ -708,12 +709,21 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   function finish(d, got) {
     const name = got.name || d.plan?.name || '';
+    if (d.what === 'land') return keepLand(d, { ...got, name });
     dropOrder();
     if (d.what === 'pet') return addPet({ kind: 'own', animal: got.animal, name, model: got.model });
     addOwn({ ...got, name });
   }
+  async function keepLand(d, land) { // it cost something: kept at once, even if the room is not saved afterwards
+    const id = 'own-' + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+    try { await lands.add({ ...land, id }); } catch (e) { console.warn(e); d.made = land; if (open) paint(); return toast('没存上。它还在，再点一次「就这样，开始做」就行，不会再花额度', 6000); }
+    if (order === d) dropOrder();
+    if (!open) return;
+    adding = false; sel = null; change(() => { draft.around = id; }); outline(); paint(); toast('搭好了，转一圈看看。满意就点「保存」', 5000);
+  }
   async function work(step) { // 'look': write the description; 'make': build it
     if (making || !order) return;
+    if (step === 'make' && order.made) return finish(order, order.made);
     const d = order, files = d.photos.map((p) => p.file), job = making = { what: d.what, step, url: d.photos[0]?.url || '' };
     paint();
     let got = null;
@@ -823,8 +833,8 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       h('div', { class: 're-row' }, btn('删除', () => { patchPet(p.id, { gone: Date.now() }); petId = ''; paint(); }, 'warn'), storeBtn(() => { const { id, gone, ...piece } = clone(petOf(p.id) || p); petId = ''; lib.putHard({ id: newId('lib'), name: petName(p), cat: 'pet', piece }, () => { draft.pets = clone(everyPet()).filter((q) => q.id !== id); }); }))].filter(Boolean);
   }
   function makingView() {
-    return [h('div', { class: 're-making', role: 'status' }, making.url ? h('img', { src: making.url, alt: '' }) : null, h('b', {}, making.step === 'look' ? '正在写一段描述给你核对…' : making.what === 'edit' ? '正在照你说的改…' : making.what === 'pet' ? '正在捏它…' : '正在做这件东西…'), h('i', {}),
-      h('p', { class: 're-hint' }, making.step === 'look' ? '一般十几秒。' : '大概要半分钟到一分钟，先别关掉。'), making.tips ||= tipBox('making'), btn('取消', () => { making = null; paint(); }))];
+    return [h('div', { class: 're-making', role: 'status' }, making.url ? h('img', { src: making.url, alt: '' }) : null, h('b', {}, making.step === 'look' ? '正在写一段描述给你核对…' : making.what === 'edit' ? '正在照你说的改…' : making.what === 'land' ? '正在搭周围的风景…' : making.what === 'pet' ? '正在捏它…' : '正在做这件东西…'), h('i', {}),
+      h('p', { class: 're-hint' }, making.step === 'look' ? '一般十几秒。' : making.what === 'land' ? '大概要一两分钟，先别关掉。' : '大概要半分钟到一分钟，先别关掉。'), making.tips ||= tipBox('making'), btn('取消', () => { making = null; paint(); }))];
   }
 
   function addOpening(kind, on = null, look = true, at = null, like = null, more = () => {}) { // at: how far along the wall `on` · like: one out of the library
@@ -1014,6 +1024,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function paint() {
     paintHead();
     rows = [];
+    if (part === 'around' && !(planned() && four)) part = 'soft';
     if (planned() && open) { if (part !== 'hard') flat.setMode('flat'); else if (flat.mode === 'flat') flat.setMode('hard'); }
     const drawn = open && !adding && !making && (planned() ? part === 'hard' && !solid : tab === 'house' && !sel && part !== 'lib');
     if (flat.mode === 'hard' && sel?.type !== 'edge') flat.pickEdge(null);
@@ -1024,7 +1035,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       : [h('b', {}, area.title), h('span', { class: 're-gap' }), undoBtn, btn('退出', () => close()), saveBtn]));
     if (open) showPets(tab === 'pet' && part === 'soft');
     const pet = tab === 'pet' && part === 'soft' && petOf(petId);
-    body.replaceChildren(...(making ? makingView() : adding ? (order?.what === 'edit' ? adjustView() : order ? orderView() : tab === 'pet' ? petAddView() : addView()) : part === 'lib' && lib && !sel ? [parts2(), ...lib.view()] : part === 'hard' && planned() ? hardView() : sel ? detailView() : pet ? petView(pet) : listView()));
+    body.replaceChildren(...(making ? makingView() : adding ? (order?.what === 'edit' ? adjustView() : order ? orderView() : tab === 'pet' ? petAddView() : addView()) : part === 'lib' && lib && !sel ? [parts2(), ...lib.view()] : part === 'around' && !sel ? [parts2(), ...outsideView()] : part === 'hard' && planned() ? hardView() : sel ? detailView() : pet ? petView(pet) : listView()));
     body.scrollTop = 0;
   }
 
@@ -1051,11 +1062,15 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   const inOut = () => { const all = (s) => Object.fromEntries(sideIds().map((id) => [id, s(id)])); return [h('h4', { class: 're-h' }, '室内还是户外'), chips([['in', '室内'], ['out', '户外']], isOut() ? 'out' : 'in', (v) => setSides(all((id) => (v === 'in' || id === 'north' ? 'wall' : 'rail')))), isOut() ? h('p', { class: 're-hint', style: { marginTop: '8px' } }, '点平面图上的一条边，能换成墙、栏杆或者空着。') : null]; };
   function outsideView() {
     const all = (s) => Object.fromEntries(sideIds().map((id) => [id, s(id)]));
-    const around = draft.around || plan.around || 'grass';
+    const said = draft.around || plan.around || 'grass', around = isAround(said) ? said : 'grass', mine = lands ? myLands() : [], own = mine.find(([id]) => id === around);
+    const choose = (id) => { change(() => { draft.around = id; }); paint(); }, row = chips([...AROUND, ...mine], around, choose), gone = lands ? lands.gone().filter(waits) : [];
+    const keep = async (what, then) => { if (busy) return; busy = true; paintHead(); try { await what(); then(); } catch (e) { console.warn(e); toast('没存上，再试一次', 4000); } busy = false; if (open) paint(); };
+    if (lands && photo) row.append(h('button', { type: 'button', class: 're-plus', 'aria-label': '搭一个自己的周围', title: '搭一个自己的周围', onclick: () => (lands.full() ? toast(T`最多留 ${MAX_LANDS} 个自己的周围，先删掉一个`, 4000) : startOrder('land', [])) }, '＋'));
     return [
       plan.sides && !planned() ? [h('h4', { class: 're-h' }, '室内还是户外'), chips([['in', '室内'], ['out', '户外']], isOut() ? 'out' : 'in', (v) => setSides(all((id) => (v === 'in' || id === 'north' ? 'wall' : 'rail')))),
         isOut() ? sideIds().map((id) => h('div', { class: 're-side' }, h('span', {}, plan.wallNames[id]), chips(SIDE_STYLES, sideOf(id), (s) => setSides({ ...all(sideOf), [id]: s })))) : null] : null,
-      h('h4', { class: 're-h' }, '周围是什么'), chips(AROUND, around, (id) => { change(() => { draft.around = id; }); paint(); }), mapView(), joinView()].flat(4).filter(Boolean);
+      h('h4', { class: 're-h' }, '周围是什么'), row, own ? h('button', { type: 'button', class: 'pn-link', onclick: () => keep(() => lands.remove(around), () => { change(() => { draft.around = 'grass'; }); toast('删掉了，下面能恢复', 4000); }) }, T`删除「${own[1]}」`) : null,
+      gone.length ? [h('h4', { class: 're-h' }, '最近删除'), h('div', { class: 're-chips' }, gone.map((l) => h('button', { type: 'button', onclick: () => (lands.full() ? toast(T`最多留 ${MAX_LANDS} 个自己的周围，先删掉一个`, 4000) : keep(() => lands.back(l.id), () => choose(l.id))) }, l.name, h('small', {}, ' ' + leftText(l.gone)))))] : null, mapView(), joinView()].flat(4).filter(Boolean);
   }
   /* ---- the scene next door (joined.js); saved at once, it belongs to both scenes ---- */
   const SIDE = { north: '北边', west: '西边', east: '东边', south: '南边' };
@@ -1091,7 +1106,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   };
   function listView() {
     const fits = (id) => (id === 'pet' ? area.id === 'home' : photo && (id === 'top' || (id === 'wall' && !plan.fixed)) ? true : id === 'house' || id === 'inner' ? !plan.fixed : id === 'place' ? !plan.fixed || area.id === 'garden' : id === 'window' ? !plan.fixed && walled() : id === 'door' ? !plan.fixed : id === 'floor' || [...room.items.values()].some((it) => it.cat === id));
-    const soft = planned() ? [['place', '周围']] : [], shown = TABS.filter(([id]) => fits(id) && !(planned() && ['house', 'inner', 'window', 'door'].includes(id))).map(([id, name]) => [id, soft.find((x) => x[0] === id)?.[1] || name]).sort((a, b) => (planned() ? (a[0] === 'place') - (b[0] === 'place') : 0));
+    const soft = planned() ? [['place', '周围']] : [], shown = TABS.filter(([id]) => fits(id) && !(planned() && ['house', 'inner', 'window', 'door', ...(four ? ['place'] : [])].includes(id))).map(([id, name]) => [id, soft.find((x) => x[0] === id)?.[1] || name]).sort((a, b) => (planned() ? (a[0] === 'place') - (b[0] === 'place') : 0));
     if (!shown.some(([id]) => id === tab)) tab = shown[0][0];
     const tabs = h('div', {}, planned() || lib ? parts2() : null, remakeBar(), h('div', { class: 're-tabs' }, shown.map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', onclick: () => { tab = id; petId = ''; paint(); } }, name))));
     const keep = (fn) => { const y = body.scrollTop; fn(); paint(); body.scrollTop = y; };
@@ -1118,7 +1133,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   }
   const builtInHere = (it) => planned() && builtIn(it);
   /* ---- 硬装 and 软装 (design). 硬装 is one floor plan: size, walls, doors, windows, floors, lofts and stairs are all changed on it. ---- */
-  const parts2 = () => { const b = (id, name) => h('button', { type: 'button', class: part === id ? 'on' : '', 'aria-pressed': String(part === id), 'data-tap': id === 'hard' ? '硬装' : '软装', onclick: () => { if (part === id) return; part = id; solid = false; sel = null; petId = ''; lib?.open(); flat.setMode(id === 'hard' ? 'hard' : 'flat'); outline(); paint(); } }, name); const l = lib && b('lib', '我的库'); return h('div', { class: 're-pair re-parts' + (planned() && l ? ' re-three' : '') }, planned() ? b('hard', '硬装') : null, b('soft', planned() ? '软装' : '这间'), l); };
+  const parts2 = () => { const b = (id, name) => h('button', { type: 'button', class: part === id ? 'on' : '', 'aria-pressed': String(part === id), 'data-tap': { hard: '硬装', around: '周围' }[id] || '软装', onclick: () => { if (part === id) return; part = id; solid = false; sel = null; petId = ''; lib?.open(); flat.setMode(id === 'hard' ? 'hard' : 'flat'); outline(); paint(); } }, name); const l = lib && b('lib', '我的库'); return h('div', { class: 're-pair re-parts' + (planned() ? { 3: ' re-three', 4: ' re-four' }[2 + !!l + !!four] || '' : '') }, planned() ? b('hard', '硬装') : null, b('soft', planned() ? '软装' : '这间'), planned() && four ? b('around', '周围') : null, l); };
   const plusCard = (label, fn, sign = '＋') => h('button', { type: 'button', class: 're-add', onclick: fn }, h('b', {}, sign), label);
   const toPlan = (m = 'hard') => { sel = null; solid = false; flat.setMode(m); outline(); paint(); };
   function buildAt(kind, spot) { // spot: where one tapped; without one it finds a place itself

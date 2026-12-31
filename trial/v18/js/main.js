@@ -38,6 +38,7 @@ import { createNoteFinder } from './find-note.js';
 import { createRoomEditor } from './room-editor.js';
 import { createTalkCard } from './idea-talk.js';
 import { PETS, COTTAGE } from './pets.js';
+import { MAX_LANDS } from './lands.js';
 import { readThing, readChanges, readLook, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 import { labelOf, textOf } from './post-model.js';
 import { createSceneBar } from './scenes.js';
@@ -295,6 +296,7 @@ function lightLamps(least = 0) {
 }
 takeStage(buildStage(extra || 'home'));
 const sceneNow = () => content.setOf(scenes, placeId), scenePlan = () => { const g = sceneNow(); return { ids: g.rooms, links: content.setLinks(scenes, g), spots: scenes.spots || {}, around: g.around, parts, room: () => data.room }; };
+async function keepLands(all) { await content.saveScenes(all); Object.assign(scenes, all); }
 async function layScene() { await near.set(scenePlan()); controls.maxDistance = 24 + (near.many() ? near.land().half * 1.6 : 0); near.place(); placeNew(); }
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
 const opens = (it) => it.room.objectOf(it); // the object a piece opens, or null
@@ -1106,6 +1108,10 @@ const editor = createRoomEditor({
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
+  four: isOn('around'), lands: content.isCloud() && isOn('scenery') ? { // 自己的周围: belongs to the whole house, so it is saved at once
+    gone: () => (scenes.lands || []).filter((l) => l.off), full: () => (scenes.lands || []).filter((l) => !l.off).length >= MAX_LANDS,
+    add: (land) => keepLands(content.withLand(scenes, land)), remove: (id) => keepLands(content.changeLand(scenes, id, true)), back: (id) => keepLands(content.changeLand(scenes, id, false)),
+  } : null,
   map: isOn('map') ? sceneMap : null, drawLofts: isOn('loft'), design: isOn('design'), library,
   joins: isOn('map') ? null : {
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),

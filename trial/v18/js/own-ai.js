@@ -3,7 +3,7 @@
 // a whole room comes in one piece: every item brings its own shapes. from-photos.js checks both in the same way.
 import { T, isEn } from './i18n.js';
 import { h, toast } from './dom.js';
-import { roomOf, thingOf } from './from-photos.js';
+import { roomOf, thingOf, landFrom } from './from-photos.js';
 import { WINDOW_STYLES, DOOR_STYLES, SIDE_STYLES } from './walls.js';
 import { AROUND } from './surroundings.js';
 import { FLOORS } from './floor-areas.js';
@@ -29,6 +29,32 @@ const said = (text, photos) => `${text.trim() ? `This is what I want:\n${text.tr
 
 // what: 'room', 'item' or 'pet' · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
 export function promptFor(what, { text = '', photos = false, place = '' } = {}) {
+  if (what === 'land') return `Design the landscape around a small, toy-like 3D house, as JSON for a website: what one sees when one looks out from it. It should feel like the place I mean at a glance. The house itself is there already: do not build it.
+
+${said(text, photos)}The JSON:
+{ "found": true, "name": "…", "ground": "#8fa564",
+  "flats": [ { "kind": "ring", "color": "#6fb7cc", "shiny": true, "side": "all", "near": 13, "far": 16 } ],
+  "pieces": [ { "name": "…", "side": "back", "on": "land", "count": 30, "near": 12, "far": 40, "up": 0, "small": 0.8, "big": 1.4, "turned": "any", "w": 2, "h": 4, "d": 2,
+    "parts": [ { "shape": "cylinder", "size": [0.3, 1, 0.3], "at": [0, 0.5, 0], "turn": [0, 0, 0], "color": "#6b4a38", "finish": "matte" }, { "shape": "cone", "size": [2, 3.2, 2], "at": [0, 2.4, 0], "turn": [0, 0, 0], "color": "#c8643a", "finish": "matte" } ] } ] }
+
+The house stands in the middle on flat ground. One looks at it from the south-east and from above, and can turn. So the north and the west lie behind the house: what is tall and matters most belongs there. The website puts everything in its place: build ONE model of each kind and say how many there are, how far away and on which side; it spreads them and makes some larger and some smaller.
+
+- ground: the colour of the ground in daylight, "#rrggbb": grass, sand, snow, moss, paving.
+- flats: 0 to 3 flat areas on the ground. kind: "sea" is open water behind the house in the north and the west, from near outwards to the horizon; "lake" is one round area on its side, as wide as from near to far (a pond, a square, a field); "ring" goes all around the house from near to far (a river, a road, a belt of flowers). shiny: true for water and ice. near and far: metres from the middle of the house, near at least 8. side counts only for a lake.
+- pieces: 4 to 8 kinds of things, the ones that make the place first, then small things close by so that it looks alive.
+  side: "all", "back" (north and west), "north", "west", "east" or "south". on: "land"; "flat" if it stands or floats on one of the flat areas (boats, cars on a road); "air" if it hangs in the air (clouds, balloons, birds), then up is how many metres above the ground, 8 to 25, otherwise 0.
+  count: 1 for a landmark, up to 60 for trees or grass. count times shapes, added up over all pieces, stays below 2000.
+  near and far: metres from the middle of the house. Low things (up to 1.2 m) 7 to 20, trees and huts 11 to 40, towers and hills 25 to 55, mountains 42 to 65.
+  small and big: the smallest and largest copy, 1 is the size you gave, for example 0.7 and 1.4. turned: "middle" if its front (+z) should look at the house, "any" if it does not matter.
+  w, h, d: size in metres, as in a toy landscape: a tree 3 to 5 high, a hut 3 to 5, a tower 8 to 16, a mountain 14 to 26 high and as wide.
+  parts: 1 to 14 shapes, few for what stands there often. A cone is pointed at the top here: good for firs, roofs and mountains; a white cone a little larger on top of a mountain is its snow.
+- Use a small set of colours that belong together and fit the time of year.
+- name: ${name()}.
+
+${SHAPES.replace('"cone" (a cylinder narrower at the top)', '"cone" (pointed at the top)')}
+
+${END}
+`;
   if (what !== 'room') {
     const pet = what === 'pet';
     return `Build a small, toy-like 3D model of ${pet ? 'my pet' : 'one thing'} out of simple shapes, as JSON for a website. I should recognise it at a glance: outline, parts, colours${pet ? ' and where the patches are' : ' and pattern'} matter.
@@ -100,6 +126,7 @@ export function readAnswer(text, what) {
   if (text.length > MAX) throw new Error(T('内容太大了'));
   let d = findJson(text);
   if (what === 'room') { d = d.items ? d : d.plan || d.room || d; return roomOf({ is_room: true, ...d }); }
+  if (what === 'land') { d = d.pieces ? d : d.land || d.landscape || d; return landFrom({ ...d, found: true }, true); }
   d = d.parts ? d : d.thing || d.model || d;
   return thingOf({ found: true, ...d }, what, true);
 }
