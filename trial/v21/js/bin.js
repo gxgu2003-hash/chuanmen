@@ -17,7 +17,7 @@ export async function showBin() {
     const [scenes, rows] = await Promise.all([content.loadScenes(), content.loadBin()]);
     const act = (text, fn, cls = '') => h('button', { type: 'button', class: 'pn-link ' + cls, onclick: async (e) => {
       const b = e.currentTarget; b.disabled = true;
-      try { await fn(); } catch (err) { console.warn(err); b.disabled = false; toast(err.message === 'full' ? T`最多同时有 ${content.MAX_SCENES} 个新场景，先删掉一个再恢复` : T('没存上，再试一次'), 5000); }
+      try { await fn(); } catch (err) { console.warn(err); b.disabled = false; toast(err.message === 'full' ? T`你的版本最多加 ${content.maxRooms()} 个房间，先删掉一个再恢复` : T('没存上，再试一次'), 5000); }
     } }, text);
     const row = (name, note, ...buttons) => h('div', { class: 'bin-row' }, h('div', {}, h('b', {}, name), h('small', {}, note)), h('div', { class: 'bin-do' }, buttons));
     const group = (title, l) => (l.length ? [h('h4', {}, title), ...l] : []);

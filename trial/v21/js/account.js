@@ -2,7 +2,8 @@
 import { T, aiTranslate } from './i18n.js';
 import * as content from './content.js';
 import { h } from './dom.js';
-import { showFeedback, showSubscribe } from './feedback.js';
+import { showFeedback } from './feedback.js';
+import { showPlan, planLabel } from './plan.js';
 import { isOn } from './features.js';
 import { showSetPassword, modal, form, field } from './login.js';
 
@@ -52,7 +53,7 @@ function showMyAccount(email) {
     go('密码', '修改', showSetPassword), ai,
     aiTranslate.offered() ? h('button', { type: 'button', role: 'switch', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
       h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
-    me ? go('订阅', '即将开放', showSubscribe) : null));
+    content.plan() ? go('版本', planLabel(), () => showPlan()) : null));
   if (ai) content.aiLeft().then((r) => { if (r) left.textContent = T`还剩 $${r.left.toFixed(2)}（共 $${r.cap}）`; else ai.remove(); }, () => ai.remove());
 }
 

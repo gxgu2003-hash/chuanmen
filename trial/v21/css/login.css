@@ -162,3 +162,8 @@ a.nb-house:hover { border-color: var(--accent); }
 .ac-book:focus-visible { outline: 2px solid var(--accent); border-radius: 12px; }
 @media (max-width: 760px) { .ac-book { right: 8px; } }
 @media (prefers-reduced-motion: reduce) { .ac-book { transition: none; } }
+/* 免费版 and Pro 版 (js/plan.js) */
+.pl-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 8px; }
+.pl-card { padding: 14px; border: 1.5px solid var(--line); border-radius: 16px; } .pl-card.on { border-color: var(--accent); }
+.pl-card h4 { display: grid; gap: 2px; align-content: start; min-height: 40px; margin: 0 0 8px; font: 700 16px var(--font-body); } .pl-card h4 small { font: 500 12px var(--font-body); color: var(--muted); } .pl-card p { margin: 4px 0; font-size: 14px; }
+.pl-ask { display: grid; gap: 10px; margin-top: 8px; }

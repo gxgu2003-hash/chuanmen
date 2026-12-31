@@ -26,7 +26,7 @@ export function createRemake({ here, scenes, ready }) {
   const known = {}; // asked once per place
   function begin(area) {
     if (!saved()) return;
-    if (builtIn(area) && content.sceneCount(scenes) >= content.MAX_SCENES) return toast('场景已经满了，先删掉一个不要的', 4000);
+    if (builtIn(area) && content.sceneCount(scenes) >= content.maxRooms()) return toast('房间已经满了，先删掉一个不要的', 4000);
     const name = here ? scenes.list.find((s) => s.id === here)?.name || '场景' : t('scene.' + area);
     const url = builtIn(area) ? content.sceneUrl('new', '', 'setup') + '&from=' + area : content.sceneUrl(here, '', 'setup');
     const box = modal(h('h3', {}, `${name} · `, '让 AI 重新做'));
