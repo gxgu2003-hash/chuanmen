@@ -36,7 +36,7 @@ export const EN = {
   '随机换一个': 'Surprise me', '以后再说': 'Later', '不改了': 'Cancel', '自己挑': 'Pick your own', '自己挑{}': 'Pick your own {}', '发型': 'Hair', '头发颜色': 'Hair colour', '肤色': 'Skin', '衣服': 'Clothes', '裙子颜色': 'Dress colour', '上衣颜色': 'Top colour', '腰带颜色': 'Belt colour', '背带裤颜色': 'Overalls colour', '裤子颜色': 'Trousers colour', '眼镜': 'Glasses', '不戴': 'Off', '戴': 'On',
   '长发': 'Long', '短发': 'Short', '利落': 'Cropped', '丸子头': 'Bun', '双马尾': 'Pigtails', '卷发': 'Curly', '背带裤': 'Overalls', '上衣和裤子': 'Top and trousers', '卫衣': 'Hoodie', '裙子': 'Dress',
   // from photos
-  'AI 生成还没开通': 'AI building is not switched on yet', 'AI 生成的设置有问题，告诉管理员一声': 'Something is wrong with the AI settings. Please tell the admin', '大家这个月的 AI 额度用完了，先自己搭，下个月再试': 'The AI budget for everybody is used up this month. Build by hand for now, or try next month', '你这个月的 AI 额度不够了，下个月 1 号恢复。先自己动手，不受影响': 'Not enough of your AI allowance is left this month. It comes back on the 1st. Doing it by hand still works', '这个月的 AI 额度还剩 ${}（共 ${}）': 'AI allowance left this month: ${} of ${}', '现在用的人太多，等一两分钟再试': 'Too busy right now. Try again in a minute or two', '连不上，检查一下网络再试': 'No connection. Check the network and try again', '要先登录': 'Log in first',
+  'AI 生成还没开通': 'AI building is not switched on yet', 'AI 生成的设置有问题，告诉管理员一声': 'Something is wrong with the AI settings. Please tell the admin', '大家这个月的 AI 额度用完了，先自己搭，下个月再试': 'The AI budget for everybody is used up this month. Build by hand for now, or try next month', '你这个月的 AI 额度不够了，下个月 1 号恢复。先自己动手，不受影响': 'Not enough of your AI allowance is left this month. It comes back on the 1st. Doing it by hand still works', '现在用的人太多，等一两分钟再试': 'Too busy right now. Try again in a minute or two', '连不上，检查一下网络再试': 'No connection. Check the network and try again', '要先登录': 'Log in first',
   '这些照片处理不了，换几张只有房间的试试': 'These photos cannot be used. Try some that show only the room', '有照片打不开或者太大，换一张试试': 'A photo is too big or cannot be opened. Try another one', '没看出这是一个房间。换几张能看到墙、地板和家具的照片试试': 'This does not look like a room. Try photos that show walls, floor and furniture', '这段描述处理不了，换个说法试试': 'This description cannot be used. Try other words',
   '没看出想要什么样的地方。说说这个房间是做什么用的、想要什么感觉': 'It is not clear what kind of place you want. Say what the room is for and how it should feel', '描述太长或者是空的，改一改再试': 'The description is empty or too long. Change it and try again', '这次没生成好，再试一次': 'That did not work out. Try again', '这张照片处理不了，换一张试试': 'This photo cannot be used. Try another one', '照片打不开或者太大，换一张试试': 'The photo is too big or cannot be opened. Try another one',
   '没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里': 'Cannot make out the pet. Take it from the side or the front, whole body in the picture', '没看清要做哪件东西。让它占满画面，再拍一张': 'Cannot make out the thing. Let it fill the picture and try again', '物品': 'Thing', '东西': 'Thing',
@@ -313,7 +313,7 @@ export const EN = {
   '第一轮验证': 'First round',
   '自动复制没成功，长按下面的文字复制': 'Copying did not work. Select the text below and copy it',
   '至少一条帖子或一个物品故事': 'At least one post or one story of a thing',
-  '订阅（即将开放）': 'Subscribe (coming soon)',
+  '我的账户': 'My account', '这个月的 AI 额度': 'AI allowance this month', '修改': 'Change', '订阅': 'Subscription', '即将开放': 'Coming soon', '还剩 ${}（共 ${}）': '${} left of ${}',
   '订阅，即将开放': 'Subscriptions are coming',
   '记下了，开了告诉你': 'Noted. We will tell you',
   '还没处理完': 'Open',

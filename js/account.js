@@ -21,19 +21,10 @@ export function mountAccount(host) {
       me && (!mine || setup) ? row('回我的家', () => { location.href = 'index.html'; }) : null,
       guide && !isOn('book') ? row('能做什么', guide) : null,
       person && mine ? row('我的小人', person) : null,
-      me ? row('改名字', rename) : null,
-      row('改密码', showSetPassword),
-      aiTranslate.offered() ? h('button', { type: 'button', role: 'menuitemcheckbox', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
-        h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
+      row('我的账户', () => showMyAccount(email)),
       mine ? row('最近删除', async () => (await import('./bin.js')).showBin()) : null,
       me ? row('提意见', showFeedback) : null,
-      me ? row('订阅（即将开放）', showSubscribe) : null,
       row('退出登录', async () => { await content.signOut(); location.href = 'index.html'; }, 'ac-out'));
-    if (me) { // filled in when it is known
-      const left = h('div', { class: 'ac-left' });
-      menu.querySelector('.ac-who').after(left);
-      content.aiLeft().then((r) => { if (r) left.textContent = T`这个月的 AI 额度还剩 $${r.left.toFixed(2)}（共 $${r.cap}）`; }, () => {});
-    }
     host.append(menu);
     btn.setAttribute('aria-expanded', 'true');
   } }, face(), h('span', { class: 'ac-name' }, name));
@@ -49,6 +40,21 @@ const book = (open) => h('button', { type: 'button', class: 'ac-book', 'aria-lab
   <path class="cover" fill="#f19e4a" d="M4 27 30 10 53 23 27 40Z"/><path fill="#d47f30" d="M4 27 27 40 27 46 24.5 44.6 24.5 41 4 29.5Z"/>
   <path fill="none" stroke="#ffd9a3" stroke-width="1.2" d="M10 26.6 30.2 13.4 47 23 27 36.2Z"/><path fill="#fff6e3" d="M28.6 18.5 30.6 23 37 24.6 30.4 26.6 28.4 31 26.4 26.4 20 25 26.6 22.8Z"/>
   <path fill="#c0443a" d="M41 30.9 45 28.3 45 37 43 36 41 39.6Z"/></svg>` });
+
+// 我的账户: everything about the account itself, in one place
+function showMyAccount(email) {
+  const { me } = content.account();
+  const go = (label, value, fn) => h('button', { type: 'button', class: 'ac-row ac-line', onclick: () => { box.remove(); fn(); } }, h('span', {}, label), h('small', {}, value), h('i', { 'aria-hidden': 'true' }, '›'));
+  const left = h('small', {}, '……'), ai = me ? h('div', { class: 'ac-row ac-line ac-still' }, h('span', {}, '这个月的 AI 额度'), left) : null;
+  const box = modal(h('h3', {}, '我的账户'), h('div', { class: 'ac-list' },
+    h('div', { class: 'ac-row ac-line ac-still' }, h('span', {}, '邮箱'), h('small', {}, email)),
+    me ? go('名字', me.name || '还没取名字', rename) : null,
+    go('密码', '修改', showSetPassword), ai,
+    aiTranslate.offered() ? h('button', { type: 'button', role: 'switch', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
+      h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
+    me ? go('订阅', '即将开放', showSubscribe) : null));
+  if (ai) content.aiLeft().then((r) => { if (r) left.textContent = T`还剩 $${r.left.toFixed(2)}（共 $${r.cap}）`; else ai.remove(); }, () => ai.remove());
+}
 
 function rename() {
   const { me } = content.account(), name = field('名字', 'text', 'nickname', { maxlength: '24', value: me.name });
