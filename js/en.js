@@ -644,4 +644,5 @@ export const EN = {
   '相册里的照片': 'A photo in the album',
   '🎁 拆礼物（{}）': '🎁 Unwrap ({})',
   '已经发布过了，去正式版': 'Already published. Go to the real site',
+  '阁楼': 'Loft', '木阁楼': 'Wooden loft', '白阁楼': 'White loft',
 };

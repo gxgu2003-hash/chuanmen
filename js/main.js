@@ -134,8 +134,15 @@ const VIEWS = {
   office: { target: [OFFICE_ORIGIN.x + 1.0, 0.5, OFFICE_ORIGIN.z + 0.9], offset: [3.4, 4.2, 4.6] },
 };
 let houseSize = null; // set in showRoom
+// Several rooms in one scene: each is looked at from the same side of the scene, whichever room the page belongs to.
+const turnBack = (v) => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), -near.turn());
+function poseOver(id) {
+  const t = near.middle(id), k = Math.max(0.75, near.big(id) / 6) * (innerWidth / innerHeight < 0.8 ? 1.75 : 1.2); if (near.stands() && id === near.ground) t.y -= 0.3;
+  return { target: t, pos: t.clone().add(turnBack(new THREE.Vector3(...VIEWS.home.offset).multiplyScalar(k))) };
+}
 function viewPose(name) {
   const v = VIEWS[name], s = houseSize;
+  if (s && name === 'home' && near.many() && !floors.below.length) return poseOver(placeId);
   const t = new THREE.Vector3(...v.target);
   let narrow = innerWidth / innerHeight < 0.8 ? 1.45 : 1;
   if (s) {
@@ -144,7 +151,6 @@ function viewPose(name) {
       t.x += (w - w0) / 2; t.z += (l - l0) / 2;
       narrow *= Math.max(world.own ? 0.6 : 1, w / w0, l / l0);
     }
-    if (name === 'home' && near.links().length) { t.addScaledVector(near.lean(), 1.7); narrow *= 1.3; } // the place next door is in the picture too
     if (name === 'home' && near.stands()) { t.y -= 0.7; narrow *= 1.2; } // upstairs: a little of the house below
     if (name === 'garden') t.z += l - l0;
   }
@@ -204,7 +210,12 @@ const world = buildWorld(scene, { posts: [], house, yard: hasScene('garden'), cl
 studio = buildStudio(scene);
 const office = buildOffice(scene);
 studio.root.visible = hasScene('studio'); office.root.visible = hasScene('office');
-const placeId = extra || 'home', near = createJoined(scene, world, content.loadPlace, [studio.root, office.root]);
+const placeId = extra || 'home', ground = content.groundOf(scenes, placeId); // ground: the room on the grass, when this one is upstairs
+const parts = homePlaces.filter((p) => p !== 'home'), loaded = new Map(); // other rooms, asked for once
+const loadRoomOf = (id) => { if (!loaded.has(id)) loaded.set(id, content.loadPlace(id).then((p) => p && { ...p, parts: id === 'home' ? parts : [] })); return loaded.get(id); };
+const near = createJoined(scene, world, loadRoomOf, ground);
+const sceneNow = () => content.setOf(scenes, placeId), scenePlan = () => { const g = sceneNow(); return { ids: g.rooms, links: content.setLinks(scenes, g), spots: scenes.spots || {}, around: g.around, parts, room: () => data.room }; };
+async function layScene() { await near.set(scenePlan()); controls.maxDistance = 24 + (near.many() ? near.land().half * 1.6 : 0); near.place(); }
 const areas = [world, studio, office];
 const rooms = [world.room, world.garden, studio.room, office.room]; // what 编辑房间 can change
 function pieceOf(o) { for (const r of rooms) { const it = r.pieceOf(o); if (it) return it; } return null; }
@@ -365,10 +376,26 @@ function nextDoor(x, y) {
   return id && { kind: 'next', id, how: floors.below.includes(id) ? '点一下下楼' : '' };
 }
 const placeName = (id) => scenes.list.find((s) => s.id === id)?.name || tr('scene.' + id);
+// Over to another room of this scene: the camera goes there, and the page of that room opens with the very same picture, so nothing seems to have moved.
+const spotOfView = () => ({ target: near.toScene(controls.target), pos: near.toScene(camera.position) });
 function goNext(id) {
-  const leave = () => { $('#loading').classList.remove('done'); location.href = content.sceneUrl(id === 'home' ? '' : id); };
-  const to = floors.above?.id === id ? controls.target.clone().setY(world.room.plan.bounds(world.room.size).h) : near.middle(id);
-  flyTo(to, camera.position.clone().add(to).sub(controls.target), 600, leave);
+  const upstairs = floors.above?.id === id, to = upstairs ? controls.target.clone().setY(world.room.plan.bounds(world.room.size).h) : near.middle(id);
+  const leave = () => {
+    try {
+      const st = getComputedStyle($('#sky')); updateWalls(); renderer.render(scene, camera);
+      const url = renderer.domElement.toDataURL('image/webp', 0.86);
+      sessionStorage.setItem('cm-view', JSON.stringify({ id, at: Date.now(), set: sceneNow().id, ...spotOfView(), lift: upstairs ? world.room.plan.bounds(world.room.size).h : 0, w: innerWidth, h: innerHeight, url, sky: [st.getPropertyValue('--sky-top').trim(), st.getPropertyValue('--sky-bottom').trim()] }));
+    } catch (e) { console.warn('view', e); $('#loading').classList.remove('done'); } // too big to keep: the usual door
+    location.href = ['studio', 'office', 'garden'].includes(id) ? content.sceneUrl('', id) : content.sceneUrl(id === 'home' ? '' : id);
+  };
+  const pose = !upstairs && near.many() && !floors.below.includes(id) && near.big(id) ? poseOver(id) : { target: to, pos: camera.position.clone().add(to).sub(controls.target) };
+  flyTo(pose.target, pose.pos, 850, leave);
+}
+// What the page before was looking at, when it led over here.
+const cameFrom = (() => { try { const v = JSON.parse(sessionStorage.getItem('cm-view') || 'null'); sessionStorage.removeItem('cm-view'); return v && Date.now() - v.at < 30000 && (v.id === placeId || (!extra && homePlaces.includes(v.id))) ? v : null; } catch { return null; } })();
+function arrive() {
+  const p = cameFrom && !cameFrom.lift && near.many() ? { target: near.fromScene(cameFrom.target), pos: near.fromScene(cameFrom.pos) } : near.many() && currentView === 'home' ? viewPose('home') : null;
+  if (p) { camera.position.copy(p.pos); controls.target.copy(p.target); controls.update(); }
 }
 function updateHover() {
   if (!pointer || fly || panel.isOpen() || placing || editor.isOpen()) { setHover(null); return; }
@@ -494,8 +521,8 @@ function applyTime(h) {
   dusk.set(l, world.around() !== 'grass');
   const ang = ((h - 6) / 12) * Math.PI;
   const t = controls.target;
-  sun.position.set(t.x - Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, t.z - 5);
-  if (night > 0.6) sun.position.set(t.x + 5, 10, t.z - 6);
+  const from = night > 0.6 ? new THREE.Vector3(5, 10, -6) : new THREE.Vector3(-Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, -5);
+  sun.position.copy(t).setY(0).add(turnBack(from)); // from the same side for every room of a scene
   sun.target.position.copy(t);
   for (const l of lampLights) l.intensity = l.userData.lamp.off ? 0 : l.userData.power * 4.5 * night;
   for (const w of [...windows, ...near.windows()]) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
@@ -878,7 +905,10 @@ const editable = {
 const editor = createRoomEditor({
   scenes: editable, scene, camera, controls, host, canvas: renderer.domElement, flyTo, toast,
   preview: showRoom,
-  save: async (layout) => { await content.saveRoom(layout); data.room = layout; placedPresents(layout); },
+  save: async (layout) => {
+    await content.saveRoom(layout); data.room = layout; placedPresents(layout);
+    if (near.many() && layout?.around && layout.around !== world.around0) { const all = content.withSet(scenes, sceneNow().id, { around: layout.around }); await content.saveScenes(all); Object.assign(scenes, all); await layScene(); } // one land for the whole scene
+  },
   album: content.isMember() ? (pick) => showAlbum({ pick }) : null,
   getNotes: notesHere, moveNote: content.moveNote, showPets, usualPets,
   photo: content.isCloud() ? { look: readLook, make: readThing, adjust: readChanges, house: () => house, ready: canRead, max: MAX_THING_PHOTOS } : null,
@@ -886,7 +916,7 @@ const editor = createRoomEditor({
     all: () => [...(homePlaces.includes('home') || content.isOwner() ? ['home'] : []), ...scenes.list.filter((s) => !s.off && !s.page).map((s) => s.id)].filter((id) => id !== placeId && !floors.below.includes(id) && floors.above?.id !== id).map((id) => ({ id, name: placeName(id) })),
     now: () => near.links().filter((l) => l.base === placeId),
     free: () => (placeId !== 'home' || house ? ['north', 'west', 'east', 'south'] : ['west', 'east', 'south']).filter((s) => placeId !== 'home' || !((s === 'south' && hasScene('garden')) || (s === 'east' && hasScene('studio')) || (s === 'west' && hasScene('office')))),
-    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await near.set(content.togetherWith(scenes, placeId)); tick(true); },
+    set: async (id, next) => { const all = content.joinPlaces(scenes, placeId, id, next); await content.saveScenes(all); Object.assign(scenes, all); await layScene(); tick(true); },
   },
   floors: content.isCloud() ? {
     above: () => floors.above, below: () => floors.below, name: placeName,
@@ -1025,7 +1055,7 @@ $('#owner-notes').addEventListener('click', () => { // fly to the next note
 });
 
 /* ---------------- scenes ---------------- */
-const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id) });
+const sceneBar = createSceneBar($('#scenes'), { scenes, go: (id) => goView(id), near: (id) => { if (!near.has(id) && !floors.below.includes(id) && floors.above?.id !== id) return false; goNext(id); return true; } });
 const paintScenes = () => {
   sceneBar.paint(currentView, owner());
   $('#owner-room').textContent = T(editable[currentView].title);
@@ -1169,12 +1199,12 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 (async function boot() {
   await content.ready; await readDays();
   if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
-  tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || content.neighboursOf(scenes, placeId).length) tapped('小屋', '走去隔壁或上下楼', 0);
+  tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || sceneNow().rooms.length > 1) tapped('小屋', '走去隔壁或上下楼', 0);
   if (avatar.group.visible) tapped('小屋', '点小人', 0); if (world.cats.length) tapped('小屋', '摸宠物', 0);
   await near.standOn(floors.below); // before the first look
-  const joined = near.set(content.togetherWith(scenes, placeId)); // the room, with its size, may come before or after
+  for (const id of sceneNow().rooms) if (id !== ground) loadRoomOf(id).catch(() => {}); // asked for already, while this room is read
   await reload();
-  await joined;
+  world.around0 = data.room?.around; await layScene(); arrive();
   play = createPlay({ scene, world, avatar, toast, isOwner: owner });
   if (!owner()) storyEvent('visit');
   applyDom();

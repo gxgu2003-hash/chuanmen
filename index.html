@@ -95,6 +95,8 @@
 <button type="button" id="note-pin" class="note-pin" hidden></button>
 <div id="toast" class="toast" hidden></div>
 <div id="loading" class="loading"><div class="loading-box"><div class="loading-dot"></div><span data-i18n="loading">正在打开小屋的门……</span></div></div>
+<script>/* over from another room of the same scene (main.js: goNext): the picture one had stays until this room is there */
+try { var v = JSON.parse(sessionStorage.getItem('cm-view') || 'null'); if (v && Date.now() - v.at < 30000 && Math.abs(v.w - innerWidth) < 3 && Math.abs(v.h - innerHeight) < 90 && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(v.url)) { var l = document.getElementById('loading'); l.classList.add('glide'); l.style.backgroundImage = 'url(' + v.url + '), linear-gradient(' + (v.sky[0] || '#a4c5d8') + ', ' + (v.sky[1] || '#f6e0c2') + ')'; } } catch (e) {}</script>
 
 <div id="panel" class="panel" hidden>
   <div class="panel-card" role="dialog" aria-modal="true" aria-labelledby="panel-title">

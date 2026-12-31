@@ -20,7 +20,7 @@ export function readyScenes(scenes) {
 }
 
 // go(name): show a place of the house itself on this page. ok: false when the list could not be read, so it must not be changed.
-export function createSceneBar(host, { scenes, go, ok = true }) {
+export function createSceneBar(host, { scenes, go, ok = true, near = () => false }) {
   const here = content.sceneId();
   let now = here || 'home', owner = false;
   const nameOf = (id) => scenes.list.find((s) => s.id === id)?.name || t('scene.' + id); // h() puts it in the reader's language
@@ -32,8 +32,8 @@ export function createSceneBar(host, { scenes, go, ok = true }) {
       return h('button', { type: 'button', class: on ? 'on' : '', 'data-scene': id, 'data-tap': on ? '改名字、设置谁能看' : '换场景', 'aria-current': on ? 'true' : null, title: on && mayEdit() ? '改名字、设置谁能看' : null, onclick: () => (on && mayEdit() ? settings(id) : open()) },
         nameOf(id), shut ? h('span', { class: 'sc-lock', title: '只有我能看' }, ' 🔒') : null, on && mayEdit() ? h('span', { class: 'sc-more', 'aria-hidden': 'true' }, '⋯') : null);
     };
-    const all = [...content.placesOf(scenes).map((p) => btn(p, () => (here ? leave(content.sceneUrl('', p === 'home' ? '' : p)) : go(p)))),
-      ...scenes.list.filter((s) => !s.off).map((s) => btn(s.id, () => (s.id === here ? go('home') : leave(content.sceneUrl(s.id)))))];
+    const all = [...content.placesOf(scenes).map((p) => btn(p, () => (!here ? go(p) : near(p) || leave(content.sceneUrl('', p === 'home' ? '' : p))))),
+      ...scenes.list.filter((s) => !s.off).map((s) => btn(s.id, () => (s.id === here ? go('home') : near(s.id) || leave(content.sceneUrl(s.id)))))];
     const count = all.length;
     if (mayEdit()) all.push(h('button', { type: 'button', class: 'sc-add', title: '加一个场景', 'aria-label': '加一个场景', onclick: add }, '＋'));
     host.replaceChildren(...all);

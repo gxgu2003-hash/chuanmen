@@ -4,6 +4,7 @@
 //   (bed top, desk top, seat), so whatever lies or sits on it still fits.
 //   `add: true` = can be added to the room again and again.
 import * as THREE from 'three';
+import { loftOf, edgesOf, stepsOf, OUT } from './loft.js';
 import { B, C, S, group, mat, rng } from './kit.js';
 
 export const COL = {
@@ -253,31 +254,37 @@ function spiral(p) {
   }
 }
 
-/* ---------------- a loft: a floor of its own inside the room, with its stairs. Drawn anew for every size, never stretched (room.js) ---------------- */
-// w, d: the platform · h: how high one stands on it · way: 'stairs' | 'ladder' · side: where they lean: 'right' | 'left' (at the front, +z) or 'end' (beyond the right end)
-export const LOFT = { w: 2.4, d: 1.6, h: 1.9, way: 'stairs', side: 'right' }, LOFT_LIMITS = { w: [1.2, 6], d: [0.9, 5], h: [1.35, 2.6] };
+/* ---------------- a loft: a floor of its own inside the room, in the shape somebody drew, with its stairs (loft.js). Drawn anew for every shape, never stretched (room.js) ---------------- */
+// o: loft.js (loftOf) · o.bare: edges that lie at a wall and need no railing, as `dir:at`
 const loft = (deck, frame, rail, clear = false) => (p, o) => {
-  const { w, d, h, way, side } = { ...LOFT, ...o }, hw = w / 2, hd = d / 2, T = 0.09, W = 0.64;
-  B(p, w, T, d, deck, 0, h - T, 0, 0.006);
-  for (const s of [-1, 1]) { B(p, w, 0.13, 0.07, frame, 0, h - T - 0.13, s * (hd - 0.05), 0); B(p, 0.07, 0.13, d, frame, s * (hw - 0.05), h - T - 0.13, 0, 0); }
-  const nx = Math.max(1, Math.ceil(w / 2.6)); for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) B(p, 0.08, h - T, 0.08, frame, -hw + 0.05 + ((w - 0.1) * i) / nx, 0, s * (hd - 0.05), 0.004);
-  const end = side === 'end', at = side === 'left' ? -hw + W / 2 + 0.02 : hw - W / 2 - 0.02, open = end ? [-hd, -hd + W + 0.04].map((v) => v + (d - W - 0.04)) : [at - W / 2 - 0.02, at + W / 2 + 0.02];
+  const { h, shape, stairs } = loftOf(o), bare = o?.bare || [], T = 0.09, i = 0.03, edges = edgesOf(shape), { steep, n, rise, run, wide } = stepsOf(h, stairs.way), posts = new Set();
+  for (const [x0, x1, z0, z1] of shape) B(p, x1 - x0, T, z1 - z0, deck, (x0 + x1) / 2, h - T, (z0 + z1) / 2, 0);
   const fence = (x0, z0, x1, z1) => { // one stretch of railing
-    const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.08) return; const g = group(p, (x0 + x1) / 2, h, (z0 + z1) / 2, x1 - x0 > 0.01 ? 0 : Math.PI / 2), n = Math.max(1, Math.round(len / (clear ? 0.9 : 0.13)));
+    const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.08) return; const g = group(p, (x0 + x1) / 2, h, (z0 + z1) / 2, Math.abs(x1 - x0) > 0.01 ? 0 : Math.PI / 2), n = Math.max(1, Math.round(len / (clear ? 0.9 : 0.13)));
     B(g, len, 0.045, 0.055, rail, 0, 0.82, 0, 0); for (let i = 0; i <= n; i++) B(g, clear || !(i % n) ? 0.035 : 0.018, 0.82, clear || !(i % n) ? 0.035 : 0.018, rail, -len / 2 + (len * i) / n, 0, 0, 0);
     if (clear) B(g, len - 0.04, 0.68, 0.014, mat('#d9eaf0', { transparent: true, opacity: 0.4, roughness: 0.1 }), 0, 0.08, 0, 0);
-  }, i = 0.03;
-  fence(-hw + i, -hd + i, hw - i, -hd + i); fence(-hw + i, -hd + i, -hw + i, hd - i);
-  if (end) { fence(hw - i, -hd + i, hw - i, open[0]); fence(-hw + i, hd - i, hw - i, hd - i); if (hd - i - open[1] > 0.08) fence(hw - i, open[1], hw - i, hd - i); }
-  else { fence(hw - i, -hd + i, hw - i, hd - i); fence(-hw + i, hd - i, open[0], hd - i); fence(open[1], hd - i, hw - i, hd - i); }
-  // the way up: it leaves the platform at right angles
-  const s = end ? group(p, hw, 0, (open[0] + open[1]) / 2, Math.PI / 2) : group(p, at, 0, hd), steep = way === 'ladder', n = Math.max(5, Math.round(h / (steep ? 0.24 : 0.21))), rise = h / n, run = steep ? 0.09 : 0.19, len = run * (n - 1), wide = steep ? 0.5 : W;
-  for (let k = 1; k < n; k++) B(s, wide - 0.06, 0.035, run + (steep ? 0.07 : 0.04), deck, 0, rise * k - 0.035, len - run * (k - 0.5) + 0.01, 0.003);
-  const L = Math.hypot(len, h - rise), tilt = Math.atan2(h - rise, len); for (const x of [-1, 1]) { B(s, 0.045, steep ? 0.09 : 0.15, L + 0.1, frame, x * (wide / 2 - 0.02), (h - rise) / 2 + rise * 0.35 - 0.05, len / 2, 0).rotation.x = tilt; B(s, 0.03, 0.03, L, rail, x * (wide / 2 - 0.02), (h - rise) / 2 + rise + (steep ? 0.4 : 0.74), len / 2, 0).rotation.x = tilt; }
-  if (!steep) for (let k = 1; k < n; k += 3) for (const x of [-1, 1]) B(s, 0.022, 0.74, 0.022, rail, x * (wide / 2 - 0.02), rise * k, len - run * (k - 0.5), 0);
+  };
+  for (const e of edges) { // beams and posts below, a railing above
+    const [ox, oz] = OUT[e.dir], along = e.dir % 2, len = e.u1 - e.u0, P = (u, d) => (along ? [e.at + ox * d, u] : [u, e.at + oz * d]), mid = P((e.u0 + e.u1) / 2, -0.05);
+    B(p, along ? 0.07 : len, 0.13, along ? len : 0.07, frame, mid[0], h - T - 0.13, mid[1], 0);
+    const k = Math.max(1, Math.ceil(len / 2.6)); for (let q = 0; q <= k; q++) { const [x, z] = P(e.u0 + 0.05 + ((len - 0.1) * q) / k, -0.05), key = Math.round(x * 6) + ':' + Math.round(z * 6); if (!posts.has(key)) { posts.add(key); B(p, 0.08, h - T, 0.08, frame, x, 0, z, 0.004); } }
+    if (bare.includes(e.dir + ':' + e.at)) continue;
+    const open = stairs.dir === e.dir && Math.abs((along ? stairs.x : stairs.z) - e.at) < 0.01 ? (along ? stairs.z : stairs.x) : null, rails = open === null || open < e.u0 || open > e.u1 ? [[e.u0, e.u1]] : [[e.u0, open - wide / 2 - 0.02], [open + wide / 2 + 0.02, e.u1]];
+    for (const [u0, u1] of rails) if (u1 - u0 > 0.1) fence(...P(u0 + i, -i), ...P(u1 - i, -i));
+  }
+  // the way up: it leaves the edge at right angles, or along it after a small landing
+  const out = group(p, stairs.x, 0, stairs.z, stairs.dir * Math.PI / 2), turn = stairs.way === 'right' ? 1 : stairs.way === 'left' ? -1 : 0, m = turn ? n - 1 : n, top = h - rise * (n - m), len = run * (m - 1);
+  if (turn) {
+    B(out, wide, 0.06, wide, deck, 0, top - 0.06, wide / 2, 0.003); for (const x of [-1, 1]) B(out, 0.06, top - 0.06, 0.06, frame, x * (wide / 2 - 0.04), 0, wide - 0.04, 0);
+    const bar = (x0, z0, x1, z1) => { const g = group(out, (x0 + x1) / 2, top, (z0 + z1) / 2, Math.abs(x1 - x0) > 0.01 ? 0 : Math.PI / 2), l = Math.hypot(x1 - x0, z1 - z0); B(g, l, 0.03, 0.03, rail, 0, 0.8, 0, 0); for (let i = 0; i < 5; i++) B(g, 0.022, 0.8, 0.022, rail, -l / 2 + (l * i) / 4, 0, 0, 0); };
+    bar(-wide / 2, wide - 0.02, wide / 2, wide - 0.02); bar(-turn * (wide / 2 - 0.02), 0.02, -turn * (wide / 2 - 0.02), wide - 0.02);
+  }
+  const s = turn ? group(out, turn * wide / 2, 0, wide / 2, turn * Math.PI / 2) : out;
+  for (let k = 1; k < m; k++) B(s, wide - 0.06, 0.035, run + (steep ? 0.07 : 0.04), deck, 0, rise * k - 0.035, len - run * (k - 0.5) + 0.01, 0.003);
+  const L = Math.hypot(len, top - rise), tilt = Math.atan2(top - rise, len), sides = turn ? [turn] : [-1, 1]; // along the edge a rail only on the free side
+  for (const x of [-1, 1]) B(s, 0.045, steep ? 0.09 : 0.15, L + 0.1, frame, x * (wide / 2 - 0.02), (top - rise) / 2 + rise * 0.35 - 0.05, len / 2, 0).rotation.x = tilt;
+  for (const x of sides) { const q = turn ? -x : x; B(s, 0.03, 0.03, L, rail, q * (wide / 2 - 0.02), (top - rise) / 2 + rise + (steep ? 0.4 : 0.74), len / 2, 0).rotation.x = tilt; if (!steep) for (let k = 1; k < m; k += 3) B(s, 0.022, 0.74, 0.022, rail, q * (wide / 2 - 0.02), rise * k, len - run * (k - 0.5), 0); }
 };
-// How far the stairs reach in front of the platform (or beyond its end).
-export const loftReach = (o) => { const { h, way } = { ...LOFT, ...o }, n = Math.max(5, Math.round(h / (way === 'ladder' ? 0.24 : 0.21))); return (way === 'ladder' ? 0.09 : 0.19) * (n - 1) + 0.05; };
 
 /* ---------------- catalogue ---------------- */
 export const KINDS = {
@@ -294,7 +301,7 @@ export const KINDS = {
   closet: { name: '大衣柜', styles: [['white', '白衣柜', closet(COL.white, '#ebe6dc', COL.metal)], ['wood', '木衣柜', closet(COL.woodLight, '#dcb68a', '#5b4031')], ['dark', '深色衣柜', closet('#6e4c36', '#7f5940', '#d6b25a')]], add: true },
   bedside: { name: '床头柜', styles: [['wood', '木床头柜', bedside(COL.woodLight, '#dcb68a')], ['white', '白床头柜', bedside(COL.white, '#ebe6dc')], ['legs', '细脚床头柜', bedside(COL.wood, '#c99a6c', COL.black)]], add: true },
   stairs: { name: '楼梯', styles: [['wood', '木楼梯', stairs(COL.woodLight, COL.wood, '#5b4031')], ['white', '白楼梯', stairs(COL.wood, COL.white, COL.white)], ['spiral', '旋转楼梯', spiral]] },
-  loft: { name: '夹层', styles: [['wood', '木夹层', loft(COL.woodLight, COL.wood, '#5b4031')], ['white', '白夹层', loft(COL.woodLight, COL.white, COL.white)], ['glass', '玻璃栏杆', loft('#b9824f', COL.black, COL.black, true)]] },
+  loft: { name: '阁楼', styles: [['wood', '木阁楼', loft(COL.woodLight, COL.wood, '#5b4031')], ['white', '白阁楼', loft(COL.woodLight, COL.white, COL.white)], ['glass', '玻璃栏杆', loft('#b9824f', COL.black, COL.black, true)]] },
   tv: { name: '电视', styles: [['wood', '木柜电视', television(COL.woodLight, '#dcb68a')], ['white', '白柜电视', television(COL.white, '#ebe6dc')], ['dark', '黑柜电视', television('#3a3a3e', '#4a4a50')]], add: true },
 };
 
