@@ -109,7 +109,6 @@ body.night .brand span { color: #d8cfe6; }
 .pn-tap:hover i { opacity: 1; }
 .pn-tap--new { opacity: .75; padding: 4px 0; cursor: pointer; }
 input.pn-word { font: 400 20px var(--font-pixel); width: min(100%, 300px); display: inline-block; }
-.pn-fix { margin: 8px 0 4px; min-height: 34px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: 600 13px var(--font-body); cursor: pointer; } .pn-fix:hover { border-color: var(--accent); } .pn-fix[hidden] { display: none; }
 textarea.pn-word { width: 100%; resize: none; font-size: 16px; }
 .panel-close { border: 0; background: transparent; font-size: 28px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; }
 .panel-close:hover { color: var(--ink); }
