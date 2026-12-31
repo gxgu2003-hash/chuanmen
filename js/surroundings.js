@@ -2,9 +2,10 @@
 // 编辑房间 → 房间 and setup.js choose it. Everything stands further out than the camera can go in its widest view, or is low.
 import * as THREE from 'three';
 import { B, C, S, mat, group, rng, bakeStatic } from './kit.js';
+import { landOf } from './lands.js';
 
 export const AROUND = [['grass', '草地'], ['snow', '雪山'], ['forest', '森林'], ['sea', '海边'], ['city', '城市']];
-export const isAround = (id) => AROUND.some(([a]) => a === id);
+export const isAround = (id) => AROUND.some(([a]) => a === id) || !!landOf(id); // or one of my own (lands.js)
 const GROUND = { grass: '#86a061', snow: '#cfd9e6', forest: '#7b8c4a', sea: '#ecd9ae', city: '#b9b7b2' };
 const LEAF = ['#5c7a3e', '#6d8a45', '#486640', '#7d9450']; // moss and olive, as in a picture book
 const Y = -0.3, MID = [4.5, 2.5]; // the ground, and the middle of it
@@ -92,6 +93,45 @@ const DRAW = {
   },
 };
 
+// One of my own. The AI said what there is, how many, how far away and on which side; where each stands is found here, so that nothing stands in the
+// house, in the water or in the way of the camera (it looks from the south-east).
+const TOWARDS = { all: [0, Math.PI], back: [-Math.PI * 0.75, 1.25], north: [-Math.PI / 2, 0.75], west: [Math.PI, 0.75], east: [0, 0.75], south: [Math.PI / 2, 0.75] };
+const MOST = 2200; // shapes in one land, all copies counted
+function own(p, r, land) {
+  const flat = (geo, color, shiny, y) => { const m = new THREE.Mesh(geo, mat(color, shiny ? { roughness: 0.35 } : {})); m.rotation.x = -Math.PI / 2; m.position.set(MID[0], y, MID[1]); m.userData.noBake = true; p.add(m); return m; };
+  const wets = land.flats.map((f, i) => {
+    const y = Y + 0.02 + i * 0.012, near = Math.max(8, f.near) + more, far = Math.max(near + 0.8, f.far + more);
+    if (f.kind === 'sea') { flat(new THREE.RingGeometry(near, 86 + more, 48, 1, Math.PI * 0.32, Math.PI * 1.02), f.color, f.shiny, y); return (a, d) => d > near && Math.cos(a + Math.PI * 0.83) > -0.03; }
+    if (f.kind === 'ring') { flat(new THREE.RingGeometry(near, far, 72), f.color, f.shiny, y); return (a, d) => d > near && d < far; }
+    const [at, wide] = TOWARDS[f.side], a0 = at + (r() - 0.5) * Math.min(wide, 1), rad = Math.min(24, (far - near) / 2), d0 = near + rad, c = [Math.cos(a0) * d0, Math.sin(a0) * d0];
+    const m = flat(new THREE.CircleGeometry(rad, 40), f.color, f.shiny, y); m.position.x += c[0]; m.position.z += c[1];
+    return (a, d) => Math.hypot(Math.cos(a) * d - c[0], Math.sin(a) * d - c[1]) < rad;
+  });
+  const wet = (a, d, room = 0) => wets.some((w) => w(a, d) || (room && (w(a, d - room) || w(a, d + room)))), share = Math.min(1, MOST / Math.max(1, land.pieces.reduce((n, q) => n + q.count * q.parts.length, 0))), stood = [];
+  const size = (v) => (Number.isFinite(v) ? Math.max(0.002, Math.min(50, v)) : 0.1), of = (v, d = 0) => (Number.isFinite(v) ? Math.max(-50, Math.min(50, v)) : d);
+  for (const q of land.pieces) {
+    const look = q.mats.map((m) => { const e = /^#[0-9a-f]{6}$/i.test(m?.e), o = Number.isFinite(m?.o) ? Math.max(0.1, Math.min(1, m.o)) : 1; return mat(/^#[0-9a-f]{6}$/i.test(m?.c) ? m.c : '#b9b2a6', { roughness: Math.max(0, Math.min(1, Number(m?.r) || 0.88)), metalness: Math.max(0, Math.min(1, Number(m?.m) || 0)), ...(e ? { emissive: m.e, emissiveIntensity: 0.5 } : {}), ...(o < 1 ? { transparent: true, opacity: o, depthWrite: false } : {}) }); });
+    const shapes = q.parts.filter((x) => Array.isArray(x?.g) && Array.isArray(x.at)).map((x) => {
+      const g = x.g, geo = g[0] === 'b' ? new THREE.BoxGeometry(size(g[1]), size(g[2]), size(g[3])) : g[0] === 's' ? new THREE.IcosahedronGeometry(0.5, 1) : new THREE.CylinderGeometry(Math.min(0.5, Math.max(0, of(g[1]))), 0.5, 1, 9);
+      return { geo, m: look[x.m] || look[0] || mat('#b9b2a6'), at: x.at.map((v) => of(v)), r: Array.isArray(x.r) ? x.r.map((v) => of(v)) : null, s: Array.isArray(x.s) ? x.s.map(size) : null };
+    });
+    const [mid, wide] = TOWARDS[q.side], times = q.count === 1 ? 1 : Math.max(1, Math.round(q.count * share));
+    for (let i = 0; i < times; i++) {
+      const s = q.small + (q.big - q.small) * r(), half = (q.w * s) / 2, tall = q.on !== 'air' && q.h * s > 1.2, least = (tall ? 10 : 7) + half, near = Math.max(least, q.near), far = Math.max(near, Math.min(80, q.far));
+      for (let t = 0; t < 24; t++) {
+        const k = (i + r()) / times, a = mid + (q.side === 'all' ? i * 2.399 + r() * 0.5 + t * 1.1 : (r() * 2 - 1) * wide), d = near + (far - near) * (t ? r() : k), front = Math.cos(a - Math.PI * 0.27) > 0.55;
+        if (front && (tall || q.on === 'air') && d < 32) continue;                                    // one looks from there
+        if (q.on === 'flat' ? !wet(a, d + more) : q.on === 'land' && wet(a, d + more, half * 0.8)) continue;
+        const [x, z] = spot(a, d); if (q.on !== 'air' && stood.some((b) => Math.hypot(b[0] - x, b[1] - z) < (b[2] + half) * 0.62)) continue;
+        if (q.on !== 'air') stood.push([x, z, half]);
+        const g = group(p, x, Y + (q.on === 'air' ? Math.max(5, q.up) * (0.85 + r() * 0.3) : q.on === 'flat' ? 0.04 : 0), z, q.any ? r() * 6.283 : Math.atan2(-Math.cos(a), -Math.sin(a))); g.scale.setScalar(s);
+        for (const x of shapes) { const m = new THREE.Mesh(x.geo, x.m); m.position.set(...x.at); if (x.r) m.rotation.set(...x.r); if (x.s) m.scale.set(...x.s); g.add(m); }
+        break;
+      }
+    }
+  }
+}
+
 // wild: the few trees that stand on the grass. Returns set(kind); drawn when it is first asked for.
 export function surroundings(root, ground, wild, out = 0) {
   let now = '', drawn = null, place = null, low = 0; // low: how far down the ground is, seen from upstairs
@@ -106,9 +146,9 @@ export function surroundings(root, ground, wild, out = 0) {
     now = kind;
     if (drawn) { drawn.traverse((o) => { if (o.userData.baked) o.geometry.dispose(); }); drawn.removeFromParent(); drawn = null; }
     for (const g of wild) g.visible = kind === 'grass';
-    ground.material = mat(GROUND[kind]);
+    const mine = landOf(kind); ground.material = mat(mine?.ground || GROUND[kind]);
     drawn = group(root); drawn.userData.noBake = drawn.userData.around = true;
-    more = out; DRAW[kind](drawn, rng(5)); bakeStatic(drawn); seat();
+    more = out; if (mine) own(drawn, rng(5), mine); else DRAW[kind](drawn, rng(5)); bakeStatic(drawn); seat();
     drawn.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } }); // far from the light of the room
   }
   set.room = (more) => { if (more === out) return; out = more; const was = now; if (was) { now = ''; set(was); } }; // more or less space in the middle

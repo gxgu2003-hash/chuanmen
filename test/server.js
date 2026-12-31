@@ -116,7 +116,7 @@ async function functions(req) {
   }
   if (step === 'habit') return json({ habits: [...(/桌/.test(text) ? [{ when: 'desk', do: 'table' }] : []), ...(/窗/.test(text) ? [{ when: 'night', do: 'window' }] : [])], cannot: /飞/.test(text) ? ['会飞'] : [] });
   if (step === 'look') {
-    if (!['room', 'item', 'pet'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
+    if (!['room', 'item', 'pet', 'land'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
     asked.push({ step, what, photos: images?.length || 0, text }); await wait(400);
     return json({ look: thingFails ? { found: false, name: '', description: '' } : { found: true, name: what === 'room' ? '卧室' : what === 'pet' ? '' : '水杯', description: `${what === 'room' ? '一间明亮的卧室，白墙，木地板，床靠着北墙。' : what === 'pet' ? '一只金色的短毛狗，腿和尾巴尖是白的。' : '一个蓝色的陶瓷水杯，右边有把手，高约 10 厘米。'}${text ? `主人说：${text}` : ''}` } });
   }
@@ -146,6 +146,16 @@ async function functions(req) {
     if (/停/.test(text)) out.moves.push({ id: floor.id, parts: [], how: 'still', axis: 'y', at: [0, 0, 0], speed: 0, by: 0, phase: 0, tap: false });
     if (/拿走/.test(text)) out.remove.push(floor.id);
     return json({ edit: out });
+  }
+  if (step === 'land') {
+    const p = (shape, size, at, color) => ({ shape, size, at, turn: [0, 0, 0], color, finish: 'matte' }), q = (o) => ({ name: 'x', side: 'all', on: 'land', count: 1, near: 12, far: 30, up: 0, small: 0.8, big: 1.4, turned: 'any', w: 2, h: 4, d: 2, ...o });
+    return json({ land: { found: true, name: '红叶山谷', ground: '#b08a4c', flats: [{ kind: 'ring', color: '#6fb7cc', shiny: true, side: 'all', near: 13, far: 16 }, { kind: 'lake', color: '#5fa8c0', shiny: true, side: 'west', near: 20, far: 36 }], pieces: [
+      q({ count: 60, parts: [p('cylinder', [0.3, 1, 0.3], [0, 0.5, 0], '#6b4a38'), p('ball', [2, 2.4, 2], [0, 2.3, 0], '#c8562f'), p('ball', [1.4, 1.6, 1.4], [0.3, 3.1, 0.2], '#e08a3a')] }),
+      q({ side: 'back', count: 9, near: 45, far: 60, w: 22, h: 18, d: 22, small: 0.7, big: 1.2, parts: [p('cone', [22, 18, 22], [0, 9, 0], '#8a7a6a'), p('cone', [8.4, 6.6, 8.4], [0, 14.8, 0], '#fbfdff')] }),
+      q({ side: 'north', turned: 'middle', near: 20, far: 22, w: 4, h: 4, d: 4, small: 1, big: 1, parts: [p('box', [3.6, 2.4, 3.6], [0, 1.2, 0], '#8a5a3a'), p('cone', [4, 1.8, 4], [0, 3.2, 0], '#5a3a2a'), p('box', [0.8, 1.5, 0.1], [0, 0.75, 1.82], '#f2c55c')] }),
+      q({ side: 'west', on: 'flat', count: 2, near: 20, far: 36, w: 2, h: 1.6, d: 1, parts: [p('box', [2, 0.4, 0.9], [0, 0.2, 0], '#f3f0e9'), p('box', [0.9, 1.2, 0.05], [0, 1, 0], '#ffffff')] }),
+      q({ on: 'air', count: 6, up: 16, near: 30, far: 50, w: 6, h: 2, d: 3, parts: [p('ball', [4, 2, 3], [-0.6, 1, 0], '#ffffff'), p('ball', [3, 1.6, 2.4], [1.4, 0.9, 0], '#f4f7fa')] }),
+      q({ count: 60, near: 7, far: 18, w: 0.3, h: 0.3, d: 0.3, parts: [p('cone', [0.1, 0.3, 0.1], [0, 0.15, 0], '#d9a441')] })] } });
   }
   if (step === 'thing') {
     if (images?.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
