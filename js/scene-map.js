@@ -15,7 +15,7 @@ const s = (tag, a = {}, ...kids) => { const e = document.createElementNS(NS, tag
 // save(scenes): keeps it and shows it. → an element, or null when the scene has only this room
 export function createSceneMap({ scenes, here, load, parts = [], home = () => null, size = null, save }) {
   const set = content.setOf(scenes, here), ids = set.rooms; if (ids.length < 2) return null;
-  const svg = s('svg', { class: 'sm', role: 'img', 'aria-label': T('房间平面图') }), box = h('div', { class: 'sm-box' }, h('p', { class: 'gate-small' }, '拖动房间，放在哪儿就一直在哪儿。挨着别的房间会开一扇门，也可以远远地放着。'), svg);
+  const svg = s('svg', { class: 'sm', role: 'img', 'aria-label': T('房间平面图') }), box = h('div', { class: 'sm-box' }, h('p', { class: 'gate-small' }, '按住房间拖动，点 ↻ 转方向。挨着别的房间会开一扇门，也可以远远地放着。'), svg);
   const name = (id) => T(scenes.list.find((x) => x.id === id)?.name || t('scene.' + id));
   let places = new Map(), spot = new Map(), view = { k: 30, x: 0, z: 0, w: 340, h: 200 }, drag = null, picked = here, busy = false;
   async function read() {
