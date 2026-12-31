@@ -23,12 +23,13 @@ async function loadPanel(kind) {
 
 // reload(): re-reads posts/ideas/site into `data` (main.js owns the data).
 // words(objectId): for its owner, what saves another name or description, or null
+// fix(objectId): for its owner, what lets the AI change how it looks, or null
 // who(objectId): the choice who may see it, for its owner, or null · shut(objectId): it is not for whoever looks
-export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose, who = () => null, words = () => null, shut = () => false }) {
+export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClose, who = () => null, words = () => null, fix = () => null, shut = () => false }) {
   const root = document.getElementById('panel');
   const stage = root.querySelector('.panel-stage');
   const title = root.querySelector('.panel-title');
-  const hint = root.querySelector('.panel-hint'), circle = H('div', { class: 'pn-who', hidden: true }); hint.after(circle);
+  const hint = root.querySelector('.panel-hint'), circle = H('div', { class: 'pn-who', hidden: true }); hint.after(circle); const mend = H('button', { type: 'button', class: 'pn-fix', hidden: true, onclick: () => mend.go() }, '✦ ', H('span', {}, '让 AI 改这件')); hint.after(mend);
   const body = root.querySelector('.panel-body');
   root.querySelector('.panel-close').addEventListener('click', () => close());
   root.addEventListener('click', (e) => { if (e.target === root) close(); });
@@ -148,7 +149,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     document.body.classList.add('panel-open');
     root.style.setProperty('--obj', o.color);
     root.classList.toggle('wide', !!o.wide);
-    dress(objectId);
+    dress(objectId); mend.go = reading ? null : fix(objectId); mend.hidden = !mend.go;
     const choice = reading ? null : who(objectId); circle.hidden = !choice; circle.replaceChildren(choice || '');
     showModel(objectId);
     requestAnimationFrame(() => { resize(); if (!raf) raf = requestAnimationFrame(loop); });

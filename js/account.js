@@ -23,7 +23,6 @@ export function mountAccount(host) {
       person && mine ? row('我的小人', person) : null,
       me ? row('改名字', rename) : null,
       row('改密码', showSetPassword),
-      me && (mine || !me.admin) && !document.body.classList.contains('at-gate') ? row(mine && content.sceneId() ? '重新搭这个场景' : '重新搭我的小屋', again) : null,
       aiTranslate.offered() ? h('button', { type: 'button', role: 'menuitemcheckbox', class: 'ac-row ac-switch' + (aiTranslate.on() ? ' on' : ''), 'aria-checked': String(aiTranslate.on()), onclick: () => { aiTranslate.set(!aiTranslate.on()); location.reload(); } },
         h('span', {}, 'AI 自动翻译'), h('small', {}, '朋友写的外文会发给 AI 翻译')) : null,
       mine ? row('最近删除', async () => (await import('./bin.js')).showBin()) : null,
@@ -55,10 +54,4 @@ function rename() {
   const { me } = content.account(), name = field('名字', 'text', 'nickname', { maxlength: '24', value: me.name });
   modal(h('h3', {}, '改名字'), form([name], '保存', async () => { await content.rename(name.value.trim().slice(0, 24)); location.reload(); }));
   name.focus();
-}
-function again() {
-  const mine = content.canBeOwner() && content.sceneId();
-  const box = modal(h('h3', {}, mine ? '重新搭这个场景' : '重新搭我的小屋'),
-    h('p', { class: 'lg-msg' }, '房间和家具会换成新搭的。你写的内容、照片和便签都留着。最后点「住进去」之前，现在的样子不会变；换了以后也能撤回。'),
-    h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); location.href = mine ? content.sceneUrl(mine, '', 'setup') : 'index.html?setup'; } }, '开始')));
 }

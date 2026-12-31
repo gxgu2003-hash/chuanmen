@@ -636,6 +636,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     newOpening: (o) => { const f = room.fit({ id: newId(o.kind === 'door' ? 'door' : 'win'), ...o }, openings()); if (!f) return false; change(() => { own().openings = [...clone(openings()), f]; }); return true; },
     add: (o) => { if ((here().added || []).filter((a) => a.kind === 'own' && !a.photo && !a.gone).length >= MAX_OWN) return null; const id = newId(area.id === 'home' ? 'add' : area.id + '-add'), [x, y, z] = plan.put; change(() => { const l = own(); (l.added = l.added || []).push({ id, kind: 'own', ...o, x, y, z, r: 0 }); }); return id; },
   });
+  const canFix = (it) => !!photo && !it.plays && !it.photo && it.kind !== 'stairs' && it.kind !== 'loft';
   function startAdjust(focus = '') { dropOrder(); sel = null; order = { what: 'edit', photos: [], note: '', plan: null, focus }; adding = true; outline(); paint(); body.querySelector('textarea')?.focus(); }
   function adjustView() {
     const d = order, it = d.focus && itemOf(d.focus);
@@ -1278,7 +1279,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
         it.cat === 'wall' ? null : btn('转 90°', () => patchItem(it, { r: P().r + Math.PI / 2 })),
         P().rx || P().rz ? btn('扶正', () => { patchItem(it, { rx: 0, rz: 0 }); paint(); }) : null,
         it.plays || it.kind === 'stairs' ? null : btn('复制', () => duplicate(it)),
-        photo && !it.plays && !it.photo && it.kind !== 'stairs' && !up ? btn('让 AI 改这件', () => startAdjust(it.id)) : null,
+        canFix(it) ? btn('让 AI 改这件', () => startAdjust(it.id)) : null,
         entry0(it).moves?.length || shapesOf(it, entry0(it), ownHouse())?.moves ? btn('别动了', () => { halt(it); paint(); }) : null,
         entry0(it).redo && it.added ? btn('样子改回去', () => { patchItem(it, { redo: undefined }); paint(); }) : null,
         lib?.canStore(it) ? storeBtn(() => lib.put([it])) : null,
@@ -1382,5 +1383,5 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   if (library) lib = createLibraryView(library, usual());
   // another room is on show (main.js: enter)
   const moved = () => { thumbs.forget(); sel = null; area = scenes.home; room = area.room; plan = room.plan; outline(); };
-  return { start, close, dirty, tap, step, moved, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
+  return { canFix, fix: (id) => startAdjust(id), start, close, dirty, tap, step, moved, resize: (s) => setSize({ ...room.size, ...s }, 'api'), isOpen: () => open, select, addOwn, get draft() { return draft; }, get room() { return room; } };
 }
