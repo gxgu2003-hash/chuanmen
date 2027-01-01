@@ -36,7 +36,7 @@ export function createShop(cards, { put }) {
       try {
         if (!(await canRead())) throw new Error(T('AI 生成还没开通，或者网络不通'));
         if (!plan) { plan = await readLook({ files, text: `The outside of a little shop: one whole small building, about 3 m wide, with a door and a shop window in the front, nothing written on it. ${say.value.trim()}` }, 'item'); say.value = plan.description; told.textContent = T('会照这段话做，哪里不对直接改。'); told.hidden = false; }
-        else { const got = await readThing({ files, text: say.value.trim() }, 'item'); made = { ...got, name: got.name || plan.name }; files = []; if (body.isConnected) return show(made); toast('店面做好了，在「放东西」里点「开一家店」就能看到', 6000); }
+        else { const got = await readThing({ files, text: say.value.trim() }, 'item'); made = { ...got, name: got.name || plan.name }; files = []; if (body.isConnected) return show(made); toast('店面做好了，点「开店」就能看到', 6000); }
       } catch (e) { console.warn(e); told.textContent = e.message; told.hidden = false; }
       busy = go.disabled = false; go.textContent = T(plan ? '就这样，开始做' : '下一步');
     }, true);
