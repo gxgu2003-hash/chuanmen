@@ -7,7 +7,7 @@
 // Pages must `await ready` once before calling the synchronous helpers (isOwner, noteCounts, loadAvailability …).
 import { cleanLands, knowLands } from './lands.js';
 import { SUPABASE, PERSONAL_SITE } from './config.js';
-import { cleanLibrary, settleLibrary, takeOut, moved, libObject } from './library.js';
+import { MAX_LIB, cleanLibrary, settleLibrary, takeOut, moved, libObject } from './library.js';
 import { stampNew, firstShown } from './news.js';
 
 let C = null; // the cloud module once it is up
@@ -227,11 +227,14 @@ export async function myThings() {
 }
 // All that could be put on the plaza (plaza-pick.js), read from my own rows wherever I am.
 export async function plazaThings() { const c = cloud(), [rooms, houses, lib] = await Promise.all([c.myRooms(), c.myHouses(), c.loadLibrary()]); return { rooms, houses, library: cleanLibrary(lib).items }; }
+// One thing into 我的库 from anywhere (plaza-hand.js). Twice the same id: once.
+export async function addToLibrary(item) { const lib = cleanLibrary(await cloud().loadLibrary()); if (lib.items.some((x) => x.id === item.id)) return; if (lib.items.length >= MAX_LIB) throw new Error('library full'); lib.items.push(item); if (cleanLibrary(lib).items.length !== lib.items.length) throw new Error('not for the library'); await C.saveLibrary(lib); }
 export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
 export const likesOf = (items, plaza) => cloud().likesOf(items, plaza); // likes.js
 export const likeIt = (item, yes, plaza) => cloud().likeIt(item, yes, plaza);
 export const eventCard = (c) => cloud().eventCard(c); // what its link shows, account or not
 export const give = (data, card) => cloud().give(C.world().id, data, card);
+export const giveTo = (world, data, card) => cloud().give(world, data, card); // from the plaza
 export async function myGifts() { return C && canBeOwner() ? C.myGifts() : []; }
 export const takeGift = (id) => cloud().takeGift(id);
 // How the little person looks (avatar.js: LOOK), part of the site's data.

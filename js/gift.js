@@ -9,6 +9,8 @@ import { modal } from './login.js';
 import { painter } from './own-room.js';
 import { B, group } from './kit.js';
 import { cleanFx } from './fx.js';
+import { ownAi } from './own-ai.js';
+import { isOn } from './features.js';
 import { showAlbum, card, dayOf, pieceOf } from './polaroid.js';
 import { readLook, readThing, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 
@@ -42,14 +44,15 @@ export const small = async (src, side = 640, most = Infinity) => { // the photo 
 };
 
 /* ---------------- giving ---------------- */
-export function showGive({ name }) {
+// world: whose door, when it is not the house I am in · hand: what I am holding (plaza-hand.js), now: give that one · here: they can unwrap it at once
+export function showGive({ name, world = '', hand = null, now = false, here = false, onSent = null }) {
   const pics = pictures(), body = h('div', { class: 'dy-body gf-body' }), box = modal(h('h3', {}, T`送给${name}`), body);
   box.querySelector('.lg-card').classList.add('dy');
   new MutationObserver((_, o) => { if (!box.isConnected) { o.disconnect(); pics.stop(); } }).observe(document.body, { childList: true });
   const back = () => h('button', { type: 'button', class: 'pn-link', onclick: start }, '‹ 换一样');
   const way = (title, what, fn) => h('div', { class: 'gd-row' }, h('div', {}, h('b', {}, title), h('p', {}, what)), h('button', { type: 'button', class: 'pn-btn', onclick: fn }, '选这个'));
   function start() {
-    body.replaceChildren(way('一张拍立得', '从你的相册里挑。', () => showAlbum({ pick: (p) => wrap({ photo: p }) })), way('我做过的东西', '送的是一份复制品，你自己那件还在。', mine), way('新做一件', '写几句话或者拍照，AI 做出来。用你的 AI 额度。', make));
+    body.replaceChildren(...(hand ? [way('手上这件', hand.name, () => wrap(hand))] : []), way('一张拍立得', '从你的相册里挑。', () => showAlbum({ pick: (p) => wrap({ photo: p }) })), way('我做过的东西', '送的是一份复制品，你自己那件还在。', mine), way('新做一件', '写几句话或者拍照，AI 做出来。用你的 AI 额度。', make));
   }
   async function mine() {
     body.replaceChildren(h('p', { class: 'muted' }, '正在打开…'));
@@ -70,7 +73,7 @@ export function showGive({ name }) {
       } catch (e) { console.warn(e); told.textContent = e.message; told.hidden = false; }
       busy = go.disabled = false; go.textContent = T(plan ? '就这样，开始做' : '下一步');
     } }, '下一步');
-    body.replaceChildren(back(), say, h('div', { class: 'dy-read' }, h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '加照片'), count, file), told, h('div', { class: 'gate-form' }, go));
+    body.replaceChildren(back(), ...(isOn('craft') ? [h('button', { type: 'button', class: 'pn-link', onclick: () => { if (!say.value.trim() && !files.length) return say.focus(); body.replaceChildren(back(), ownAi('item', () => ({ text: say.value.trim(), photos: files.length > 0 }), (got) => wrap({ ...got, name: got.name || '礼物' }))); } }, '用自己的 AI 做，不花这里的额度 ›')] : []), say, h('div', { class: 'dy-read' }, h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '加照片'), count, file), told, h('div', { class: 'gate-form' }, go));
   }
   function wrap(x) { // what goes into the box, and the card
     const line = h('textarea', { class: 'pn-input', rows: 3, maxlength: MAX_CARD, placeholder: '写张卡片（可以不写）', 'aria-label': '写张卡片（可以不写）' });
@@ -78,12 +81,12 @@ export function showGive({ name }) {
       send.disabled = true;
       try {
         const data = x.photo ? { photo: { ...x.photo, src: await small(x.photo.src) } } : { name: x.name, cat: x.cat, model: x.model };
-        await content.give(data, line.value.trim()); box.remove(); toast(T`送出去了，礼物盒放在${name}的家门口`, 5000);
+        await (world ? content.giveTo(world, data, line.value.trim()) : content.give(data, line.value.trim())); box.remove(); toast(here ? T`送到了，${name}现在就能拆开` : T`送出去了，礼物盒放在${name}的家门口`, 5000); onSent?.(x);
       } catch (e) { console.warn(e); send.disabled = false; toast(/too_many/.test(e.message) ? '今天送得够多了，明天再送' : /door_full/.test(e.message) ? 'TA 门口的礼物已经堆满了，等 TA 拆几个再送' : '没送出去，再点一次试试', 5000); }
     } }, '包好送出');
     body.replaceChildren(back(), h('div', { class: 'gf-pick' }, x.photo ? card(x.photo) : h('img', { src: pics.of(x.model), alt: '' }), x.photo ? null : h('b', {}, text(x.name))), line, h('div', { class: 'gate-form' }, send));
   }
-  start();
+  if (now && hand) wrap(hand); else start();
 }
 
 /* ---------------- receiving ---------------- */
@@ -104,14 +107,14 @@ export function buildBox(n) { // the boxes at the door, up to three on show
   return g;
 }
 // put(piece): into the room, with the editor open · done(): it is unwrapped and has a place
-export function showUnwrap(g, { put, keep }) {
+export function showUnwrap(g, { put, keep, putLabel = '摆到房间里', keepLabel = g.photo ? '收进相册' : '先收起来' }) {
   const pics = pictures(), shown = h('div', { class: 'gf-body', hidden: true }), wrapped = h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: open }, '拆开'));
   const box = modal(h('h3', {}, T`${g.gift.from || T('朋友')}送来一份礼物`), h('p', { class: 'muted' }, dayOf(g.gift.at)), wrapped, shown);
   function open() {
     wrapped.remove(); shown.hidden = false;
     const act = (label, fn, main) => { const b = h('button', { type: 'button', class: 'pn-btn' + (main ? ' pn-btn--main' : ''), onclick: async () => { b.disabled = true; try { await fn(); box.remove(); } catch (e) { console.warn(e); b.disabled = false; toast('没存上，再点一次试试', 4000); } } }, label); return b; };
     shown.replaceChildren(h('div', { class: 'gf-pick' }, g.photo ? card(g.photo) : h('img', { src: pics.of(g.thing.model), alt: '' }), g.photo ? null : h('b', {}, text(g.thing.name))), g.gift.text ? h('div', { class: 'gf-from' }, h('p', {}, text(g.gift.text))) : '',
-      h('div', { class: 'gate-form' }, act('摆到房间里', () => put(g), true), act(g.photo ? '收进相册' : '先收起来', () => keep(g))));
+      h('div', { class: 'gate-form' }, put ? act(putLabel, () => put(g), true) : null, act(keepLabel, () => keep(g), !put)));
     pics.stop(); box.querySelector('.lg-card').classList.add('pl-new');
   }
 }
