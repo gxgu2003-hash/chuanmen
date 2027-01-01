@@ -1,0 +1,41 @@
+// What a little person has in their hands, and what the hands do while something is being made (people.js, plaza-hand.js).
+import * as THREE from 'three';
+import { B, C, S, group } from './kit.js';
+import { drawPiece } from './room.js';
+import { buildFx, dropFx } from './fx.js';
+
+export const ACTS = [['knead', '捏一捏'], ['shake', '摇酒壶'], ['pour', '泡茶倒茶'], ['fry', '颠锅']]; // [id, name]
+const sway = (t, k, by) => Math.sin(t * k) * by;
+// → { group, step(t, armL, armR) }; the group hangs on the upper body, whose front is +z
+export function buildAct(id) {
+  const g = new THREE.Group(), fx = buildFx([{ kind: id === 'fry' || id === 'pour' ? 'rise' : 'sparkle', at: [0, 0.16, 0.3], colors: id === 'fry' ? ['#ffb35c', '#fff3dc'] : ['#ffe28a', '#ffffff', '#ffb3c8'], height: 0.45, size: 0.18 }]);
+  if (fx) g.add(fx);
+  const arms = (l, r, a, b) => { l.rotation.set(a, 0, 0.28); r.rotation.set(b, 0, -0.28); };
+  if (id === 'shake') {
+    const s = group(g, 0, 0.26, 0.28); C(s, 0.045, 0.06, 0.13, '#c9ced6', 0, 0, 0, 14); C(s, 0.025, 0.045, 0.05, '#e4e8ee', 0, 0.13, 0, 14); C(s, 0.022, 0.022, 0.03, '#c9ced6', 0, 0.18, 0, 10);
+    return { group: g, step(t, l, r) { const k = sway(t, 17, 1); s.position.y = 0.24 + k * 0.05; s.rotation.set(0.35 + k * 0.25, 0, 0.5); arms(l, r, -1.6 + k * 0.16, -1.6 + k * 0.16); } };
+  }
+  if (id === 'pour') {
+    C(g, 0.045, 0.035, 0.1, '#f6ead2', -0.07, 0.03, 0.29, 14); C(g, 0.042, 0.036, 0.012, '#b9824f', -0.07, 0.118, 0.29, 14);
+    const pot = group(g, 0.1, 0.24, 0.29); C(pot, 0.05, 0.065, 0.1, '#7a9a6a', 0, -0.05, 0, 14); B(pot, 0.07, 0.02, 0.025, '#7a9a6a', -0.075, 0.02, 0, 0.008); S(pot, 0.016, '#5b4031', 0, 0.065, 0);
+    const tea = C(g, 0.006, 0.006, 0.1, '#b9824f', -0.05, 0.12, 0.29, 6);
+    return { group: g, step(t, l, r) { const k = 0.5 + sway(t, 2.2, 0.5); pot.rotation.z = k * 0.75; pot.position.y = 0.22 + k * 0.05; tea.visible = k > 0.55; arms(l, r, -1.05, -1.35 - k * 0.2); } };
+  }
+  if (id === 'fry') {
+    const pan = group(g, 0, 0.12, 0.34); C(pan, 0.12, 0.09, 0.035, '#33302f', 0, 0, 0, 18); B(pan, 0.025, 0.02, 0.16, '#5b4031', 0, 0.012, -0.18, 0.006);
+    const bits = ['#e58f4a', '#7a9a6a', '#d9485f', '#ffd46b', '#f6ead2'].map((c, i) => B(pan, 0.035, 0.03, 0.035, c, Math.cos(i * 1.26) * 0.05, 0.04, Math.sin(i * 1.26) * 0.05, 0.008));
+    return { group: g, step(t, l, r) { const k = sway(t, 7, 1); pan.rotation.x = -0.1 - Math.max(0, k) * 0.35; bits.forEach((b, i) => { const q = Math.max(0, Math.sin(t * 7 - 0.5 - i * 0.12)); b.position.y = 0.04 + q * 0.16; b.rotation.x = q * 3; }); arms(l, r, -1.1 - k * 0.12, -1.1 - k * 0.12); } };
+  }
+  const dough = S(g, 0.08, '#f0d9b0', 0, 0.13, 0.29, 2);
+  return { group: g, step(t, l, r) { const k = sway(t, 6, 1); dough.scale.set(1 + k * 0.22, 1 - k * 0.2, 1 - k * 0.1); dough.rotation.y = t * 1.4; arms(l, r, -1.12 + k * 0.16, -1.12 - k * 0.16); } };
+}
+// A thing (gift.js: cleanGift → thing) as it lies in two hands
+export function buildHeld(thing) {
+  const g = new THREE.Group(), inner = drawPiece({ kind: 'own', model: thing.model }), shapes = new THREE.Group(); // the lights do not count for its size
+  const fx = inner.children.find((c) => c.userData.fx); if (fx) inner.remove(fx);
+  const box = new THREE.Box3().setFromObject(inner); if (fx) inner.add(fx); if (box.isEmpty()) return null;
+  const size = box.getSize(new THREE.Vector3()), m = box.getCenter(new THREE.Vector3()), big = Math.max(size.x, size.y, size.z), k = Math.min(0.36, Math.max(0.17, big)) / big;
+  shapes.add(inner); inner.position.set(-m.x, -box.min.y, -m.z); shapes.scale.setScalar(k); g.add(shapes); g.position.set(0, 0.1, 0.27 + size.z * k * 0.12);
+  return { group: g, step(t, l, r) { l.rotation.set(-1.08, 0, 0.2); r.rotation.set(-1.08, 0, -0.2); } };
+}
+export function dropHands(x) { if (!x) return; const lights = []; x.group.traverse((o) => { if (o.userData.fx) lights.push(o); }); lights.forEach(dropFx); x.group.removeFromParent(); }

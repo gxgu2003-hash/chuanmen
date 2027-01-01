@@ -1,0 +1,84 @@
+// 现做一件 on the plaza: something made on the spot, with one's own AI or ours, while everybody sees the hands at work. It lies in the hands afterwards, to be given
+// to somebody, put up, or taken home; and presents from others are unwrapped here. Others see it through the live channel (live.js: hold, gift), nothing of that is kept.
+import * as content from './content.js';
+import { h, toast } from './dom.js';
+import { T } from './i18n.js';
+import { ACTS } from './hands.js';
+import { showGive, showUnwrap, cleanGift, giftPiece } from './gift.js';
+import { readThing, MAX_THING_PHOTOS } from './from-photos.js';
+import { ownAi, ownFirst } from './own-ai.js';
+import { forPlaza } from './plaza-pick.js';
+
+const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
+// folk: people.js · cards: plaza-cards.js · name(u) · place(piece, then): choose a spot · worldOf(u): the id of their house or ''
+export function createHand({ me, folk, cards, name, place, worldOf }) {
+  const KEEP = 'xw-hand:' + me, row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
+  let hand = null, making = null, presents = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already }
+  try { const was = JSON.parse(localStorage.getItem(KEEP)), t = was && cleanGift({ data: was })?.thing; if (t) hand = { thing: t, kept: false }; } catch { /* nothing was left */ }
+  const btn = (label, fn, main) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : ''), onclick: fn }, label);
+  function sync() {
+    try { if (hand && !hand.kept) localStorage.setItem(KEEP, JSON.stringify(hand.thing)); else localStorage.removeItem(KEEP); } catch { /* full */ }
+    folk.hold(hand?.thing || null, making?.act || null);
+    row.replaceChildren(...[
+      presents.length ? btn(T`🎁 拆礼物（${presents.length}）`, unwrap, true) : null,
+      making ? h('span', { class: 'ph-what' }, making.what ? T`正在做：${making.what}` : '正在做…') : null,
+      !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
+      ...(!making && hand ? [btn('送人', () => toWhom(), true), btn('摆下', down), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
+    row.hidden = !row.children.length;
+  }
+  const filed = (thing, id, gift) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model, ...(gift ? { gift } : {}) } });
+  const why = (e) => { console.warn(e); return e.message === 'library full' ? '你的库满了，先清掉几件' : '没存上，再点一次试试'; };
+  async function away() { // true: the hands are free
+    if (!hand) return true; const it = hand;
+    if (!it.kept) { it.id ||= 'made-' + Date.now().toString(36); try { await filed(it.thing, it.id); } catch (e) { toast(why(e), 4500); return false; } toast('收进你的库了', 3500); }
+    if (hand === it) hand = null; sync(); return true;
+  }
+  function down() { const piece = forPlaza({ ...hand.thing, kind: 'own' }), it = hand; if (!piece) return toast('这件东西太复杂了，换一件', 4000); place(piece, () => { if (hand === it) { hand = null; sync(); } }); }
+
+  /* ---------- giving ---------- */
+  function toWhom() {
+    const p = folk.where(), d = (x) => (p && x.pos ? Math.hypot(x.pos.x - p.x, x.pos.z - p.z) : 999), met = new Set(), list = folk.here().filter((x) => !x.me && x.u && worldOf(x.u) && !met.has(x.u) && met.add(x.u)).sort((a, b) => d(a) - d(b));
+    cards.open('送给谁？', list.length ? h('div', { class: 'pz-list' }, list.map((x) => h('button', { type: 'button', class: 'pz-row', 'data-tap': '送给广场里的一个人', onclick: () => { cards.shut(); give(x.u, true); } }, own(name(x.u))))) : h('p', { class: 'pz-note' }, '现在这里没有别人。等有人来，点 TA 就能送。'));
+  }
+  function give(u, now = false) {
+    const it = making ? null : hand;
+    showGive({ name: name(u), world: worldOf(u), hand: it?.thing || null, now, here: folk.here().some((x) => x.u === u), onSent: (thing) => { if (it && thing === it.thing && !it.kept && hand === it) { hand = null; sync(); } folk.gave(u); } });
+  }
+  /* ---------- presents for me ---------- */
+  async function look() { try { presents = (await content.myGifts()).map(cleanGift).filter(Boolean); } catch (e) { console.warn('gifts', e); } sync(); }
+  function unwrap() {
+    const g = presents[0]; if (!g) return;
+    const keep = async () => {
+      if (g.photo) { if (g.photo.src.startsWith('data:')) g.photo.src = await content.uploadMedia(await (await fetch(g.photo.src)).blob(), 'polaroid.jpg'); const album = await content.loadAlbum(); await content.saveAlbum([g.photo, ...album.filter((p) => p.id !== g.photo.id)]); }
+      else await filed(g.thing, 'gift-' + g.id.replaceAll('-', ''), giftPiece(g).gift);
+      await content.takeGift(g.id); presents = presents.filter((x) => x.id !== g.id);
+    };
+    showUnwrap(g, { put: g.photo ? null : async () => { if (!making && !(await away())) throw new Error('hands full'); await keep(); hand = { thing: g.thing, kept: true }; sync(); toast('拿在手上了，也收进了你的库', 4000); }, putLabel: '拿在手上', keepLabel: g.photo ? '收进相册' : '收进我的库', keep: async () => { await keep(); sync(); toast(g.photo ? '收进相册了' : '收进你的库了', 3500); } });
+  }
+
+  /* ---------- making ---------- */
+  const busy = (e) => { e.preventDefault(); e.returnValue = ''; };
+  function begin(what) { making = { act, what }; sync(); }
+  function end() { making = null; removeEventListener('beforeunload', busy); sync(); }
+  function got(x) { hand = { thing: { name: String(x.name || T('物品')).slice(0, 24), cat: x.cat, model: x.model }, kept: false }; draft = { text: '', files: [] }; end(); toast('做好了，在你手上。可以送人，也可以摆下', 5000); }
+  async function make(problem = '') {
+    if (making) return toast('手上这件还没做完', 3000);
+    const say = h('textarea', { class: 'pn-input', rows: 3, maxlength: 600, 'aria-label': '做什么', placeholder: '做什么？比如：一杯草莓奶茶，插着粉色吸管', oninput: () => { draft.text = say.value; } }); say.value = draft.text;
+    const count = h('small', { class: 'muted' }), counted = () => { count.textContent = draft.files.length ? T`${draft.files.length} 张照片` : ''; }, file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { draft.files = [...draft.files, ...file.files].slice(0, MAX_THING_PHOTOS); file.value = ''; counted(); } }); counted();
+    const chips = h('div', { class: 'pz-tabs', role: 'group', 'aria-label': '做的时候什么动作' }), paint = () => chips.replaceChildren(...ACTS.map(([id, label]) => h('button', { type: 'button', class: id === act ? 'on' : '', 'aria-pressed': String(id === act), onclick: () => { act = id; paint(); } }, label))); paint();
+    const wanted = () => { if (draft.text.trim() || draft.files.length) return true; say.focus(); toast('先写一句要做什么', 3000); return false; };
+    cards.open('现做一件', say, h('div', { class: 'pz-do' }, h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '加照片'), count, file), h('p', { class: 'pz-label ph-gap' }, '做的时候什么动作？旁边的人都看得到'), chips,
+      problem ? h('p', { class: 'lg-err', role: 'alert' }, problem) : null, ownFirst('用自己的 AI 做', () => { if (wanted()) mine(); }), h('button', { type: 'button', class: 'pn-btn', onclick: async () => { if (wanted() && (await away())) ours(); } }, '用串门的 AI，开始做'));
+  }
+  async function mine() {
+    if (!(await away())) return;
+    const box = ownAi('item', () => ({ text: draft.text, photos: draft.files.length > 0 }), (x) => { clearInterval(timer); cards.shut(); got(x); });
+    cards.open('用自己的 AI 做', box); begin(''); const timer = setInterval(() => { if (!box.isConnected) { clearInterval(timer); if (making) end(); } }, 500);
+  }
+  async function ours() {
+    cards.shut(); const job = { ...draft }; begin([...job.text.trim()].slice(0, 12).join('')); addEventListener('beforeunload', busy);
+    try { got(await readThing({ files: job.files, text: job.text.trim() }, 'item')); } catch (e) { console.warn(e); end(); make(e.message); }
+  }
+  look(); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+  return { make, give, came: () => setTimeout(look, 500), again: sync, get state() { return { hand: hand && { name: hand.thing.name, kept: hand.kept }, making: making?.act || null, presents: presents.length }; } };
+}

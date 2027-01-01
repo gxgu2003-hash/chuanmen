@@ -112,6 +112,9 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
 
   gtr.traverse((o) => { o.castShadow = true; });
 
+  let hands = null; // { group, step(t, armL, armR) } (hands.js)
+  function setHands(x) { hands?.group.removeFromParent(); hands = x; if (x) { torso.add(x.group); x.group.traverse((o) => { if (o.isMesh) o.castShadow = true; }); } setPose(pose); }
+
   let pose = 'stand', waveUntil = 0, lookUntil = 0, turn = 0;
   const lookTmp = new THREE.Vector3();
 
@@ -148,6 +151,7 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     }
     if (pose === 'sit') { armL.rotation.x = -0.9 + Math.sin(t * 14) * 0.04; armR.rotation.x = -0.9 + Math.cos(t * 13) * 0.04; }
     if (pose === 'guitar') armR.rotation.x = -0.5 + Math.sin(t * 8) * 0.18;
+    if (hands && pose !== 'sleep') hands.step(t, armL, armR);
     if (performance.now() < waveUntil) {
       armR.rotation.set(0, 0, -2.6 + Math.sin(t * 14) * 0.35);
     } else if (waveUntil) { waveUntil = 0; setPose(pose); }
@@ -173,5 +177,5 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
   function headPos(out = new THREE.Vector3()) { return head.getWorldPosition(out).add(new THREE.Vector3(0, 0.26, 0)); }
 
   setPose('stand');
-  return { group: root, setLook, setPose, update, wave, look: lookAt, headPos, get pose() { return pose; } };
+  return { group: root, setLook, setPose, setHands, update, wave, look: lookAt, headPos, get pose() { return pose; } };
 }
