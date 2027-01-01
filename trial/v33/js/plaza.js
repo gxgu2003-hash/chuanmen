@@ -12,7 +12,7 @@ import { createDusk, lightAt } from './dusk.js';
 import { createPeople } from './people.js';
 import { GHOST } from './avatar.js';
 import { KINDS } from './furniture.js';
-import { buildPlaza, REACH, CENTER, FIXED, PLACEABLE } from './plaza-place.js';
+import { buildPlaza, REACH, CENTER, FIXED } from './plaza-place.js';
 import { canLike } from './likes.js';
 import { stepFx } from './fx.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
@@ -192,15 +192,9 @@ async function open(me, state) {
     if (past.length) body.append(h('p', { class: 'pz-note' }, '办完的活动，改个时间就能再办'), h('div', { class: 'pz-list' }, past.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t)), cards.btn('再办一次', () => cards.edit({ ...t, event: null }, (n) => { if (n) toast('又放上去了', 3000); }))))));
     if (gone.length) body.append(h('p', { class: 'pz-note' }, '最近拿走的，留 7 天'), h('div', { class: 'pz-list' }, gone.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t) || t.text), cards.btn('放回去', async (e) => { const b = e.currentTarget; b.disabled = true; try { await content.plaza('gone', { i: t.id, away: false }); await reload(); mine(); } catch (x) { b.disabled = false; toast(why(x), 4500); } })))));
     if (full) return void body.append(h('p', {}, '放满了。拿走一样，就能换新的。'));
-    const { pictures } = await import('./gift.js'), pics = pictures(), grid = (list) => h('div', { class: 'gf-things' }, list), pick = (piece, name, src) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => startPlacing({ piece }) }, h('img', { src, alt: '' }), cards.own(name));
-    const things = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '正在打开…')); body.append(things);
-    let own = []; try { own = await content.myThings(); } catch (e) { console.warn(e); }
-    if (!body.isConnected) return pics.stop();
-    const draw = (piece) => { try { return pics.draw(place.shape(piece).g); } catch (e) { console.warn(e); return ''; } }, fits = own.map((x) => ({ kind: 'own', name: x.name, cat: x.cat, model: { mats: x.model.mats, parts: x.model.parts, ...(x.model.fx ? { fx: x.model.fx } : {}) } })).filter((p) => JSON.stringify(p).length < 100000);
-    things.replaceChildren(grid([pick({ kind: 'board' }, T('留言板'), draw({ kind: 'board' }))]), h('p', { class: 'pz-note' }, '我做过的东西'),
-      fits.length ? grid(fits.slice(0, 40).map((p) => pick(p, p.name, draw(p)))) : h('p', { class: 'pz-note' }, '你还没有自己做的东西。'), h('p', { class: 'pz-note' }, '想放新的？先在家里点「编辑房间」加一件，这里就能选到它。'),
-      h('p', { class: 'pz-note' }, '现成的家具'), grid(PLACEABLE.flatMap((k) => KINDS[k].styles.map(([style, name]) => pick({ kind: k, style, name }, T(name), draw({ kind: k, style }))))));
-    pics.stop();
+    const { createPicker } = await import('./plaza-pick.js'); if (!body.isConnected) return;
+    const picker = createPicker({ shape: place.shape, own: cards.own, pick: (piece) => startPlacing({ piece }) }); body.append(picker.box);
+    const timer = setInterval(() => { if (!picker.box.isConnected) { clearInterval(timer); picker.stop(); } }, 1000);
   }
 
   /* ---------- the map ---------- */
