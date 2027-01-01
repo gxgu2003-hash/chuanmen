@@ -15,7 +15,7 @@ export function card(p, ...more) { return h('figure', { class: 'pl-card' }, h('i
 
 // What a photo is in the room (room.js draws the picture on it).
 export const FRAME = { w: 0.4, h: 0.48, d: 0.014, pic: 0.35 };
-export const pieceOf = (p) => ({ name: p.text || '拍立得', cat: 'wall', photo: p, model: { dim: [FRAME.w, FRAME.h, FRAME.d], mats: [{ c: '#fbf8f1', r: 0.8 }], parts: [{ g: ['b', FRAME.w, FRAME.h, FRAME.d], at: [0, FRAME.h / 2, 0], m: 0 }] } });
+export const pieceOf = ({ gift, ...p }) => ({ name: p.text || '拍立得', cat: 'wall', photo: p, ...(gift ? { gift } : {}), model: { dim: [FRAME.w, FRAME.h, FRAME.d], mats: [{ c: '#fbf8f1', r: 0.8 }], parts: [{ g: ['b', FRAME.w, FRAME.h, FRAME.d], at: [0, FRAME.h / 2, 0], m: 0 }] } });
 
 // draw(): a fresh picture on the canvas, without the things that are only interface · hang(photo): put it up at home, or null · where(): { scene, place }
 export function createPolaroid({ canvas, draw, sky, where, hang }) {
@@ -69,7 +69,7 @@ export async function showAlbum({ hang = null, pick = null } = {}) {
       h('button', { type: 'button', class: 'pn-link', onclick: async (e) => {
         if (!confirm(T('从相册里删掉这张？删了就找不回来了。摆在家里的不受影响。'))) return;
         e.target.disabled = true; try { const next = (await content.loadAlbum()).filter((x) => x.id !== p.id); await content.saveAlbum(next); list = next; big.remove(); paint(); } catch (err) { console.warn(err); e.target.disabled = false; toast('没删掉，再试一次', 4000); }
-      } }, '删掉这张')]);
+      } }, '删掉这张')], p.gift || null);
   }
 }
 // One photo, large. gift: { from, text, at } when it was a present.

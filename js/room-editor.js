@@ -25,7 +25,7 @@ import { createHandles } from './handles.js';
 import { tipBox } from './tips.js';
 import { WEEK } from './content.js';
 import { createLibraryView } from './library-view.js';
-import { wallItem, openingItem, areaItem } from './library.js';
+import { wallItem, openingItem, areaItem, wordsOf } from './library.js';
 import { leftText } from './bin.js';
 import { describe, carryOut, shapesOf } from './adjust.js';
 import { FLOORS, MAX_AREAS, moveAreas, cleanAreas, groundOf } from './floor-areas.js';
@@ -793,7 +793,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
   function addOwn({ name, cat, model, photo: shot, gift, deco }) {
     const id = newId(area.id === 'home' ? 'add' : area.id + '-add'), [x, y, z] = plan.put;
     if (cat === 'wall' && plan.fixed) cat = 'top';
-    change(() => { const o = own(); (o.added = o.added || []).push({ id, kind: 'own', name, cat, model, ...(shot ? { photo: shot } : {}), ...(gift ? { gift } : {}), ...(deco ? { deco: true } : {}), x, y, z, r: 0 }); });
+    change(() => { const o = own(); (o.added = o.added || []).push({ id, kind: 'own', name, cat, model, ...(shot ? { photo: shot } : {}), ...(gift ? { gift } : {}), ...(deco ? { deco: true } : {}), x, y, z, r: 0 }); const words = shot ? null : wordsOf(name, gift); if (words) draft.content = { ...draft.content, [id]: words }; });
     setPlace(itemOf(id), cat, true);
     select({ type: 'item', id }, true);
     toast(shot || gift ? '摆好了，按住它可以拖到别处，记得点保存' : '做好了，按住它拖到你要的地方', 4000);

@@ -9,7 +9,7 @@ export const ACTS = [['knead', '捏一捏'], ['shake', '摇酒壶'], ['pour', '�
 export const isAct = (id) => id === 'fold' || ACTS.some(([a]) => a === id); // fold: paper, at the New Year stalls
 // What I am holding, kept in this browser, so it comes along to the next place: { thing, kept } or null. kept: it is only a copy of something I have
 export const handKey = (me) => 'xw-hand:' + me;
-export function inHand(me) { try { const was = JSON.parse(localStorage.getItem(handKey(me))), t = was && cleanGift({ data: was.thing || was })?.thing; return t ? { thing: t, kept: !!was.kept } : null; } catch { return null; } }
+export function inHand(me) { try { const was = JSON.parse(localStorage.getItem(handKey(me))), t = was && cleanGift({ data: was.thing || was })?.thing; return t ? { thing: t, kept: !!was.lib, loose: !!(was.loose || was.kept), ...(was.id ? { id: String(was.id) } : {}) } : null; } catch { return null; } }
 const sway = (t, k, by) => Math.sin(t * k) * by;
 // → { group, step(t, armL, armR) }; the group hangs on the upper body, whose front is +z
 export function buildAct(id) {

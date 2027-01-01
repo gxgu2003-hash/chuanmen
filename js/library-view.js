@@ -8,6 +8,7 @@ import { leftText } from './bin.js';
 import { drawPiece } from './room.js';
 import { SOFT, HARD, MAX_CATS, isHard, groupOf, storing, withRiders, allOf, takeOut, objectIn, libObject, canStore } from './library.js';
 
+const own = (s) => { const e = document.createElement('span'); e.textContent = s; return e; };
 // store: { load(), change(fn), written(), places(): [{ id, name }], room(id) → { place, area, room, layout, house }, here(): the place on show }
 // ed: what the editor lends (room-editor.js: libraryKit)
 export function createLibraryView(store, ed) {
@@ -65,7 +66,7 @@ export function createLibraryView(store, ed) {
   const edit = (id, more) => keep((l) => { const x = l.items.find((y) => y.id === id); if (x) Object.assign(x, more); });
   function one(x) {
     const all = [...(isHard(x) ? [] : SOFT.map(([k]) => [k, names()[k]])), ...(isHard(x) ? [[x.cat, names()[x.cat]]] : []), ...lib.cats.map((c) => [c.id, c.name])], n = countOf(x), back = () => { opened = ''; ed.paint(); };
-    return [h('div', { class: 're-title' }, btn('‹ 我的库', back), h('b', {}, nameOf(x))), h('div', { class: 're-lib-one' }, pic(x)),
+    return [h('div', { class: 're-title' }, btn('‹ 我的库', back), h('b', {}, nameOf(x))), h('div', { class: 're-lib-one' }, pic(x)), x.opens?.hint ? h('p', { class: 're-hint' }, own(x.opens.hint)) : null,
       n ? h('p', { class: 're-hint' }, T`里面写了 ${n} 篇，跟着它走。在库里的时候只有你能看到。`) : null,
       h('div', { class: 're-content' }, text(nameOf(x), '名字', 24, (v) => edit(x.id, { name: v, piece: { ...x.piece, ...(x.piece.name ? { name: v } : {}) }, ...(x.opens ? { opens: { ...x.opens, name: v } } : {}) }))),
       h('h4', { class: 're-h' }, '放在哪一类'), chips(all, groupOf(lib, x), (id) => edit(x.id, { group: lib.cats.some((c) => c.id === id) ? id : undefined, ...(SOFT.some(([k]) => k === id) && !['pet', id].includes(x.cat) && id !== 'pet' ? { cat: id } : {}) })),

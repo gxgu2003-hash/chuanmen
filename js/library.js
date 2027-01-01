@@ -18,9 +18,12 @@ const KNOWN = [...SOFT, ...HARD].map((x) => x[0]);
 export const isHard = (x) => HARD.some(([k]) => k === x.cat);
 export const objectIn = (place, id) => (['home', 'garden', 'studio', 'office', ''].includes(place) ? '' : place + ':') + id; // the name content.js saves it under
 export const libObject = (id) => `${LIB}:item-${id}`;
+// The card somebody wrote to a present becomes its description, which its owner may change or empty like any other (an entry of layout.content).
+export const wordsOf = (name, gift) => (gift?.text ? { open: true, name: String(name || '').slice(0, 24), hint: `${gift.from ? gift.from + '：' : ''}${gift.text}`.slice(0, 200) } : null);
+const withWords = (x) => { const opens = x.opens ? null : wordsOf(x.name, x.piece.gift); return opens ? { ...x, opens } : x; };
 export function cleanLibrary(d) {
   const cats = (Array.isArray(d?.cats) ? d.cats : []).filter((c) => /^[\w-]{1,24}$/.test(c?.id)).slice(0, MAX_CATS).map((c) => ({ id: c.id, name: String(c.name || '分类').slice(0, 12) })), met = new Set();
-  return { items: (Array.isArray(d?.items) ? d.items : []).filter((x) => /^[\w-]{1,40}$/.test(x?.id) && KNOWN.includes(x?.cat) && x.piece && !met.has(x.id) && met.add(x.id)).slice(0, MAX_LIB), cats,
+  return { items: (Array.isArray(d?.items) ? d.items : []).filter((x) => /^[\w-]{1,40}$/.test(x?.id) && KNOWN.includes(x?.cat) && x.piece && !met.has(x.id) && met.add(x.id)).slice(0, MAX_LIB).map(withWords), cats,
     names: Object.fromEntries(Object.entries(d?.names || {}).filter(([k, v]) => KNOWN.includes(k) && typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 12)])),
     moves: (Array.isArray(d?.moves) ? d.moves : []).filter((m) => Array.isArray(m) && typeof m[0] === 'string' && typeof m[1] === 'string') };
 }
