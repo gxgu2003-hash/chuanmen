@@ -24,6 +24,7 @@ import { loftOf, edgesOf, inRoom } from './loft.js';
 import { FRAME } from './polaroid.js';
 import { group, shadows, bakeStatic } from './kit.js';
 import { cleanMoves, setMoving } from './motion.js';
+import { fxOf, buildFx, dropFx } from './fx.js';
 import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
@@ -234,6 +235,11 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
     }
   }
   // Leaning: around the middle of the piece, and what stands on the floor stays on the floor.
+  function glitter(it, said) { // its effects (fx.js) hang beside its shapes and are stretched and tilted with them
+    const fx = said ? fxOf(said) : [], key = fx.length ? JSON.stringify(fx) : '';
+    if ((it.fxKey || '') !== key) { dropFx(it.fx); it.fx = buildFx(fx); if (it.fx) it.group.add(it.fx); it.fxKey = key; }
+    if (it.fx) { it.fx.position.copy(it.body.position); it.fx.quaternion.copy(it.body.quaternion); it.fx.scale.copy(it.body.scale); }
+  }
   function lean(it, { rx, rz, sx, sy, sz }) {
     const g = it.body;
     if (!rx && !rz) { if (it.leans) { g.rotation.set(0, 0, 0); g.position.set(0, 0, 0); it.leans = false; } return; }
@@ -298,7 +304,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       it.group.rotation.y = p.r;
       it.group.visible = !p.off;
       it.body.scale.set(p.sx, p.sy, p.sz);
-      lean(it, p);
+      lean(it, p); glitter(it, said);
     }
     setInner(layout.inner);
     if (plan.sides) for (const w of walls) { // a wall, a fence, a railing … (own rooms only)
@@ -432,6 +438,7 @@ export function drawPiece(p) {
   else if (isOwn(p)) painter(p.model).parts(g, p.model.parts);
   else if (p.kind === 'copy') { const it = source(p.src)?.items.get(p.of); if (it) copyOf(it, g); }
   else if (KINDS[p.kind]) buildKind(g, p.kind, p.style || KINDS[p.kind].styles[0][0], p.kind === 'loft' ? loftOf(p) : p.params ? cleanParams(p.kind, p.params) : undefined);
+  const fx = buildFx(fxOf(p)); if (fx) g.add(fx);
   g.scale.set(num(p.sx, 1, 0.1, 6), num(p.sy, 1, 0.1, 6), num(p.sz, 1, 0.1, 6));
   return g;
 }

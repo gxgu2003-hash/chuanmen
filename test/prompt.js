@@ -3,7 +3,7 @@
 import { readFileSync } from 'fs';
 const read = (f) => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8'), prompt = read('own-ai.js'), take = read('from-photos.js') + read('starter.js'), editor = read('room-editor.js'), server = readFileSync(new URL('../supabase/functions/read-room/index.ts', import.meta.url), 'utf8'), bad = [];
 // a feature → the words of the prompt that cover it; null: looked at, nothing for the AI in it
-const FEATURES = { together: null, plaza: null, likes: null, design: ['openings', 'inner_walls', 'floor_areas'], library: null, stars: null, words: null, find: null, book: null, swap: null, scenery: ['flats', 'pieces', 'near', 'turned', 'back'], map: null, loft: ['lofts', 'stairs', '"up"'] };
+const FEATURES = { together: null, plaza: null, likes: null, deco: null, design: ['openings', 'inner_walls', 'floor_areas'], library: null, stars: null, words: null, find: null, book: null, swap: null, scenery: ['flats', 'pieces', 'near', 'turned', 'back'], map: null, loft: ['lofts', 'stairs', '"up"'] };
 // a part of a layout that 编辑房间 writes → the same
 const PARTS = { added: ['items'], items: ['items'], openings: ['openings'], inner: ['inner_walls'], floors: ['floor_areas'], look: ['wall_color', '"floor"'], size: ['"w"', '"l"', '"h"'], sides: ['sides'], around: ['around'], content: null, pets: null, lib: null, visible: null, garden: null, studio: null, office: null };
 const LISTS = ['WINDOW_STYLES', 'DOOR_STYLES', 'SIDE_STYLES', 'AROUND', 'FLOORS', 'WAYS', 'KINDS.loft.styles'];
@@ -17,4 +17,6 @@ const idsOf = (file, name) => { const src = read(file), i = src.indexOf(name), e
 for (const [name, list] of [['WINDOWS', idsOf('walls.js', 'WINDOW_STYLES =')], ['DOORS', idsOf('walls.js', 'DOOR_STYLES =')], ['SIDES', idsOf('walls.js', 'SIDE_STYLES =')], ['AROUND', idsOf('surroundings.js', 'AROUND =')], ['GROUNDS', idsOf('floor-areas.js', 'FLOORS =')]]) {
   const own = JSON.parse(server.match(new RegExp(`\\b${name} = (\\[[^\\]]*\\])`))[1]); if (!list.length || [...own].sort().join() !== [...list].sort().join()) bad.push(`${name} in read-room: ${own} · on the page: ${list}`);
 }
+// effects (fx.js): only the prompt knows them; what our own AI makes gets its effects by hand in 编辑房间
+for (const id of idsOf('fx.js', 'FX =')) if (!prompt.includes(`"${id}" (`) && !prompt.includes(`"${id}" (`.trim())) bad.push(`the prompt does not say the effect ${id}`);
 console.log(bad.length ? bad.join('\n') : 'the prompt knows everything that can be built'); process.exit(bad.length ? 1 : 0);
