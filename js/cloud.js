@@ -125,6 +125,8 @@ export async function tapsReport() { return ok(await sb.rpc('taps_report')); }
 export async function setAiCap(p, dollars) { return Number(ok(await sb.rpc('set_ai_cap', { p, dollars }))); }
 export async function setFeature(f, on) { setLive(ok(await sb.rpc('set_feature', { f, live: on }))); } // the admin publishes one thing (features.js), or takes it back
 export async function plaza(f, args) { return ok(await sb.rpc('plaza_' + f, args)); } // the plaza (schema.sql: plaza_…)
+export async function likesOf(items, plaza) { return ok(await sb.rpc('likes_of', { w: plaza ? null : here.id, items })) || {}; } // likes.js
+export async function likeIt(i, yes, plaza) { return ok(await sb.rpc('like_it', { w: plaza ? null : here.id, i, yes })); }
 export async function eventCard(c) { return ok(await sb.rpc('event_card', { c })); }
 export async function setMemberInvites(n) { return ok(await sb.rpc('set_member_invites', { n })); }
 
@@ -312,7 +314,7 @@ function refreshNotes() {
 export async function loadNotes() {
   await refreshNotes();
   // looking at my own house as a visitor: only what a visitor would see
-  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published || /^(post|note)\|/.test(n.scene || '')) : cache.notes;
+  return loggedInAsOwner() && !isOwner() ? cache.notes.filter((n) => n.published || /^(post|note|thing|photo)\|/.test(n.scene || '')) : cache.notes;
 }
 export const notesCache = () => cache.notes;
 export async function submitNote(n) {
@@ -327,7 +329,7 @@ export async function patchNote(id, patch) {
 }
 // Messages: what others left in my house, and answers to what I left anywhere (schema.sql: inbox). seen: up to when I have looked.
 const mySeen = async () => ok(await sb.from('site').select('data').eq('world', mine.world).eq('id', 'inbox').maybeSingle())?.data?.seen || '';
-export async function inbox() { const [list, seen] = await Promise.all([sb.rpc('inbox').then(ok), mySeen()]); return { list: list || [], seen }; }
+export async function inbox() { const [list, news, seen] = await Promise.all([sb.rpc('inbox').then(ok), sb.rpc('news_mine').then((r) => r.data || []), mySeen()]); return { list: [...(list || []), ...news].sort((a, b) => (a.at < b.at ? 1 : -1)), seen }; }
 export async function inboxSeen(at) { await write('site', [{ id: 'inbox', data: { seen: at } }]); }
 export async function deleteNote(id) { ok(await sb.from('notes').delete().eq('id', id)); await refreshNotes(); changed('xw-notes'); }
 

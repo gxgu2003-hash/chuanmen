@@ -86,3 +86,12 @@ button.ib-row:hover { border-color: var(--ink); }
 .fb-row p { margin: 0; overflow-wrap: anywhere; }
 .fb-row small { color: var(--muted); }
 .fb-row .fb-answer { margin: 4px 0; padding-left: 10px; border-left: 3px solid var(--accent); }
+
+/* 点赞 (js/likes.js) */
+.lk-row { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; } .lk-row[hidden], .lk-count[hidden] { display: none; }
+.lk { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: 600 14px var(--font-body); cursor: pointer; white-space: nowrap; }
+.lk i { font-style: normal; font-size: 18px; line-height: 1; } .lk.on, .lk.on i { color: #c8405a; } .lk.on { border-color: currentColor; } .lk:active i { transform: scale(1.25); }
+.lk-small .lk { min-height: 32px; min-width: 32px; padding: 0 4px 0 0; border: 0; font-size: 12px; font-weight: 400; color: var(--muted); } .lk-small .lk i { font-size: 15px; } .lk-small .lk.on { color: #c8405a; }
+.lk-who { min-width: 0; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.lk-count { color: #c8405a; font-size: 12px; } .tk > .lk-row { margin-bottom: 12px; } .post-page > .lk-row { margin: 4px 0 14px; } .post-page > .lk-row[hidden] { display: none; }
+.pl-said { margin-top: 16px; } .pl-said .cm { margin-top: 12px; }

@@ -227,6 +227,71 @@ language sql stable security definer set search_path = '' as $$
     and (author = auth.uid() or (published and (scene is null or public.scene_open(w, scene)))))
 $$;
 
+-- ---------- likes ----------
+-- item: 'post|<id>', 'idea|<id>', 'note|<id>' (sticky notes, and every reply and comment, which are notes too), 'thing|<id>', 'photo|<piece>' (a photo on show in the
+-- house, as its piece is called elsewhere: 'item-…' or '<scene>:item-…'); in the plaza, without a house: 'card|<id>', 'line|<id>', 'offer|<id>'. One for each person.
+create table if not exists public.likes (
+  world uuid references public.worlds (id) on delete cascade, item text not null check (char_length(item) between 3 and 200),
+  member uuid not null references public.members (user_id) on delete cascade, created_at timestamptz not null default now());
+create unique index if not exists likes_once on public.likes (item, member, coalesce(world, '00000000-0000-0000-0000-000000000000'::uuid));
+create index if not exists likes_member on public.likes (member, created_at);
+alter table public.likes enable row level security; revoke all on public.likes from anon, authenticated; -- only through the functions
+-- May whoever asks see it? Then they may like it and read what is written under it.
+create or replace function public.item_open(w uuid, i text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare k text := split_part(i, '|', 1); ref text := split_part(i, '|', 2); me uuid := auth.uid(); own boolean; n public.notes; s text; pid text;
+begin
+  if w is null then
+    if not public.in_plaza() then return false; end if;
+    if k = 'card' then return exists (select 1 from public.plaza_things t where t.id::text = ref and public.plaza_open(t) and not public.plaza_apart(t.member, me)); end if;
+    if k = 'line' then return exists (select 1 from public.plaza_lines l join public.plaza_things t on t.id = l.thing where l.id::text = ref and public.plaza_open(t) and not public.plaza_apart(t.member, me) and not public.plaza_apart(l.member, me)); end if;
+    return k = 'offer' and exists (select 1 from public.plaza_offers o join public.plaza_people p on p.member = o.member and not p.barred where o.id::text = ref and o.gone_at is null and not public.plaza_apart(o.member, me));
+  end if;
+  own := exists (select 1 from public.worlds where id = w and owner = me);
+  if k = 'post' then return public.post_open(w, ref) or (own and exists (select 1 from public.posts where world = w and id = ref)); end if;
+  if k = 'idea' then return exists (select 1 from public.ideas where world = w and id = ref) and (own or public.scene_open(w, 'home')); end if;
+  if k = 'thing' then return exists (select 1 from public.things where world = w and id = ref and (own or (data -> 'hidden' is distinct from 'true'::jsonb and public.thing_open(w, parent)))); end if;
+  if k = 'photo' then
+    if ref !~ '^([a-z0-9]{4,16}:)?item-' then return false; end if;
+    s := case when ref like '%:%' then 'room:' || split_part(ref, ':', 1) else 'room' end; pid := regexp_replace(ref, '^([a-z0-9]{4,16}:)?item-', '');
+    return (own or public.object_open(w, ref)) and exists (select 1 from public.site t, lateral (values (t.data -> 'added'), (t.data -> 'garden' -> 'added'), (t.data -> 'studio' -> 'added'), (t.data -> 'office' -> 'added')) a (list),
+      lateral jsonb_array_elements(case when jsonb_typeof(a.list) = 'array' then a.list else '[]' end) e where t.world = w and t.id = s and e ->> 'id' = pid and jsonb_typeof(e -> 'photo') = 'object');
+  end if;
+  if k <> 'note' then return false; end if;
+  select * into n from public.notes where world = w and id = ref;
+  if n.id is null then return false; end if;
+  if own or n.author = me then return true; end if;
+  if coalesce(n.scene, '') not like '%|%' then return n.published and (n.scene is null or public.scene_open(w, n.scene)); end if;
+  if n.scene like 'idea|%' then return n.published; end if;
+  if n.scene like 'note|%' then return public.note_open(w, split_part(n.scene, '|', 2)); end if;
+  return public.item_open(w, split_part(n.scene, '|', 1) || '|' || split_part(n.scene, '|', 2)); -- under a post, a thing, a photo
+end $$;
+-- { item: { n, me, who: the newest names, for members } } for those that have any; items one may not see are left out.
+create or replace function public.likes_of(w uuid, items text[]) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin return (select coalesce(jsonb_object_agg(x.item, x.v), '{}') from (
+    select l.item, jsonb_build_object('n', count(*), 'me', coalesce(bool_or(l.member = auth.uid()), false), 'who', case when public.is_member() then to_jsonb((array_agg(m.name order by l.created_at desc))[1:5]) else '[]'::jsonb end) as v
+    from public.likes l join public.members m on m.user_id = l.member
+    where l.world is not distinct from w and l.item = any (items[1:300]) and (w is not null or not public.plaza_apart(l.member, auth.uid())) group by l.item) x
+  where public.item_open(w, x.item));
+end $$;
+create or replace function public.like_it(w uuid, i text, yes boolean) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.is_member() then raise exception 'members only'; end if;
+  if yes then
+    if not public.item_open(w, i) or i !~ '^[a-z]+\|[^|]+$' then raise exception 'not_allowed'; end if;
+    if (select count(*) from public.likes where member = auth.uid() and created_at > now() - interval '1 hour') >= 300 then raise exception 'too_many'; end if;
+    insert into public.likes (world, item, member) values (w, i, auth.uid()) on conflict do nothing;
+  else delete from public.likes where world is not distinct from w and item = i and member = auth.uid(); end if;
+  return coalesce(public.likes_of(w, array[i]) -> i, '{"n": 0, "me": false, "who": []}');
+end $$;
+-- What is gone for good takes its likes along.
+create or replace function public.likes_gone() returns trigger
+language plpgsql security definer set search_path = '' as $$ begin delete from public.likes where item = tg_argv[0] || '|' || old.id::text; return null; end $$;
+drop trigger if exists likes_gone on public.notes;
+create trigger likes_gone after delete on public.notes for each row execute function public.likes_gone('note');
+
 -- ---------- calendar ----------
 create table if not exists public.availability (
   world uuid not null references public.worlds (id) on delete cascade, slot text not null check (char_length(slot) <= 20), primary key (world, slot));
@@ -386,7 +451,7 @@ language sql stable security invoker set search_path = '' as $$
     from me, public.notes n join public.worlds w on w.id = n.world join public.members a on a.user_id = n.author join public.members o on o.user_id = w.owner
     where n.author <> me.id and (w.owner = me.id or exists (select 1 from public.notes m where m.author = me.id and m.world = n.world and m.created_at < n.created_at and (
       n.scene = 'note|' || m.id or (n.scene like 'note|%' and m.scene = n.scene)
-      or (split_part(n.scene, '|', 1) in ('post', 'idea') and m.scene like split_part(n.scene, '|', 1) || '|%' and split_part(m.scene, '|', 2) = split_part(n.scene, '|', 2)
+      or (split_part(n.scene, '|', 1) in ('post', 'idea', 'thing', 'photo') and m.scene like split_part(n.scene, '|', 1) || '|%' and split_part(m.scene, '|', 2) = split_part(n.scene, '|', 2)
         and (n.author = w.owner or split_part(n.scene, '|', 3) in (m.id, nullif(split_part(m.scene, '|', 3), '')))))))
     union all
     select b.id, 'booking', b.world, w.owner = me.id, o.name, case when w.owner = me.id then b.name else o.name end, case when w.owner = me.id then b.topic else b.answer end,
@@ -403,13 +468,14 @@ language sql stable security invoker set search_path = '' as $$
     where (f.author <> me.id and public.is_admin()) or (f.author = me.id and f.answered_at is not null)
     order by at desc limit 200)
   select coalesce(jsonb_agg(to_jsonb(s) || jsonb_build_object(
-    'object', p.data ->> 'object', 'gone', s.kind = 'post' and p.id is null or s.kind = 'idea' and i.id is null,
-    'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', q.text, b.text), 80)) order by s.at desc), '[]')
+    'object', p.data ->> 'object', 'gone', s.kind = 'post' and p.id is null or s.kind = 'idea' and i.id is null or s.kind = 'thing' and g.id is null,
+    'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', q.text, b.text, g.data ->> 'name'), 80)) order by s.at desc), '[]')
   from said s
     left join public.posts p on s.kind = 'post' and p.world = s.world and p.id = s.ref
     left join public.ideas i on s.kind = 'idea' and i.world = s.world and i.id = s.ref
     left join public.notes q on s.kind = 'note' and q.world = s.world and q.id = s.ref
     left join public.feedback b on s.kind = 'feedback' and b.id::text = s.ref
+    left join public.things g on s.kind = 'thing' and g.world = s.world and g.id = s.ref
   where public.is_member()
 $$;
 
@@ -480,7 +546,8 @@ create policy "read" on public.notes for select to authenticated
     or (published and public.is_member() and scene not like 'post|%' and scene not like 'note|%' and (scene like 'idea|%' or public.scene_open(world, scene)))
     or (published and public.is_member() and scene is null)
     or (scene like 'note|%' and public.is_member() and public.note_open(world, split_part(scene, '|', 2)))
-    or (scene like 'post|%' and public.is_member() and public.post_open(world, split_part(scene, '|', 2))));
+    or (scene like 'post|%' and public.is_member() and public.post_open(world, split_part(scene, '|', 2)))
+    or (scene ~ '^(thing|photo)[|]' and public.is_member() and public.item_open(world, split_part(scene, '|', 1) || '|' || split_part(scene, '|', 2))));
 drop policy if exists "add" on public.notes;
 create policy "add" on public.notes for insert to authenticated with check (public.is_member() and author = auth.uid());
 drop policy if exists "manage" on public.notes;
@@ -551,7 +618,7 @@ language sql stable security definer set search_path = '' as $$
     'site', (select coalesce(jsonb_object_agg(s.id, s.data), '{}') from public.site s where s.world = h.id and public.site_open(h.id, s.id)
       and (s.id in ('site', 'scenes', 'room', 'room-open', 'house') or s.id like 'room:%' or s.id like 'house:%')),
     'comments', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'text', n.text, 'scene', n.scene, 'author', a.name, 'byOwner', n.author = h.owner, 'created_at', n.created_at) order by n.created_at), '[]')
-      from public.notes n join public.members a on a.user_id = n.author where n.world = h.id and n.scene like 'post|%' and public.post_open(h.id, split_part(n.scene, '|', 2))),
+      from public.notes n join public.members a on a.user_id = n.author where n.world = h.id and n.scene ~ '^(post|thing|photo)[|]' and public.item_open(h.id, split_part(n.scene, '|', 1) || '|' || split_part(n.scene, '|', 2))),
     'avail', (select coalesce(jsonb_agg(v.slot), '[]') from public.availability v where v.world = h.id and public.calendar_open(h.id)),
     'taken', (select coalesce(jsonb_agg(b.slot), '[]') from public.bookings b where b.world = h.id and b.status <> 'declined' and public.calendar_open(h.id)),
     'counters', (select coalesce(jsonb_object_agg(c.key, c.value), '{}') from public.counters c where c.world = h.id))
@@ -798,7 +865,7 @@ create table if not exists public.plaza_things (
 create index if not exists plaza_things_member on public.plaza_things (member);
 alter table public.plaza_things drop constraint if exists plaza_things_place_check;
 alter table public.plaza_things add constraint plaza_things_place_check check (place in ('square', 'give', 'center', 'tree'));
--- What anybody writes on a board somebody put up (kind 'board').
+-- What anybody writes on a board somebody put up (kind 'board'), and comments under everything else that is put up.
 create table if not exists public.plaza_lines (id uuid primary key default gen_random_uuid(), thing uuid not null references public.plaza_things (id) on delete cascade,
   member uuid not null references public.members (user_id) on delete cascade, body text not null check (char_length(btrim(body)) between 1 and 200), created_at timestamptz not null default now());
 create index if not exists plaza_lines_thing on public.plaza_lines (thing);
@@ -879,7 +946,7 @@ begin
     'barred', (select coalesce(jsonb_agg(member), '[]') from public.plaza_people where barred and public.is_admin()),
     'things', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'by', t.member, 'place', t.place, 'x', t.x, 'z', t.z, 'r', t.r, 'piece', t.piece, 'kind', t.kind, 'title', t.title, 'text', t.body, 'link', t.link, 'at', t.created_at, 'until', t.until,
         'gone', t.gone_at is not null, 'old', t.gone_at is null and t.until is not null and t.until < now(),
-        'lines', case when t.kind = 'board' then (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'by', l.member, 'text', l.body, 'at', l.created_at) order by l.created_at), '[]') from public.plaza_lines l where l.thing = t.id and not public.plaza_apart(l.member, me)) end,
+        'lines', (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'by', l.member, 'text', l.body, 'at', l.created_at) order by l.created_at), '[]') from public.plaza_lines l where l.thing = t.id and not public.plaza_apart(l.member, me)),
         'event', (select jsonb_build_object('starts', public.plaza_next(e.starts, e.tz, e.weekly), 'weekly', e.weekly, 'left', e.uses_left,
             'code', case when t.member = me or exists (select 1 from public.plaza_goers g where g.event = e.thing and g.member = me and not g.out) then e.code end,
             'going', (select coalesce(jsonb_agg(g.member order by g.since), '[]') from public.plaza_goers g where g.event = e.thing and not g.out and not public.plaza_apart(g.member, me)),
@@ -932,7 +999,7 @@ language plpgsql security definer set search_path = '' as $$
 declare own uuid;
 begin
   if not public.in_plaza() then raise exception 'not_in'; end if;
-  select member into own from public.plaza_things where id = i and kind = 'board' and gone_at is null;
+  select member into own from public.plaza_things where id = i and gone_at is null;
   if own is null or public.plaza_apart(own, auth.uid()) then raise exception 'not_allowed'; end if;
   if (select count(*) from public.plaza_lines where member = auth.uid() and created_at > now() - interval '1 hour') >= 20 or (select count(*) from public.plaza_lines where thing = i) >= 200 then raise exception 'too_many'; end if;
   insert into public.plaza_lines (thing, member, body) values (i, auth.uid(), btrim(t));
@@ -1096,6 +1163,45 @@ revoke execute on function public.plaza_me(), public.plaza_enter(boolean), publi
   public.plaza_say(uuid, text, uuid), public.plaza_talks_mine(), public.plaza_seen(uuid), public.plaza_block(uuid, boolean), public.plaza_report(uuid, text, uuid, boolean), public.plaza_bar(uuid, boolean) from public, anon;
 grant execute on function public.plaza_me(), public.plaza_enter(boolean), public.plaza_all(), public.plaza_put(jsonb), public.plaza_gone(uuid, boolean), public.plaza_line(uuid, text), public.plaza_line_drop(uuid),
   public.plaza_say(uuid, text, uuid), public.plaza_talks_mine(), public.plaza_seen(uuid), public.plaza_block(uuid, boolean), public.plaza_report(uuid, text, uuid, boolean), public.plaza_bar(uuid, boolean) to authenticated;
+
+-- ---------- news about what I put up: who liked it, and comments in the plaza (js/inbox.js, next to inbox()) ----------
+create or replace function public.news_mine() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with me as (select auth.uid() as id where public.is_member()),
+  liked as (
+    select l.world, l.item, split_part(l.item, '|', 1) as k, split_part(l.item, '|', 2) as r, count(*) as n, max(l.created_at) as at, to_jsonb((array_agg(m.name order by l.created_at desc))[1:3]) as who
+    from me, public.likes l join public.members m on m.user_id = l.member where l.member <> me.id and l.created_at > now() - interval '60 days' and (l.world is not null or not public.plaza_apart(l.member, me.id))
+      and (exists (select 1 from public.worlds w where w.id = l.world and w.owner = me.id and l.item not like 'note|%')
+        or exists (select 1 from public.notes x where x.world = l.world and l.item = 'note|' || x.id and x.author = me.id)
+        or (l.world is null and (exists (select 1 from public.plaza_things x where l.item = 'card|' || x.id and x.member = me.id) or exists (select 1 from public.plaza_lines x where l.item = 'line|' || x.id and x.member = me.id)
+          or exists (select 1 from public.plaza_offers x where l.item = 'offer|' || x.id and x.member = me.id))))
+    group by l.world, l.item order by at desc limit 60),
+  said as (
+    select jsonb_build_object('id', concat('like|', l.world, '|', l.item), 'kind', 'like', 'world', l.world, 'here', true, 'who', l.who, 'n', l.n, 'at', l.at, 'item', l.item, 'scene', n.scene, 'object', coalesce(p.data ->> 'object', q.data ->> 'object'),
+      'card', case l.k when 'card' then l.r when 'line' then c.thing::text end, 'answered', true, 'gone', case l.k when 'post' then p.id is null when 'idea' then i.id is null when 'thing' then t.id is null when 'card' then y.id is null or y.gone_at is not null else false end,
+      'about', left(coalesce(nullif(p.data ->> 'title', ''), p.data ->> 'text', p.data ->> 'summary', i.data ->> 'text', t.data ->> 'name', n.text, nullif(y.title, ''), nullif(y.body, ''), y.piece ->> 'name', c.body, o.name), 80)) as v, l.at
+    from liked l left join public.posts p on l.k = 'post' and p.world = l.world and p.id = l.r left join public.ideas i on l.k = 'idea' and i.world = l.world and i.id = l.r
+      left join public.things t on l.k = 'thing' and t.world = l.world and t.id = l.r left join public.notes n on l.k = 'note' and n.world = l.world and n.id = l.r
+      left join public.posts q on n.scene like 'post|%' and q.world = l.world and q.id = split_part(n.scene, '|', 2) left join public.plaza_things y on l.k = 'card' and y.id::text = l.r
+      left join public.plaza_lines c on l.k = 'line' and c.id::text = l.r left join public.plaza_offers o on l.k = 'offer' and o.id::text = l.r
+    union all
+    select v, at from (select jsonb_build_object('id', 'line|' || l.id, 'kind', 'line', 'here', t.member = me.id, 'who', m.name, 'text', l.body, 'at', l.created_at, 'card', t.id, 'answered', true, 'gone', false,
+      'about', left(coalesce(nullif(t.title, ''), nullif(t.body, ''), t.piece ->> 'name'), 80)) as v, l.created_at as at
+      from me, public.plaza_lines l join public.plaza_things t on t.id = l.thing join public.members m on m.user_id = l.member
+      where public.in_plaza() and l.member <> me.id and public.plaza_open(t) and not public.plaza_apart(l.member, me.id) and not public.plaza_apart(t.member, me.id)
+        and (t.member = me.id or (t.kind is distinct from 'board' and exists (select 1 from public.plaza_lines e where e.thing = t.id and e.member = me.id and e.created_at < l.created_at)))
+      order by l.created_at desc limit 60) z)
+  select coalesce(jsonb_agg(v order by at desc), '[]') from said
+$$;
+revoke execute on function public.news_mine(), public.item_open(uuid, text), public.likes_of(uuid, text[]), public.like_it(uuid, text, boolean), public.likes_gone() from public, anon, authenticated;
+grant execute on function public.news_mine(), public.item_open(uuid, text), public.like_it(uuid, text, boolean) to authenticated;
+grant execute on function public.likes_of(uuid, text[]) to anon, authenticated; -- visitors see how many, not who
+drop trigger if exists likes_gone on public.plaza_things;
+create trigger likes_gone after delete on public.plaza_things for each row execute function public.likes_gone('card');
+drop trigger if exists likes_gone on public.plaza_lines;
+create trigger likes_gone after delete on public.plaza_lines for each row execute function public.likes_gone('line');
+drop trigger if exists likes_gone on public.plaza_offers;
+create trigger likes_gone after delete on public.plaza_offers for each row execute function public.likes_gone('offer');
 
 -- ---------- first invite code ----------
 insert into public.invites (code) select upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))

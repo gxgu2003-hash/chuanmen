@@ -7,6 +7,7 @@ import { h, toast } from './dom.js';
 import { T, L, field, bilingual } from './i18n.js';
 import { askJoin } from './guest.js';
 import { hitReply } from './comments.js';
+import { heart } from './likes.js';
 
 const NAME = 'xw-talk-name'; // the name they signed with last time, on their own device
 const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
@@ -14,7 +15,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleDateString('sv').replace(/-/g
 
 export function ideaTalk(idea) {
   const list = h('div', { class: 'tk-list' });
-  const root = h('div', { class: 'tk' }, list);
+  const root = h('div', { class: 'tk' }, heart('idea|' + idea.id), list);
   const owner = () => content.isOwner();
   let answering = null; // id of the reply whose answer box is open
   let run = 0;
@@ -57,7 +58,7 @@ export function ideaTalk(idea) {
         owner() && !r.byOwner && !content.isAnswered(r, all) ? h('em', { class: 'tk-wait' }, '还没回') : null),
       ...said(r.text),
       mineState ? h('small', {}, L('现在只有你和主人看得到', 'Only you and the owner can see this for now')) : null,
-      h('div', { class: 'tk-acts' },
+      h('div', { class: 'tk-acts' }, heart('note|' + r.id, { small: true }),
         owner() || r.published ? act(L('回复', 'Reply'), async () => { answering = answering === r.id ? null : r.id; }) : null,
         owner() && !r.byOwner ? act(r.published ? '改为不公开' : '公开', () => content.publishReply(r, !r.published)) : null,
         owner() ? act('删除', async () => { if (confirm(T('删除这条回复？'))) await content.deleteReply(r); }, 'del') : null),

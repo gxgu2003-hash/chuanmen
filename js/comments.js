@@ -3,6 +3,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, L, bilingual } from './i18n.js';
 import { askJoin } from './guest.js';
+import { heart } from './likes.js';
 
 const said = (words) => { const p = h('p', {}); p.textContent = words; return [p, bilingual(p, { small: true })]; };
 const when = (iso) => (iso ? new Date(iso).toLocaleDateString('sv').replace(/-/g, '.') : '');
@@ -47,7 +48,7 @@ export function comments(id, on = 'post') {
     return h('div', { class: 'tk-one' + (c.byOwner ? ' me' : '') + (top !== c.id ? ' sub' : ''), 'data-comment': c.id },
       h('div', { class: 'tk-who' }, h('b', {}, c.byOwner ? content.ownerName() || L('主人', 'The owner') : c.author || L('一位访客', 'A visitor')), h('span', {}, when(c.createdAt)), owner() && fresh.has(c.id) ? h('em', {}, '新') : null),
       ...said(c.text),
-      h('div', { class: 'tk-acts' },
+      h('div', { class: 'tk-acts' }, heart('note|' + c.id, { small: true }),
         content.isGuest() ? null : h('button', { type: 'button', class: 'tk-act', onclick: () => { answering = answering === c.id ? null : c.id; paint(true); } }, L('回复', 'Reply')),
         owner() || c.mine ? del : null),
       answering === c.id ? box(top, () => { answering = null; }) : null);
