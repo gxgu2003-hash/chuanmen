@@ -44,8 +44,8 @@ export const small = async (src, side = 640, most = Infinity) => { // the photo 
 };
 
 /* ---------------- giving ---------------- */
-// world: whose door, when it is not the house I am in · hand: what I am holding (plaza-hand.js), now: give that one · here: they can unwrap it at once
-export function showGive({ name, world = '', hand = null, now = false, here = false, onSent = null }) {
+// unbuilt: they have no house yet (presents.js) · world: whose door, when it is not the house I am in · hand: what I am holding (plaza-hand.js), now: give that one · here: they can unwrap it at once
+export function showGive({ name, world = '', hand = null, now = false, here = false, unbuilt = false, onSent = null }) {
   const pics = pictures(), body = h('div', { class: 'dy-body gf-body' }), box = modal(h('h3', {}, T`送给${name}`), body);
   box.querySelector('.lg-card').classList.add('dy');
   new MutationObserver((_, o) => { if (!box.isConnected) { o.disconnect(); pics.stop(); } }).observe(document.body, { childList: true });
@@ -81,7 +81,7 @@ export function showGive({ name, world = '', hand = null, now = false, here = fa
       send.disabled = true;
       try {
         const data = x.photo ? { photo: { ...x.photo, src: await small(x.photo.src) } } : { name: x.name, cat: x.cat, model: x.model };
-        await (world ? content.giveTo(world, data, line.value.trim()) : content.give(data, line.value.trim())); box.remove(); toast(here ? T`送到了，${name}现在就能拆开` : T`送出去了，礼物盒放在${name}的家门口`, 5000); onSent?.(x);
+        await (world ? content.giveTo(world, data, line.value.trim()) : content.give(data, line.value.trim())); box.remove(); toast(here ? T`送到了，${name}现在就能拆开` : unbuilt ? T`送出去了，${name}打开串门就能拆，收进自己的库里` : T`送出去了，礼物盒放在${name}的家门口`, 5000); onSent?.(x);
       } catch (e) { console.warn(e); send.disabled = false; toast(/too_many/.test(e.message) ? '今天送得够多了，明天再送' : /door_full/.test(e.message) ? 'TA 门口的礼物已经堆满了，等 TA 拆几个再送' : '没送出去，再点一次试试', 5000); }
     } }, '包好送出');
     body.replaceChildren(back(), h('div', { class: 'gf-pick' }, x.photo ? card(x.photo) : h('img', { src: pics.of(x.model), alt: '' }), x.photo ? null : h('b', {}, text(x.name))), line, h('div', { class: 'gate-form' }, send));

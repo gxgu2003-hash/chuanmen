@@ -11,6 +11,7 @@ import { createSceneBar } from './scenes.js';
 import { createHere } from './here.js';
 import { goLive } from './live.js';
 import { mountFrame } from './page-frame.js';
+import { isOn } from './features.js';
 
 const $ = (s) => document.querySelector(s);
 const leave = (url) => { $('#loading').classList.remove('done'); location.href = url; };
@@ -40,7 +41,7 @@ export async function showPage({ house, scenes }) {
 
   const cap = content.guestsIn(scenes || {}, id), shut = !!scenes?.hidden.includes(id);
   let line = null;
-  const here = createHere({ cap, shut, inPage: true, say: (text) => line.say(text) });
+  const here = createHere({ cap, shut, inPage: true, say: (text, photo) => line.say(text, photo) });
   line = goLive({ place: id, shut, cap, look: await content.myLook().catch(() => null), on: { known: new Map(),
     people(list) {
       const now = new Map(list.map((p) => [p.key, p]));
@@ -48,6 +49,7 @@ export async function showPage({ house, scenes }) {
       for (const [k, p] of this.known) if (!now.has(k)) here.gone(p.name);
       this.known = now; here.people(list, list.find((p) => p.me));
     }, said: here.said, moved() {}, wave() {} } });
+  if (mine && content.isOwner() && isOn('nohouse')) { const box = h('div', { class: 'gf-page', hidden: true }); document.body.append(box); import('./presents.js').then((m) => m.giftCorner(box, { lib: false })).catch((e) => console.warn(e)); }
   if (sessionStorage.getItem('cm-new')) { sessionStorage.removeItem('cm-new'); toast('放进来了。点下面场景名字旁的 ⋯ 可以改名字、换版本、设私密', 7000); }
   window.__pg = { frame, line };
 }
