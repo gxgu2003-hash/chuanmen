@@ -9,9 +9,10 @@ import { readThing, MAX_THING_PHOTOS } from './from-photos.js';
 import { ownAi, ownLast } from './own-ai.js';
 import { forPlaza, createPicker } from './plaza-pick.js';
 
-const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
+const YUM = ['好吃！', '真香', '还想再来一口', '吃饱了一点']; const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
 // folk: people.js · cards: plaza-cards.js · name(u) · place(piece, then): choose a spot · worldOf(u): the id of their house or ''
 // served(u): what somebody ordered is theirs now (plaza-stall.js)
+const TOYS = new Set(['灯笼', '千纸鹤', '许愿牌', '仙女棒', '气球'].flatMap((n) => [n, T(n)])); // nobody eats these
 export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape }) {
   const KEEP = handKey(me), row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
   let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already }
@@ -19,14 +20,14 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   const btn = (label, fn, main) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : ''), onclick: fn }, label);
   function sync() {
     try { if (hand) localStorage.setItem(KEEP, JSON.stringify({ thing: hand.thing, kept: !!hand.kept })); else localStorage.removeItem(KEEP); } catch { /* full */ }
-    folk.hold(hand?.thing || null, making?.act || null);
+    folk.hold(making?.thing || hand?.thing || null, making?.act || null);
     row.replaceChildren(...[
       ...(passes.length ? [h('span', { class: 'ph-what' }, T`${name(passes[0].u)}递来`, ' ', own(passes[0].thing.name, 'b')), btn('接过来', take, true), btn('不用了', () => { passes.shift(); sync(); })] : []),
       presents.length ? btn(T`🎁 拆礼物（${presents.length}）`, unwrap, true) : null,
-      making ? h('span', { class: 'ph-what' }, making.what ? T`正在做：${making.what}` : '正在做…') : null,
+      making ? h('span', { class: 'ph-what' }, making.thing ? T`正在吃：${making.what}` : making.what ? T`正在做：${making.what}` : '正在做…') : null,
       !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
       ...(!making && hand?.to ? [btn(T`递给${name(hand.to)}`, serve, true)] : []),
-      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), btn('摆下', down), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
+      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
     row.hidden = !row.children.length;
   }
   const filed = (thing, id, gift) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model, ...(gift ? { gift } : {}) } });
@@ -91,11 +92,15 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   look(); document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
   // Something ready-made, folded from paper at a New Year stall: a few seconds, no AI
   async function fold(thing) { if (making) return toast('手上这件还没做完', 3000); if (!(await away())) return; to = ''; making = { act: 'fold', what: T(thing.name) }; sync(); setTimeout(() => { making = null; hand = { thing: { ...thing, name: T(thing.name) }, kept: false }; sync(); toast('折好了，在你手上。可以送人，也可以提着走', 4500); }, 4500); }
+  function eat(thing, then = () => {}) { // everybody near sees it; what lay in the hands is there again afterwards
+    if (making) return toast('手上这件还没做完', 3000); making = { act: 'eat', what: thing.name, thing }; sync(); setTimeout(() => { making = null; then(); sync(); toast(YUM[Math.floor(Math.random() * YUM.length)], 2500); }, 5600);
+  }
+  async function takeOne(thing) { if (making) return toast('手上这件还没做完', 3000); if (!(await away())) return; hand = { thing, kept: true }; sync(); }
   function carry() { // anything of mine, or ready-made, to walk about with
     const picker = createPicker({ hands: true, shape, own, pick: async (p) => { if (making || !(await away())) return; cards.shut(); hand = { thing: { name: p.name, cat: p.cat, model: p.model }, kept: true }; sync(); } }); cards.open('手上拿点什么', picker.box);
     const timer = setInterval(() => { if (!picker.box.isConnected) { clearInterval(timer); picker.stop(); } }, 1000);
   }
   // An order from my stall: what they said is written down already
   const order = (text, u, how) => { if (making) return toast('手上这件还没做完', 3000); draft = { text, files: [] }; to = u; if (ACTS.some(([id]) => id === how)) act = how; make(); };
-  return { make: () => { to = ''; make(); }, order, give, fold, carry, passed(u, data) { const t = cleanGift({ data })?.thing; if (t && passes.length < 5) { passes.push({ u, thing: t }); sync(); } }, came: () => setTimeout(look, 500), again: sync, get state() { return { hand: hand && { name: hand.thing.name, kept: hand.kept }, making: making?.act || null, presents: presents.length }; } };
+  return { make: () => { to = ''; make(); }, order, give, fold, carry, eat, take: takeOne, empty: () => { hand = null; sync(); }, holding: () => (making ? null : hand?.thing || null), passed(u, data) { const t = cleanGift({ data })?.thing; if (t && passes.length < 5) { passes.push({ u, thing: t }); sync(); } }, came: () => setTimeout(look, 500), again: sync, get state() { return { hand: hand && { name: hand.thing.name, kept: hand.kept }, making: making?.act || null, presents: presents.length }; } };
 }

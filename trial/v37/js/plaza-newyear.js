@@ -18,7 +18,7 @@ export function dressPlaza(root, { REACH, CENTER }) {
   for (const s of [-1, 1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 0.63), new THREE.MeshStandardMaterial({ map: words, emissiveMap: words, emissive: '#ffffff', emissiveIntensity: 0.55, roughness: 0.9 })); sign.position.set(0, 3.57, z + s * 0.06); if (s < 0) sign.rotation.y = Math.PI; arch.add(sign); }
 
   /* poles around the square, strings of small lights from pole to pole and up into the tree */
-  const poles = [28, 62, 118, 242, 298, 332].map((d) => { const a = (d * Math.PI) / 180; return new THREE.Vector3(Math.sin(a) * 7.75, 3.3, Math.cos(a) * 7.75); }), dots = [], line = [];
+  const poles = [28, 62, 118, 251, 298, 332].map((d) => { const a = (d * Math.PI) / 180; return new THREE.Vector3(Math.sin(a) * 7.75, 3.3, Math.cos(a) * 7.75); }), dots = [], line = [];
   for (const p of poles) { C(still, 0.05, 0.07, 3.35, '#7a2a22', p.x, 0, p.z, 8); red(p.x, 2.75, p.z, 1.25); }
   const string = (a, b, sag, n) => { let was = null; for (let i = 0; i <= n; i++) { const k = i / n, p = a.clone().lerp(b, k); p.y -= Math.sin(k * Math.PI) * sag; if (was) line.push(...was.toArray(), ...p.toArray()); was = p; if (i && i < n) dots.push([p.x, p.y - 0.05, p.z, 1]); } };
   const high = (a) => new THREE.Vector3(Math.sin(a) * 2.6, 5.1, Math.cos(a) * 2.6);

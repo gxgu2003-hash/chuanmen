@@ -10,7 +10,7 @@ import { createHere } from './here.js';
 import { createVoice } from './voice.js';
 import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
-import { isAct, buildAct, buildHeld, dropHands } from './hands.js';
+import { isAct, buildAct, buildHeld, buildEat, dropHands } from './hands.js';
 import { cleanGift } from './gift.js';
 import { buildStall, dropStall, cleanStall } from './stalls.js';
 
@@ -19,7 +19,7 @@ const EYE = 1.12;
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
 // and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, ordered = () => {}, passed = () => {}, tapped = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, ordered = () => {}, passed = () => {}, tapped = () => {}, pets = () => {}, left = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
@@ -40,7 +40,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     return who;
   }
   function drop(who) {
-    who.label.remove(); who.bubble.remove(); folk.delete(who.key); who.avatar.setHands?.(null); dropHands(who.hands); setStall(who, null);
+    who.label.remove(); who.bubble.remove(); folk.delete(who.key); left(who.key); who.avatar.setHands?.(null); dropHands(who.hands); setStall(who, null);
     if (!who.owner) { who.avatar.group.removeFromParent(); } else if (who.pos && ![...folk.values()].some((p) => p.owner && p.pos)) settle();
   }
   const door = (from = null) => { // where one comes in; from: the door nearest to that place
@@ -93,6 +93,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     hold(key, p) { const who = folk.get(key); if (who && !who.me) hold(who, p); },
     stall(key, s) { const who = folk.get(key); if (who && !who.me) setStall(who, s); },
     order(key, u, text) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { note(who, text); ordered(who.u, u, text); } },
+    pets(key, p) { const who = folk.get(key); if (who?.inside && !who.me) pets(key, p); },
     pass(key, u, thing) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { who.avatar.wave(); passed(who, u, thing); } },
     gift(key, u) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { who.avatar.wave(); gifted(who, u); } },
     said(m) {
@@ -105,8 +106,8 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   } });
   // What they hold, and what their hands are doing: only what can be drawn
   function hold(who, { thing, act }) {
-    const doing = isAct(act) ? act : '', it = doing ? null : cleanGift({ data: thing })?.thing, as = doing || (it ? JSON.stringify(it) : ''); if ((who.holds || '') === as || !who.avatar.setHands) return;
-    const old = who.hands; who.holds = as; who.hands = null; try { who.hands = doing ? buildAct(doing) : it ? buildHeld(it) : null; } catch (e) { console.warn('hands', e); } who.avatar.setHands(who.hands); dropHands(old);
+    const eats = act === 'eat', doing = !eats && isAct(act) ? act : '', it = doing ? null : cleanGift({ data: thing })?.thing, as = doing || (eats && it ? 'eat' + JSON.stringify(it) : '') || (it ? JSON.stringify(it) : ''); if ((who.holds || '') === as || !who.avatar.setHands) return;
+    const old = who.hands; who.holds = as; who.hands = null; try { who.hands = doing ? buildAct(doing) : it ? (eats ? buildEat : buildHeld)(it) : null; } catch (e) { console.warn('hands', e); } who.avatar.setHands(who.hands); dropHands(old);
   }
   // Their stall goes along with them. as: nothing is built anew for the same one
   function setStall(who, s) {
@@ -287,6 +288,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     },
     stall(s) { const m = mine(); if (!m) return; begin(m); setStall(m, s); if (!line.stall(s)) toast('这个摊子太复杂了，别人看不到。换一个', 5000); tell(); },
     stallOf: (u) => [...folk.values()].find((p) => p.stall && (p.me ? content.account().me?.id : p.u) === u)?.stall || null,
+    pets: (p) => line.pets(p), key: () => line.me.key, userOf: (k) => folk.get(k)?.u || '', resting: () => { const m = mine(); return m?.rest ? { on: m.on, pose: m.rest.pose } : null; },
     taken: (ny) => [...folk.values()].some((p) => p.stall?.ny === ny), // somebody looks after this stall of the street
     sit(x, z, r) { const m = mine(); begin(m); Object.assign(m, { path: [], leg: null, rest: null, down: false, high: null, end: r, r }); m.pos.set(x, floor().height(x, z, 0), z); tell({ r }); },
     face() { const m = mine(); if (m?.pos && !m.path.length) { m.end = m.r = Math.atan2(camera.position.x - m.pos.x, camera.position.z - m.pos.z); tell(); } },

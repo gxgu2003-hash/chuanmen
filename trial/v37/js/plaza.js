@@ -17,6 +17,8 @@ import { canLike } from './likes.js';
 import { stepFx } from './fx.js';
 import { createHand } from './plaza-hand.js';
 import { dressPlaza } from './plaza-newyear.js';
+import { createPets } from './plaza-pets.js';
+import { createFeast, isDish, freshDish } from './plaza-feast.js';
 import { createStall } from './plaza-stall.js';
 import { NEWYEAR, newYearStall, buildStall } from './stalls.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
@@ -71,7 +73,7 @@ async function open(me, state) {
   applyTime(); setInterval(applyTime, 60000);
 
   /* ---------- the people ---------- */
-  let folk = null, placing = null, hand = null, stall = null;
+  let folk = null, placing = null, hand = null, stall = null, pets = null, feast = null;
   const events = () => all.things.filter((t) => t.event && !t.gone && !t.old && isNow(t.event)), beside = (t, p, d) => !!p && Math.hypot(p.x - t.x, p.z - t.z) < d;
   const hush = (u) => !!u && events().some((t) => t.event.out.includes(u) && beside(t, folk?.where(), 9)); // the host sent them away: nobody at the event hears them
   const draw = () => { const was = layer.style.display; layer.style.display = 'none'; renderer.render(scene, camera); layer.style.display = was; }, skyNow = () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; };
@@ -83,6 +85,7 @@ async function open(me, state) {
   const nobody = { group: new THREE.Group() }; nobody.group.visible = false;
   folk = createPeople({ scene, camera, canvas, controls, nameOf: () => '', avatar: nobody, look: look || GHOST, settle() {}, paused: () => !!placing || polaroid.isOpen(), hush, shoot: () => polaroid.open(), flyTo: (t, p) => { controls.target.copy(t); camera.position.copy(p); last = null; },
     gifted: (who, u) => { folk.note(who, T`送给${name(u)}一份礼物`); if (u === me.id) hand?.came(); },
+    pets: (key, p) => pets?.got(key, p), left: (key) => pets?.left(key),
     tapped: (who) => (who.u === me.id ? stall?.open() : stall?.see(who.u)),
     ordered: (from, u, text) => { if (u === me.id) stall?.ordered(from, text); }, passed: (who, u, thing) => { folk.note(who, T`递给${name(u)}`); if (u === me.id && thing && !who.me) hand?.passed(who.u, thing); },
     at: { world: place.world, place: 'square', shut: false, cap: 60, common: 'plaza', pace: 2.3, hide: (u) => all.blocked.includes(u) } });
@@ -90,9 +93,9 @@ async function open(me, state) {
 
   /* ---------- what is in the plaza ---------- */
   let mark = state.mark;
-  const live = () => all.things.filter((t) => t.place === 'square' && !t.gone && !t.old);
+  const live = () => all.things.filter((t) => t.place === 'square' && !t.gone && !t.old && !isDish(t)); const mineUp = () => all.things.filter((t) => t.place === 'square' && !t.gone && !t.old && t.by === me.id);
   function paint() {
-    place.setThings(live()); place.setTree(all.things.filter((t) => t.place === 'tree' && !t.gone)); folk.changed(); tags();
+    place.setThings(live()); place.setDishes(all.things.filter(freshDish)); place.setTree(all.things.filter((t) => t.place === 'tree' && !t.gone)); folk.changed(); tags();
     const offers = all.offers || []; place.boards.trade.write(T('以物换物'), offers.length ? offers : [T('拿一样出来，'), T('看看别人用什么换')]);
     const here = content.houses().filter((w) => w.name), give = all.things.filter((t) => t.place === 'give' && !t.gone && !t.old).reverse(), news = all.things.filter((t) => t.place === 'center' && !t.gone).reverse();
     place.boards.people.write(T('社区成员'), here.length > 5 ? [...here.slice(-4).reverse().map((w) => w.name), T`一共 ${here.length} 位`] : here.map((w) => w.name));
@@ -107,16 +110,19 @@ async function open(me, state) {
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
   const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), look: (t) => shop.look(t), again: () => folk.again(), unread: check,
+    pets: isOn('pets') ? () => pets.choose() : null,
     carry: isOn('craft') ? () => hand.carry() : null,
     gift: isOn('craft') ? (u) => hand.give(u) : null,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });
   const trade = createTrade(cards, { me: me.id, admin: content.isAdmin(), name, reload, unread: check });
   const shop = createShop(cards, { put: (piece, t) => startPlacing(t ? { ...t, piece: { ...piece, ...(t.piece?.room ? { room: t.piece.room } : {}) } } : { piece }) });
-  if (isOn('craft')) hand = createHand({ shape: place.shape, served: (u) => stall?.done(u), me: me.id, folk, cards, name, worldOf: (u) => content.houses().find((w) => w.owner === u)?.id || '', place: (piece, then) => (live().filter((t) => t.by === me.id).length >= MAX_THINGS ? toast('放满了。拿走一样，就能换新的。', 4500) : startPlacing({ piece }, then)) });
+  if (isOn('craft')) hand = createHand({ shape: place.shape, served: (u) => stall?.done(u), me: me.id, folk, cards, name, worldOf: (u) => content.houses().find((w) => w.owner === u)?.id || '', place: (piece, then) => (mineUp().length >= MAX_THINGS ? toast('放满了。拿走一样，就能换新的。', 4500) : startPlacing({ piece }, then)) });
   if (hand && isOn('stall')) stall = createStall({ me: me.id, folk, cards, name, events, make: hand.order, fold: hand.fold, reload, showCard: (id) => place.showCard(id), putUp: () => mine() });
+  if (isOn('pets')) pets = createPets({ scene, me: me.id, folk, cards, name });
+  if (hand && isOn('feast')) feast = createFeast({ me: me.id, cards, all: () => all, slots: place.addFeast(), hand, reload, name });
   const street = stall && isOn('newyear') ? Object.keys(NEWYEAR) : []; for (const id of street) place.addStall(id, buildStall(newYearStall(id)).group, NEWYEAR[id].at);
   if (street.length) setInterval(() => { let other = false; for (const id of street) { const g = place.items.get('ny-' + id).group, on = !folk.taken(id); if (g.visible !== on) { g.visible = on; other = true; } } if (other) { folk.changed(); tags(); } }, 700);
-  const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.hangUp(), trade: trade.board };
+  const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.hangUp(), trade: trade.board, feast: () => feast.open() };
   let tradeTag = null, waits = 0; const waiting = (n) => { waits = n || 0; if (tradeTag) { tradeTag.textContent = waits; tradeTag.hidden = !waits; } };
 
   /* ---------- small labels over what can be opened ---------- */
@@ -125,6 +131,7 @@ async function open(me, state) {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
     add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
+    if (feast) add(FIXED.feast[0], 1.55, FIXED.feast[1], 'fixed', '一起吃', 99, feast.open);
     for (const id of street) { const it = place.items.get('ny-' + id); if (it.group.visible) add(it.group.position.x, 2.25, it.group.position.z, 'event', T(NEWYEAR[id].name), 12, () => stall.street(id)); }
     for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event || t.kind === 'shop' ? 14 : 9, () => cards.thing(t)); }
   }
@@ -147,6 +154,15 @@ async function open(me, state) {
     let best = null, least = 20; for (const [id, c] of place.hung) { if (!c.g.visible) continue; v.copy(c.g.position); v.y -= 0.22; if (v.distanceTo(camera.position) > far + 1) continue; v.project(camera); if (v.z > 1) continue; const d = Math.hypot(((v.x + 1) / 2) * innerWidth - e.clientX, ((1 - v.y) / 2) * innerHeight - e.clientY); if (d < least) { least = d; best = id; } }
     return best;
   };
+  // On a seat: lie down, get up, or see what there is about it
+  const seatRow = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(seatRow, document.querySelector('.hr-row')); let seated = null, seatAs = '';
+  function sitOn(it, t, pose, point) { seated = { it, t, point: point.clone() }; folk.rest(it, pose, point); seatRows(); }
+  function seatRows() {
+    const r = folk.resting(), on = r && seated && place.items.get(seated.it.id) === seated.it && r.on === seated.it.id ? seated : null, as = on ? `${on.it.id} ${r.pose}` : ''; if (as === seatAs) return; seatAs = as; seatRow.hidden = !on; if (!on) return seatRow.replaceChildren();
+    const b = (label, fn, main) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : ''), onclick: fn }, label);
+    seatRow.replaceChildren(...[folk.seat(on.it)?.lie ? (r.pose === 'sleep' ? b('坐起来', () => sitOn(on.it, on.t, 'sit', on.point)) : b('躺下', () => sitOn(on.it, on.t, 'sleep', on.point), true)) : null, b('起来', () => folk.up()), on.t ? b('看看这件', () => { const t = all.things.find((x) => x.id === on.t.id); if (t) cards.thing(t); }) : null].filter(Boolean));
+  }
+  setInterval(seatRows, 400);
   let down = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary) { down = null; return; } down = [e.clientX, e.clientY, performance.now()];
@@ -160,14 +176,15 @@ async function open(me, state) {
     if (!was || Math.hypot(e.clientX - was[0], e.clientY - was[1]) > 8 || performance.now() - was[2] > 600) return;
     aim(e); if (placing) { const p = ray.ray.intersectPlane(flat, v); if (p) putAt(p.x, p.z); return; }
     const hit = ray.intersectObject(place.root, true).find((x) => visible(x.object) && !(x.object.material.transparent && x.object.material.opacity < 0.9)), who = folk.touched(ray);
+    const pet = pets?.touched(ray); if (pet && (!hit || pet.distance < hit.distance + 0.05) && (!who || pet.distance < who.distance)) return pets.see(pet.p);
     if (who && (!hit || who.distance < hit.distance + 0.05)) return !who.u ? null : stall && folk.stallOf(who.u) ? (who.u === me.id ? stall.open() : stall.see(who.u)) : cards.person(who.u);
+    if (hit && feast) for (let n = hit.object; n; n = n.parent) if (n.userData.dish) return feast.see(n.userData.dish);
     if (!hit) return; for (let n = hit.object; n; n = n.parent) if (n.userData.card && n.userData.card !== 'new') return cards.tree(n.userData.card);
     const it = itemOf(hit.object), close = it?.hot && it.hot !== 'tree' ? null : cardNear(e, hit.distance); if (close) return close === 'new' ? cards.hangUp() : cards.tree(close);
     for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.hangUp();
     if (it?.hot) return OPENS[it.hot](); if (it?.ny) return stall.street(it.ny);
-    const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && t.kind === 'shop' && t.by !== me.id && cards.enter(t)) return; if (t && (t.kind || t.by === me.id)) return cards.thing(t);
-    if (t && canLike() && !folk.seat(it)) return cards.thing(t);
-    if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
+    const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && t.kind === 'shop' && t.by !== me.id && cards.enter(t)) return; if (it && !t?.kind && folk.seat(it)) return folk.seat(it).here ? folk.up() : sitOn(it, t, 'sit', hit.point); if (t && (t.kind || t.by === me.id)) return cards.thing(t);
+    if (t && canLike()) return cards.thing(t);
     folk.tap(hit);
   });
 
@@ -198,10 +215,10 @@ async function open(me, state) {
     if (t.id) { okay.disabled = true; try { await content.plaza('put', { t: saved(n) }); await reload(); stopPlacing(); toast('挪好了'); } catch (e) { toast(why(e), 4500); okay.disabled = false; } return; }
     const { then } = placing; bar.hidden = true; cards.edit(n, (saved) => { stopPlacing(); if (saved) then?.(); if (saved) toast('放好了，大家都看得到', 3500); });
   }
-  const openShop = () => (live().filter((t) => t.by === me.id).length >= MAX_THINGS ? toast(T`一家店也算一样。你已经放满 ${MAX_THINGS} 样了，先在「放东西」里拿走一样`, 5000) : shop.look());
+  const openShop = () => (mineUp().length >= MAX_THINGS ? toast(T`一家店也算一样。你已经放满 ${MAX_THINGS} 样了，先在「放东西」里拿走一样`, 5000) : shop.look());
   // What I have here, what I took away in the last days, and what can be put up
   async function mine() {
-    const here = live().filter((t) => t.by === me.id), past = all.things.filter((t) => t.old && t.event && t.by === me.id), gone = all.things.filter((t) => t.gone && t.by === me.id), full = here.length >= MAX_THINGS, label = (t) => t.title || T(t.place === 'tree' ? '树上的卡片' : t.piece?.kind === 'board' ? '留言板' : t.piece?.name || KINDS[t.piece?.kind]?.name || (t.place === 'give' ? 'Give & Gain' : '物品'));
+    const here = mineUp(), past = all.things.filter((t) => t.old && t.event && t.by === me.id), gone = all.things.filter((t) => t.gone && t.by === me.id && !isDish(t)), full = here.length >= MAX_THINGS, label = (t) => t.title || T(t.place === 'tree' ? '树上的卡片' : t.piece?.kind === 'board' ? '留言板' : t.piece?.name || KINDS[t.piece?.kind]?.name || (t.place === 'give' ? 'Give & Gain' : '物品'));
     const body = cards.open('放东西', hand ? h('button', { type: 'button', class: 'pz-plus', onclick: () => hand.make() }, '＋ 现做一件') : null, h('p', { class: 'pz-note' }, T`每人能放 ${MAX_THINGS} 样，你放了 ${here.length} 样。`),
       here.length ? h('div', { class: 'pz-list' }, here.map((t) => h('button', { type: 'button', class: 'pz-row', 'data-tap': '我放在广场的东西', onclick: () => cards.thing(t) }, cards.own(label(t)), h('em', {}, t.kind ? KIND_NAMES[t.kind] : '只是摆着')))) : null);
     if (past.length) body.append(h('p', { class: 'pz-note' }, '办完的活动，改个时间就能再办'), h('div', { class: 'pz-list' }, past.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t)), cards.btn('再办一次', () => cards.edit({ ...t, event: null }, (n) => { if (n) toast('又放上去了', 3000); }))))));
@@ -234,13 +251,13 @@ async function open(me, state) {
   let last = null, before = performance.now();
   function frame(now) {
     requestAnimationFrame(frame); const dt = Math.min(0.1, (now - before) / 1000); before = now; stepFx(dt);
-    folk.step(dt, now / 1000, now); const p = folk.where();
+    folk.step(dt, now / 1000, now); pets?.step(dt, now / 1000); const p = folk.where();
     if (p && !folk.seeing()) { const y = p.y + 1.3; if (!last) last = new THREE.Vector3(controls.target.x, controls.target.y, controls.target.z); const k = Math.min(1, dt * 5), dx = (p.x - last.x) * k, dy = (y - last.y) * k, dz = (p.z - last.z) * k; last.x += dx; last.y += dy; last.z += dz; if (!placing) { const go = v.set(dx, dy, dz); controls.target.add(go); camera.position.add(go); } }
     if (!folk.seeing()) controls.update();
     const c = p || controls.target; sun.position.copy(c).add(sun.userData.from); sun.target.position.copy(c); place.step(dt, camera, p); party?.step(camera, p); dusk.step(now / 1000, camera); showTags();
     renderer.render(scene, camera);
   }
-  window.__pz = { hand: () => hand?.state, stall: () => stall?.state, folk, place, camera, controls, renderer, all: () => all }; // for tests
+  window.__pz = { hand: () => hand?.state, stall: () => stall?.state, pets: () => pets?.state, petsOf: pets, feastOf: feast, cards, feast: () => feast?.list(), sitOn, seats: () => ({ row: seatAs, rest: folk.resting() }), folk, place, camera, controls, renderer, all: () => all }; // for tests
   const go = new URLSearchParams(location.search), which = all.things.find((x) => x.id === go.get('t')); // from a message (inbox.js)
   if (go.get('t') || go.get('swap')) { history.replaceState(null, '', 'plaza.html'); if (go.get('swap')) trade.board(); else if (which) ({ tree: () => cards.tree(which.id), give: cards.give, center: cards.center }[which.place] || (() => cards.thing(which)))(); else toast('这样东西已经拿走了', 4000); }
   if (asked) { const card = await content.eventCard(asked).catch(() => null), t = all.things.find((x) => x.id === card?.id); history.replaceState(null, '', 'plaza.html'); if (t) { cards.thing(t); setTimeout(() => folk.goTo(t.x, t.z + 1.4), 2500); } else toast('这个活动结束了', 4000); }
