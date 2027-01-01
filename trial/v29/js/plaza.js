@@ -180,6 +180,7 @@ async function open(me, state) {
     if (t.id) { okay.disabled = true; try { await content.plaza('put', { t: saved(n) }); await reload(); stopPlacing(); toast('挪好了'); } catch (e) { toast(why(e), 4500); okay.disabled = false; } return; }
     bar.hidden = true; cards.edit(n, (saved) => { stopPlacing(); if (saved) toast('放好了，大家都看得到', 3500); });
   }
+  const openShop = () => (live().filter((t) => t.by === me.id).length >= MAX_THINGS ? toast(T`一家店也算一样。你已经放满 ${MAX_THINGS} 样了，先在「放东西」里拿走一样`, 5000) : shop.look());
   // What I have here, what I took away in the last days, and what can be put up
   async function mine() {
     const here = live().filter((t) => t.by === me.id), past = all.things.filter((t) => t.old && t.event && t.by === me.id), gone = all.things.filter((t) => t.gone && t.by === me.id), full = here.length >= MAX_THINGS, label = (t) => t.title || T(t.place === 'tree' ? '树上的卡片' : t.piece?.kind === 'board' ? '留言板' : t.piece?.name || KINDS[t.piece?.kind]?.name || (t.place === 'give' ? 'Give & Gain' : '物品'));
@@ -188,7 +189,6 @@ async function open(me, state) {
     if (past.length) body.append(h('p', { class: 'pz-note' }, '办完的活动，改个时间就能再办'), h('div', { class: 'pz-list' }, past.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t)), cards.btn('再办一次', () => cards.edit({ ...t, event: null }, (n) => { if (n) toast('又放上去了', 3000); }))))));
     if (gone.length) body.append(h('p', { class: 'pz-note' }, '最近拿走的，留 7 天'), h('div', { class: 'pz-list' }, gone.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t) || t.text), cards.btn('放回去', async (e) => { const b = e.currentTarget; b.disabled = true; try { await content.plaza('gone', { i: t.id, away: false }); await reload(); mine(); } catch (x) { b.disabled = false; toast(why(x), 4500); } })))));
     if (full) return void body.append(h('p', {}, '放满了。拿走一样，就能换新的。'));
-    body.append(h('button', { type: 'button', class: 'pz-plus', onclick: () => shop.look() }, '＋ 开一家店'));
     const { pictures } = await import('./gift.js'), pics = pictures(), grid = (list) => h('div', { class: 'gf-things' }, list), pick = (piece, name, src) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => startPlacing({ piece }) }, h('img', { src, alt: '' }), cards.own(name));
     const things = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '正在打开…')); body.append(things);
     let own = []; try { own = await content.myThings(); } catch (e) { console.warn(e); }
@@ -214,7 +214,7 @@ async function open(me, state) {
     svg.addEventListener('click', (e) => { const m = svg.getScreenCTM().inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); cards.shut(); folk.goTo(p.x, p.y); });
     const body = cards.open('地图', h('p', { class: 'pz-note' }, '点一个地方，小人就走过去。'), h('div', { class: 'pz-map' }, svg)); paintDots(); const timer = setInterval(() => (body.isConnected ? paintDots() : clearInterval(timer)), 700);
   }
-  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { class: 'pz-mail', hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西'))); $('#bar').hidden = false; unread(state.unread); waiting(state.trade);
+  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { class: 'pz-mail', hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '开店', onclick: openShop }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '开店'))); $('#bar').hidden = false; unread(state.unread); waiting(state.trade);
   // Whoever a host sent away does not stand at the event
   setInterval(() => { const p = folk.where(), t = p && events().find((x) => x.event.out.includes(me.id) && beside(x, p, 5)); if (!t || placing) return; const a = Math.atan2(p.x - t.x, p.z - t.z), go = [0, 0.6, -0.6, 1.2, -1.2, 2, -2, Math.PI].map((d) => [t.x + Math.sin(a + d) * 7.5, t.z + Math.cos(a + d) * 7.5]).find(([x, z]) => Math.hypot(x, z) < REACH - 1 && folk.floor().open(x, z, 0)); if (folk.seeing()) folk.leave(); folk.voice.quiet(); if (go) folk.goTo(...go); toast(T`「${t.title}」的主办人请你先离开`, 5000); }, 4000);
 
