@@ -15,6 +15,7 @@ import { KINDS } from './furniture.js';
 import { buildPlaza, REACH, CENTER, FIXED, PLACEABLE } from './plaza-place.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
 import { createTrade } from './plaza-trade.js';
+import { createShop } from './plaza-shop.js';
 import { createPolaroid } from './polaroid.js';
 import { strangerCard, when, isNow } from './plaza-event.js';
 
@@ -95,9 +96,10 @@ async function open(me, state) {
   }
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
-  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), again: () => folk.again(), unread: check,
+  const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), look: (t) => shop.look(t), again: () => folk.again(), unread: check,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });
   const trade = createTrade(cards, { me: me.id, admin: content.isAdmin(), name, reload, unread: check });
+  const shop = createShop(cards, { put: (piece, t) => startPlacing(t ? { ...t, piece: { ...piece, ...(t.piece?.room ? { room: t.piece.room } : {}) } } : { piece }) });
   const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.hangUp(), trade: trade.board };
   let tradeTag = null, waits = 0; const waiting = (n) => { waits = n || 0; if (tradeTag) { tradeTag.textContent = waits; tradeTag.hidden = !waits; } };
 
@@ -107,7 +109,7 @@ async function open(me, state) {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
     add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
-    for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event ? 14 : 9, () => cards.thing(t)); }
+    for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event || t.kind === 'shop' ? 14 : 9, () => cards.thing(t)); }
   }
   const v = new THREE.Vector3();
   function showTags() {
@@ -146,24 +148,28 @@ async function open(me, state) {
     const it = itemOf(hit.object), close = it?.hot && it.hot !== 'tree' ? null : cardNear(e, hit.distance); if (close) return close === 'new' ? cards.hangUp() : cards.tree(close);
     for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.hangUp();
     if (it?.hot) return OPENS[it.hot]();
-    const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && (t.kind || t.by === me.id)) return cards.thing(t);
+    const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && t.kind === 'shop' && t.by !== me.id && cards.enter(t)) return; if (t && (t.kind || t.by === me.id)) return cards.thing(t);
     if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
     folk.tap(hit);
   });
 
   /* ---------- putting something up ---------- */
   const bar = h('div', { class: 'pz-place', hidden: true }), told = h('p', {}, ''), okay = h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: finish }, '放这里'); document.body.append(bar);
-  bar.append(told, h('div', {}, h('button', { type: 'button', class: 'pn-btn', onclick: () => { placing.r += Math.PI / 8; placing.g.rotation.y = placing.r; } }, '转一转'), okay, h('button', { type: 'button', class: 'pn-btn', onclick: () => stopPlacing() }, '取消')));
+  bar.append(told, h('div', {}, h('button', { type: 'button', class: 'pn-btn', onclick: () => { placing.turned = true; placing.r += Math.PI / 8; placing.g.rotation.y = placing.r; } }, '转一转'), okay, h('button', { type: 'button', class: 'pn-btn', onclick: () => stopPlacing() }, '取消')));
   function putAt(x, z) {
     const k = Math.min(1, (REACH - 0.6) / Math.max(0.01, Math.hypot(x, z))); x *= k; z *= k; placing.g.position.set(x, 0, z);
-    placing.ok = place.free(x, z, placing.half, placing.t.id); okay.disabled = !placing.ok; told.textContent = T(placing.ok ? '拖着它走，或者点一个地方' : '这里放不下，换个地方');
+    placing.ok = place.free(x, z, placing.half, placing.t.id, placing.shop); okay.disabled = !placing.ok; told.textContent = T(placing.ok ? '拖着它走，或者点一个地方' : placing.shop ? '店开在外圈的草地上，点那里试试' : '这里放不下，换个地方');
+    if (placing.shop && !placing.turned) placing.g.rotation.y = placing.r = Math.atan2(-x, -z); // its door looks at the tree
   }
   function startPlacing(t) { // t: one of mine that moves, or { piece }
     if (folk.seeing()) folk.leave(false); cards.shut(); const { g } = place.shape(t.piece), p = folk.where() || new THREE.Vector3(0, 0, 7), size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3());
-    placing = { t, g, r: t.r || 0, half: Math.max(size.x, size.z) / 2, drag: false, ok: false }; g.rotation.y = placing.r; g.traverse((o) => { o.castShadow = true; }); scene.add(g); if (t.id) place.items.get(t.id).group.visible = false;
+    placing = { t, g, r: t.r || 0, half: Math.max(size.x, size.z) / 2, drag: false, ok: false, shop: !!t.piece.shop, turned: false }; g.rotation.y = placing.r; g.traverse((o) => { o.castShadow = true; }); scene.add(g); if (t.id) place.items.get(t.id).group.visible = false;
     document.body.classList.add('pz-placing'); bar.hidden = false;
-    let at = t.id ? [t.x, t.z] : null; for (let d = 1.3; !at && d < 9; d += 0.5) for (let i = 0; i < 12 && !at; i++) { const a = Math.PI + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.52, q = [p.x + Math.sin(a) * d, p.z + Math.cos(a) * d]; if (place.free(...q, placing.half)) at = q; }
+    let at = t.id ? [t.x, t.z] : null;
+    if (placing.shop && !at) for (const d of [10.3, 13.4]) for (const a of [1.95, -1.95, 1.2, -1.2, 2.2, -2.2, 0.85, -0.85]) { const q = [Math.sin(a) * d, Math.cos(a) * d]; if (!at && place.free(...q, placing.half, null, true)) at = q; } // left and right of the tree first
+    for (let d = 1.3; !at && d < (placing.shop ? 18 : 9); d += 0.5) for (let i = 0; i < 12 && !at; i++) { const a = Math.PI + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.52, q = [p.x + Math.sin(a) * d, p.z + Math.cos(a) * d]; if (place.free(...q, placing.half, null, placing.shop)) at = q; }
     putAt(...(at || [p.x, p.z]));
+    if (placing.shop && !t.id) { const g = placing.g.position; placing.shift = new THREE.Vector3(g.x - controls.target.x, 0, g.z - controls.target.z); controls.target.add(placing.shift); camera.position.add(placing.shift); }
     if (t.id) { placing.shift = new THREE.Vector3(t.x - controls.target.x, 0, t.z - controls.target.z); controls.target.add(placing.shift); camera.position.add(placing.shift); } // look there; and back afterwards
   }
   function stopPlacing() {
@@ -182,6 +188,7 @@ async function open(me, state) {
     if (past.length) body.append(h('p', { class: 'pz-note' }, '办完的活动，改个时间就能再办'), h('div', { class: 'pz-list' }, past.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t)), cards.btn('再办一次', () => cards.edit({ ...t, event: null }, (n) => { if (n) toast('又放上去了', 3000); }))))));
     if (gone.length) body.append(h('p', { class: 'pz-note' }, '最近拿走的，留 7 天'), h('div', { class: 'pz-list' }, gone.map((t) => h('div', { class: 'pz-row' }, cards.own(label(t) || t.text), cards.btn('放回去', async (e) => { const b = e.currentTarget; b.disabled = true; try { await content.plaza('gone', { i: t.id, away: false }); await reload(); mine(); } catch (x) { b.disabled = false; toast(why(x), 4500); } })))));
     if (full) return void body.append(h('p', {}, '放满了。拿走一样，就能换新的。'));
+    body.append(h('button', { type: 'button', class: 'pz-plus', onclick: () => shop.look() }, '＋ 开一家店'));
     const { pictures } = await import('./gift.js'), pics = pictures(), grid = (list) => h('div', { class: 'gf-things' }, list), pick = (piece, name, src) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => startPlacing({ piece }) }, h('img', { src, alt: '' }), cards.own(name));
     const things = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '正在打开…')); body.append(things);
     let own = []; try { own = await content.myThings(); } catch (e) { console.warn(e); }

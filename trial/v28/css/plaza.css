@@ -31,3 +31,4 @@ body.pz-placing :is(.hr, .pz-bar, .pz-tags, .pp-layer) { display: none; }
 .pz-form label.pz-check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 400; font-size: 15px; } .pz-check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .pz .gf-things { max-height: none; }
 @media (max-width: 760px) { .pz-grid { grid-template-columns: 1fr 1fr; } .lg:has(.pz) { place-items: end center; } .lg-card.pz { width: 100vw; max-width: none; border-radius: 24px 24px 0 0; max-height: 86dvh; padding-bottom: max(18px, env(safe-area-inset-bottom)); } .plaza .hr { bottom: 76px; } .plaza .pn-toast { bottom: 236px; } }
+.pz-enter { display: flex; justify-content: center; } .pz-label { margin: 6px 0 0; font-weight: 600; font-size: 14px; } .pz-new { border-style: dashed; } .pz-shop { display: block; width: 100%; max-width: 300px; margin: 0 auto; }

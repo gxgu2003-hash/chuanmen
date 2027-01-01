@@ -61,10 +61,11 @@ export async function readChanges({ files = [], text }, scene) {
 }
 // The shapes of one thing, checked. words: it was described, not photographed.
 export function thingOf(t, what, words) {
-  const pet = what === 'pet', big = pet ? 1.4 : 3, dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
-  const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats);
+  const pet = what === 'pet', shop = what === 'shop', big = pet ? 1.4 : shop ? 3.6 : 3, // shop: a small building for the plaza (plaza-shop.js), nothing of it moves
+    dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
+  const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : shop ? { parts: (t?.found && Array.isArray(t.parts) ? t.parts : []).slice(0, 60).flatMap((p) => cleanParts([p], dim, mats)) } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats);
   if (!parts.length) throw unclear(what, words);
-  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}) } };
+  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: shop ? 'floor' : { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}) } };
 }
 // What lies around, checked → one for lands.js, without an id. A model that has no shape that fits is left out.
 export function landFrom(t, words) {
