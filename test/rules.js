@@ -205,7 +205,7 @@ await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more'
   check('gift: nobody else sees it', (await mine(C))?.length === 0 && no(await as(C, 'select * from gifts')) && no(await as(C, `insert into gifts (world, giver, data) values ('${WA}', '${C}', '{}')`)));
   await as(C, 'select take_gift($1)', [r[0].id]); check('gift: only the owner takes it', (await mine(A)).length === 1);
   await as(A, 'select take_gift($1)', [r[0].id]); check('gift: taken', (await mine(A)).length === 0);
-  check('gift: not too large', bad(await give(C, WA, { x: 'y'.repeat(400001) }))); for (let i = 0; i < 9; i++) await give(C); check('gift: ten a day', bad(await give(C)) && (await mine(A)).length === 9);
+  check('gift: not too large', bad(await give(C, WA, { x: 'y'.repeat(400001) }))); for (let i = 0; i < 9; i++) await give(C); check('gift: more than ten a day', !bad(await give(C)) && (await mine(A)).length === 10);
   await db.query('delete from gifts'); }
 // the owner's day: visitors learn what holds now, never the list
 { const put = (d) => db.query(`insert into site (world, id, data) values ($1, 'room:my-days', $2) on conflict (world, id) do update set data = excluded.data`, [WA, d]), now = async (u) => (await as(u, `select day_now('${WA}') v`)).rows?.[0].v;
@@ -313,6 +313,11 @@ await as(A, 'select set_member_invites(2)'); r = await mine(C); check('one more'
     check('swap: not theirs', err(await q(C, 'plaza_offer_gone', o, true), 'not_allowed')); await q(D, 'plaza_offer_gone', o, true); await db.query(`update plaza_offers set gone_at = now() - interval '9 days' where id = $1`, [o]); for (let i = 0; i < 6; i++) await q(D, 'plaza_offer', thing()); check('swap: six each', err(await q(D, 'plaza_offer', thing()), 'full'));
     check('swap: what was agreed can still be fetched', (await q(C, 'plaza_fetch', b1, false)).data?.secret === 1 && err(await q(C, 'plaza_bid', o, thing()), 'not_allowed'));
     await q(D, 'plaza_block', C, true); t = await q(C, 'plaza_trades'); check('swap: blocked', !t.offers.some((k) => k.by === D) && !t.bids.length); await q(D, 'plaza_block', C, false);
+  }
+  { // presents: many a day, but not without end
+    const door = async (u) => (await db.query('select id from worlds where owner = $1', [u])).rows[0].id, d = await door(D), c = await door(C), gift = { name: 'x', model: {} };
+    await db.query('delete from gifts'); await db.query('delete from gifts_given'); for (let i = 0; i < 60; i++) await q(C, 'give', d, gift, ''); check('presents: sixty wait at a door, no more', err(await q(C, 'give', d, gift, ''), 'door_full') && (await q(D, 'my_gifts')).length === 60);
+    await db.query('delete from gifts'); await db.query('update gifts_given set n = 99'); await q(C, 'give', d, gift, ''); check('presents: a hundred a day, no more', err(await q(C, 'give', d, gift, ''), 'too_many') && (await q(D, 'my_gifts')).length === 1); check('presents: not to myself', err(await q(C, 'give', c, gift, ''), 'not_allowed')); await db.query('delete from gifts');
   }
   for (let i = 0; i < 59; i++) await db.query(`insert into plaza_talks (sender, reader, body) values ($1, $2, 'x')`, [C, D]); check('plaza: not too much', err(await q(C, 'plaza_say', D, 'x', null), 'too_many'));
 }
