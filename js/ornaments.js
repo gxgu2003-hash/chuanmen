@@ -4,7 +4,7 @@ import { cleanMoves } from './motion.js';
 import { cleanFx } from './fx.js';
 
 const r3 = (v) => Math.round(v * 1000) / 1000;
-function maker() {
+export function maker() {
   const mats = [], parts = [], at = new Map();
   const mat = (c, look = '') => { const k = c + look; if (!at.has(k)) at.set(k, mats.push({ c, ...{ glow: { e: c, i: 1.4, r: 0.5 }, metal: { r: 0.25, m: 0.75 }, shiny: { r: 0.25 }, glass: { r: 0.05, o: 0.28 } }[look] }) - 1); return at.get(k); };
   const put = (g, c, look, x, y, z, more = {}) => parts.push({ g: g.map((v) => (typeof v === 'number' ? r3(v) : v)), m: mat(c, look), at: [x, y, z].map(r3), ...more }) - 1;

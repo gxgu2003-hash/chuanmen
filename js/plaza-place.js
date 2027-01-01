@@ -187,6 +187,8 @@ export function buildPlaza(scene) {
     }
     for (const id of left) { drop(mine.get(id).it); mine.delete(id); }
   }
+  // The stalls of the street (stalls.js: NEWYEAR); hidden while somebody looks after one
+  function addStall(id, g, [x, z, r]) { return item('ny-' + id, id, x, z, r, (p) => p.add(g), { ny: id }); }
   // Can something with this half width stand there? but: the thing that is being moved
   function free(x, z, half, but = null, shop = false) {
     if (shop && (Math.hypot(x, z) < 7.9 + half || Math.abs(z) < 1 + half || (z > 0 && Math.abs(x) < 4.5 + half))) return false; // shops stand around the square, on the grass, and leave the ways and the view from the entrance open
@@ -211,5 +213,5 @@ export function buildPlaza(scene) {
   }
   // For a picture: the crown is there, whatever stands before it
   const whole = (on) => { crown.traverse((o) => { if (o.isMesh) { o.material.opacity = on ? 1 : thin; o.material.depthWrite = on || thin > 0.6; } }); hang.visible = on || thin > 0.6; if (on) roof.visible = front.visible = true; };
-  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, setTree, showCard, hung, shape, free, step, boxOf };
+  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, addStall, setTree, showCard, hung, shape, free, step, boxOf };
 }

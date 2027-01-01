@@ -6,6 +6,7 @@ import { isOn } from './features.js';
 import { KINDS } from './furniture.js';
 import { PLACEABLE } from './plaza-place.js';
 import { ornaments } from './ornaments.js';
+import { handy } from './handy.js';
 import { pictures } from './gift.js';
 
 const FORM = ['sx', 'sy', 'sz'], STEP = 24;
@@ -35,14 +36,15 @@ export function atHome({ rooms, houses }) {
   return once(out);
 }
 // → the chooser · shape(piece) → { g } · pick(piece)
-export function createPicker({ shape, pick, own }) {
-  const pics = pictures(), made = new Map(), tabs = h('div', { class: 'pz-tabs', role: 'group' }), body = h('div', {}), box = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '选中的会复制一份摆到广场，原来的那件还在原处。'), tabs, body);
+// hands: to carry instead of putting it up, so only what has shapes of its own
+export function createPicker({ shape, pick, own, hands = false }) {
+  const pics = pictures(), made = new Map(), tabs = h('div', { class: 'pz-tabs', role: 'group' }), body = h('div', {}), box = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, hands ? '拿在手上的是复制的一份，原来的那件还在原处。' : '选中的会复制一份摆到广场，原来的那件还在原处。'), tabs, body);
   const draw = (p) => { const k = JSON.stringify(p); if (!made.has(k)) try { made.set(k, pics.draw(shape(p).g)); } catch (e) { console.warn(e); made.set(k, ''); } return made.get(k); };
   const cardOf = (p) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => pick(p) }, h('img', { src: draw(p), alt: '' }), own(p.kind === 'board' ? T('留言板') : p.name));
-  let mine = null, tab = 'deco', asked = null;
+  let mine = null, tab = hands ? 'hand' : 'deco', asked = null;
   const load = () => (asked ||= content.plazaThings().then((d) => { mine = { home: atHome(d), lib: once(d.library.filter((x) => !x.gone && !['inner', 'door', 'window', 'area', 'loft', 'pet'].includes(x.cat)).map((x) => forPlaza({ ...x.piece, cat: x.cat, name: x.name }))) }; }, (e) => { console.warn('plaza things', e); asked = null; toast('没读出来，再试一次', 4000); throw e; }));
-  const TABS = [['deco', '摆件'], ['home', '家里的'], ...(isOn('library') ? [['lib', '我的库']] : []), ['kinds', '现成的家具']];
-  const ready = { deco: () => [{ kind: 'board' }, ...(isOn('deco') ? ornaments().map((o) => forPlaza({ ...o, name: T(o.name) })) : [])], kinds: () => PLACEABLE.flatMap((k) => KINDS[k].styles.map(([style, name]) => ({ kind: k, style, name: T(name) }))) };
+  const TABS = [...(hands ? [['hand', '现成的']] : []), ['deco', '摆件'], ['home', '家里的'], ...(isOn('library') ? [['lib', '我的库']] : []), ...(hands ? [] : [['kinds', '现成的家具']])];
+  const ready = { hand: () => handy().map((o) => forPlaza({ ...o, name: T(o.name) })), deco: () => [{ kind: 'board' }, ...(isOn('deco') ? ornaments().map((o) => forPlaza({ ...o, name: T(o.name) })) : [])], kinds: () => PLACEABLE.flatMap((k) => KINDS[k].styles.map(([style, name]) => ({ kind: k, style, name: T(name) }))) };
   const EMPTY = { home: '家里还没有能摆出来的东西。先在家里点「编辑房间」加一件，这里就能选到它。', lib: '库里还没有东西。在家里点「编辑房间」，选一件东西收进库，这里就能选到它。' };
   function fill(list) {
     const grid = h('div', { class: 'gf-things' }), more = h('button', { type: 'button', class: 'pn-btn', onclick: () => next() }, '再看更多'); let n = 0;
@@ -51,7 +53,7 @@ export function createPicker({ shape, pick, own }) {
   async function paint() {
     const now = tab; tabs.replaceChildren(...TABS.map(([id, name]) => h('button', { type: 'button', class: id === tab ? 'on' : '', 'aria-pressed': String(id === tab), onclick: () => { tab = id; paint(); } }, name)));
     if (!ready[now] && !mine) { body.replaceChildren(h('p', { class: 'pz-note' }, '正在打开…')); try { await load(); } catch { if (tab === now) body.replaceChildren(h('button', { type: 'button', class: 'pn-btn', onclick: paint }, '再试一次')); return; } if (tab !== now) return; }
-    const list = (ready[now]?.() || mine[now]).filter(Boolean); if (list.length) fill(list); else body.replaceChildren(h('p', { class: 'pz-note' }, EMPTY[now]));
+    const list = (ready[now]?.() || mine[now]).filter((p) => p && (!hands || p.kind === 'own')); if (list.length) fill(list); else body.replaceChildren(h('p', { class: 'pz-note' }, EMPTY[now]));
   }
   paint(); return { box, stop: () => pics.stop() };
 }
