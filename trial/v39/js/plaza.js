@@ -134,7 +134,7 @@ async function open(me, state) {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
     add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
-    if (feast) add(FIXED.feast[0], 1.55, FIXED.feast[1], 'fixed', '大桌子', 99, () => feast.open());
+    if (feast) add(FIXED.feast[0], 0.3, FIXED.feast[1] + 1.1, 'fixed', '大桌子', 99, () => feast.open());
     for (const id of street) { const it = place.items.get('ny-' + id); if (it.group.visible) add(it.group.position.x, 2.25, it.group.position.z, 'event', T(NEWYEAR[id].name), 12, () => stall.street(id)); }
     for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event || t.kind === 'shop' ? 14 : 9, () => cards.thing(t)); }
   }
@@ -150,7 +150,7 @@ async function open(me, state) {
   }
 
   /* ---------- tapping ---------- */
-  const ray = new THREE.Raycaster(), aim = (e) => { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); return ray; }, flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ray = new THREE.Raycaster(), aim = (e) => { ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera); return ray; }, flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); ray.params.Line.threshold = 0.02;
   const spot = () => (placing?.small && place.tableHit(ray, placing.t.id)) || ray.ray.intersectPlane(flat, v); // small things: also on a table
   const itemOf = (o) => { for (let n = o; n; n = n.parent) if (n.userData.item) return place.items.get(n.userData.item); return null; };
   const visible = (o) => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
