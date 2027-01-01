@@ -53,7 +53,7 @@ export function createCards(ask) {
     const w = house(u), name = ask.name(u), at = ask.here().find((p) => p.u === u && p.pos), barred = ask.all().barred.includes(u);
     if (u === ask.me) return open(own(name, 'h3'), h('p', { class: 'pz-note' }, '这是你自己。'), h('div', { class: 'pz-do' }, btn('换个样子', () => { shut(); ask.dress(); }, true), h('a', { class: 'pn-btn', href: 'index.html' }, '回我的家')));
     open(own(name, 'h3'), at ? h('p', { class: 'pz-note' }, 'TA 现在就在广场上。') : null,
-      h('div', { class: 'pz-do' }, w ? h('a', { class: 'pn-btn pn-btn--main', href: content.pageUrl('index.html', w.id) }, '去 TA 家') : null, inPlaza(u) ? btn('私聊', () => talk(u)) : null, at ? btn('走过去', () => { shut(); ask.walk(at.pos.x, at.pos.z + 0.8); }) : null),
+      h('div', { class: 'pz-do' }, w ? h('a', { class: 'pn-btn pn-btn--main', href: content.pageUrl('index.html', w.id) }, '去 TA 家') : null, inPlaza(u) ? btn('私聊', () => talk(u)) : null, ask.gift && w ? btn('送礼物', () => { shut(); ask.gift(u); }) : null, at ? btn('走过去', () => { shut(); ask.walk(at.pos.x, at.pos.z + 0.8); }) : null),
       inPlaza(u) || w ? null : h('p', { class: 'pz-note' }, 'TA 还没来过广场。'),
       ...ask.all().things.filter((t) => t.by === ask.me && t.event && !t.gone && !t.old && (isNow(t.event) || t.event.going.includes(u) || t.event.out.includes(u))).map((t) => { const out = t.event.out.includes(u); // I am the host
         return h('div', { class: 'pz-do' }, link(out ? T`让 TA 再来「${t.title}」` : T`请 TA 离开「${t.title}」`, (e) => doing(e.currentTarget, async () => { await content.plaza('out', { e: t.id, p: u, away: !out }); await ask.reload(); person(u); toast(out ? 'TA 又能来了' : '好了。活动附近的人不再听到 TA 说话，TA 也会被请到旁边', 5000); })())); }),

@@ -10,13 +10,15 @@ import { createHere } from './here.js';
 import { createVoice } from './voice.js';
 import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
+import { ACTS, buildAct, buildHeld, dropHands } from './hands.js';
+import { cleanGift } from './gift.js';
 
 const EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
 // and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
@@ -37,7 +39,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     return who;
   }
   function drop(who) {
-    who.label.remove(); who.bubble.remove(); folk.delete(who.key);
+    who.label.remove(); who.bubble.remove(); folk.delete(who.key); who.avatar.setHands?.(null); dropHands(who.hands);
     if (!who.owner) { who.avatar.group.removeFromParent(); } else if (who.pos && ![...folk.values()].some((p) => p.owner && p.pos)) settle();
   }
   const door = (from = null) => { // where one comes in; from: the door nearest to that place
@@ -87,6 +89,8 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     },
     voice: (key, p) => voice?.got(key, p, line.me.key),
     wave: (key) => folk.get(key)?.avatar.wave(),
+    hold(key, p) { const who = folk.get(key); if (who && !who.me) hold(who, p); },
+    gift(key, u) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { who.avatar.wave(); gifted(who, u); } },
     said(m) {
       if (!m.mine && hush(folk.get(m.key)?.u)) return;
       here.said(m);
@@ -95,6 +99,12 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       if (!who.me) who.avatar.look(3000);
     },
   } });
+  // What they hold, and what their hands are doing: only what can be drawn
+  function hold(who, { thing, act }) {
+    const doing = ACTS.some(([id]) => id === act) ? act : '', it = doing ? null : cleanGift({ data: thing })?.thing, as = doing || (it ? JSON.stringify(it) : ''); if ((who.holds || '') === as || !who.avatar.setHands) return;
+    const old = who.hands; who.holds = as; who.hands = null; try { who.hands = doing ? buildAct(doing) : it ? buildHeld(it) : null; } catch (e) { console.warn('hands', e); } who.avatar.setHands(who.hands); dropHands(old);
+  }
+  const note = (who, text) => { who.bubble.textContent = text; who.bubble.hidden = false; who.until = performance.now() + 5000; };
   const level = (who, x, z, y) => (nearby(who) ? floor().height(x, z, y) : y ?? 0); // of another room only what they say themselves is known
   function go(who, at, r, path, rest) {
       if (!who.pos || Math.hypot(who.pos.x - at[0], who.pos.z - at[1]) > 1.6) who.pos = new THREE.Vector3(at[0], level(who, ...at), at[1]);
@@ -259,6 +269,8 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       for (const p of folk.values()) { const hit = p.avatar.group.visible && p.pos && ray.intersectObject(p.avatar.group, true)[0]; if (hit && (!best || hit.distance < best.distance)) best = { u: p.me ? content.account().me?.id : p.u, name: p.label.textContent, me: p.me, distance: hit.distance }; }
       return best;
     },
+    hold(thing, act) { const m = mine(); if (m) hold(m, { thing, act }); line.hold({ thing, act }); },
+    gave(u) { const m = mine(); if (m) { m.avatar.wave(); gifted(m, u); } line.gift(u); }, note,
     look: (l) => line.look(l), wave: () => line.wave(),
     get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, room: at.out ? roomFor(p) : null, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },
     goTo, floor, door, guests: () => [...folk.values()].filter((p) => !p.owner && p.inside).length,
