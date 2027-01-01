@@ -225,6 +225,8 @@ export async function myThings() {
   for (const { id, data } of rows) if (/^room(:[a-z0-9]{4,16})?$/.test(id)) for (const part of [data, data?.garden, data?.studio, data?.office]) for (const a of part?.added || []) if (a?.kind === 'own' && !a.gone && !a.photo && Array.isArray(a.model?.parts)) out.push({ id: a.id, name: String(a.name || '物品'), cat: a.cat, model: { ...(a.redo || a.model), ...(a.fx || a.model.fx ? { fx: a.fx || a.model.fx } : {}) } });
   return out;
 }
+// All that could be put on the plaza (plaza-pick.js), read from my own rows wherever I am.
+export async function plazaThings() { const c = cloud(), [rooms, houses, lib] = await Promise.all([c.myRooms(), c.myHouses(), c.loadLibrary()]); return { rooms, houses, library: cleanLibrary(lib).items }; }
 export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
 export const likesOf = (items, plaza) => cloud().likesOf(items, plaza); // likes.js
 export const likeIt = (item, yes, plaza) => cloud().likeIt(item, yes, plaza);
