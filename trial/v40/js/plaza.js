@@ -111,9 +111,11 @@ async function open(me, state) {
   }
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
+  // What I put up before it was kept: into my library from its card
+  const toLibrary = (t) => h('button', { type: 'button', class: 'pn-btn', onclick: (e) => cards.doing(e.currentTarget, async () => { const { on: _, dish: __, was: ___, ...piece } = t.piece; if ((await content.loadLibrary()).items.some((x) => !x.gone && x.name === (t.title || piece.name) && JSON.stringify(x.piece.model?.parts) === JSON.stringify(piece.model.parts))) return toast('库里已经有这件了', 3000); await content.addToLibrary({ id: 'plaza-' + t.id.replaceAll('-', ''), name: String(t.title || piece.name || T('物品')).slice(0, 24), cat: ['floor', 'top', 'wall'].includes(piece.cat) ? piece.cat : 'top', piece, ...(t.text ? { opens: { open: true, name: String(t.title || piece.name || T('物品')).slice(0, 24), hint: t.text.slice(0, 200) } } : {}) }); toast('收进你的库了', 3500); })() }, '收进我的库');
   const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), look: (t) => shop.look(t), again: () => folk.again(), unread: check,
     pets: isOn('pets') ? () => pets.choose() : null,
-    offers: (t) => feast?.offers(t) || [],
+    offers: (t) => [...(feast?.offers(t) || []), ...(t.by === me.id && !t.kind && t.piece?.kind === 'own' && isOn('library') ? [toLibrary(t)] : [])],
     carry: isOn('craft') ? () => hand.carry() : null,
     gift: isOn('craft') ? (u) => hand.give(u) : null,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });

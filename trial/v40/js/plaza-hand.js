@@ -16,11 +16,11 @@ const YUM = ['好吃！', '真香', '还想再来一口', '吃饱了一点']; co
 // served(u): what somebody ordered is theirs now (plaza-stall.js)
 export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape, table = () => null }) {
   const KEEP = handKey(me), row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
-  let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already }
+  let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already, loose: ready-made or a copy, so it may be put away without keeping it }
   hand = inHand(me);
   const btn = (label, fn, main) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : ''), onclick: fn }, label);
   function sync() {
-    try { if (hand) localStorage.setItem(KEEP, JSON.stringify({ thing: hand.thing, kept: !!hand.kept })); else localStorage.removeItem(KEEP); } catch { /* full */ }
+    try { if (hand) localStorage.setItem(KEEP, JSON.stringify({ thing: hand.thing, lib: !!hand.kept, loose: !!hand.loose, id: hand.id })); else localStorage.removeItem(KEEP); } catch { /* full */ }
     folk.hold(making?.thing || hand?.thing || null, making?.act || null);
     row.replaceChildren(...[
       ...(passes.length ? [h('span', { class: 'ph-what' }, T`${name(passes[0].u)}递来`, ' ', own(passes[0].thing.name, 'b')), btn('接过来', take, true), btn('不用了', () => { passes.shift(); sync(); })] : []),
@@ -28,17 +28,21 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
       making ? h('span', { class: 'ph-what' }, making.thing ? T`正在吃：${making.what}` : making.what ? T`正在做：${making.what}` : '正在做…') : null,
       !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
       ...(!making && hand?.to ? [btn(T`递给${name(hand.to)}`, serve, true)] : []),
-      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
+      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), hand.kept ? null : btn('收进我的库', store), btn('放下', away)] : [])].filter(Boolean));
     row.hidden = !row.children.length;
   }
   const filed = (thing, id) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model } });
   const why = (e) => { console.warn(e); return e.message === 'library full' ? '你的库满了，先清掉几件' : '没存上，再点一次试试'; };
+  async function keep(it) { it.id ||= 'made-' + Date.now().toString(36); try { await filed(it.thing, it.id); } catch (e) { toast(why(e), 4500); return false; } it.kept = true; return true; }
+  async function store() { const it = hand; if (it && (await keep(it))) { sync(); toast('收进你的库了', 3500); } } // it stays in the hands
+  // What I made is never lost: put up in the plaza, one of it stays in my library
+  async function leave(it) { if (hand === it) hand = null; sync(); if (!it.kept && !it.loose && (await keep(it))) setTimeout(() => toast('你的库里也留了一件', 3000), 3600); }
   async function away() { // true: the hands are free
     if (!hand) return true; const it = hand;
-    if (!it.kept) { it.id ||= 'made-' + Date.now().toString(36); try { await filed(it.thing, it.id); } catch (e) { toast(why(e), 4500); return false; } toast('收进你的库了', 3500); }
+    if (!it.kept && !it.loose) { if (!(await keep(it))) return false; toast('收进你的库了', 3500); }
     if (hand === it) hand = null; sync(); return true;
   }
-  function down() { const piece = forPlaza({ ...hand.thing, kind: 'own' }), it = hand; if (!piece) return toast('这件东西太复杂了，换一件', 4000); place(piece, () => { if (hand === it) { hand = null; sync(); } }); }
+  function down() { const piece = forPlaza({ ...hand.thing, kind: 'own' }), it = hand; if (!piece) return toast('这件东西太复杂了，换一件', 4000); place(piece, () => leave(it)); }
 
   /* ---------- giving ---------- */
   function toWhom() {
@@ -47,7 +51,7 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   }
   function give(u, now = false) {
     const it = making ? null : hand;
-    showGive({ name: name(u), world: worldOf(u), hand: it?.thing || null, now, here: folk.here().some((x) => x.u === u), onSent: (thing) => { if (it && thing === it.thing && !it.kept && hand === it) { hand = null; sync(); } if (it?.to === u) served(u); folk.gave(u); } });
+    showGive({ name: name(u), world: worldOf(u), hand: it?.thing || null, now, here: folk.here().some((x) => x.u === u), onSent: (thing) => { if (it && thing === it.thing && !it.kept && !it.loose && hand === it) { hand = null; sync(); } if (it?.to === u) served(u); folk.gave(u); } });
   }
   function serve() { // over the counter: from hand to hand, as long as they are here; otherwise it waits at their door
     const it = hand; if (!it?.to) return; if (!folk.here().some((x) => x.u === it.to)) { toast('TA 已经走了，包成礼物送到 TA 家门口', 4500); return worldOf(it.to) ? give(it.to, true) : undefined; }
@@ -94,12 +98,12 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   function eat(thing, then = () => {}) { // everybody near sees it; what lay in the hands is there again afterwards
     if (making) return toast('手上这件还没做完', 3000); making = { act: 'eat', what: thing.name, thing }; sync(); setTimeout(() => { making = null; then(); sync(); toast(YUM[Math.floor(Math.random() * YUM.length)], 2500); }, 5600);
   }
-  async function takeOne(thing) { if (making) return toast('手上这件还没做完', 3000); if (!(await away())) return; hand = { thing, kept: true }; sync(); }
+  async function takeOne(thing) { if (making) return toast('手上这件还没做完', 3000); if (!(await away())) return; hand = { thing, kept: false, loose: true }; sync(); }
   function carry() { // anything of mine, or ready-made, to walk about with
-    const picker = createPicker({ hands: true, shape, own, pick: async (p) => { if (making || !(await away())) return; cards.shut(); hand = { thing: { name: p.name, cat: p.cat, model: p.model }, kept: true }; sync(); } }); cards.open('手上拿点什么', picker.box);
+    const picker = createPicker({ hands: true, shape, own, pick: async (p, lib) => { if (making || !(await away())) return; cards.shut(); hand = { thing: { name: p.name, cat: p.cat, model: p.model }, kept: !!lib, loose: true }; sync(); } }); cards.open('手上拿点什么', picker.box);
     const timer = setInterval(() => { if (!picker.box.isConnected) { clearInterval(timer); picker.stop(); } }, 1000);
   }
   // An order from my stall: what they said is written down already
   const order = (text, u, how) => { if (making) return toast('手上这件还没做完', 3000); draft = { text, files: [] }; to = u; if (ACTS.some(([id]) => id === how)) act = how; make(); };
-  return { make: () => { to = ''; make(); }, order, give, fold, carry, eat, take: takeOne, empty: () => { hand = null; sync(); }, holding: () => (making ? null : hand?.thing || null), passed(u, data) { const t = cleanGift({ data })?.thing; if (t && passes.length < 5) { passes.push({ u, thing: t }); sync(); } }, came: () => setTimeout(look, 500), again: sync, get state() { return { hand: hand && { name: hand.thing.name, kept: hand.kept }, making: making?.act || null, presents: presents.length }; } };
+  return { make: () => { to = ''; make(); }, order, give, fold, carry, eat, take: takeOne, empty: () => { if (hand) leave(hand); }, holding: () => (making ? null : hand?.thing || null), passed(u, data) { const t = cleanGift({ data })?.thing; if (t && passes.length < 5) { passes.push({ u, thing: t }); sync(); } }, came: () => setTimeout(look, 500), again: sync, get state() { return { hand: hand && { name: hand.thing.name, kept: !!hand.kept, loose: !!hand.loose }, making: making?.act || null, presents: presents.length }; } };
 }

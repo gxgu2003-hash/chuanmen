@@ -35,12 +35,12 @@ export function atHome({ rooms, houses }) {
   }
   return once(out);
 }
-// → the chooser · shape(piece) → { g } · pick(piece)
+// → the chooser · shape(piece) → { g } · pick(piece, it is from my library)
 // hands: to carry instead of putting it up, so only what has shapes of its own
 export function createPicker({ shape, pick, own, hands = false }) {
   const pics = pictures(), made = new Map(), tabs = h('div', { class: 'pz-tabs', role: 'group' }), body = h('div', {}), box = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, hands ? '拿在手上的是复制的一份，原来的那件还在原处。' : '选中的会复制一份摆到广场，原来的那件还在原处。'), tabs, body);
   const draw = (p) => { const k = JSON.stringify(p); if (!made.has(k)) try { made.set(k, pics.draw(shape(p).g)); } catch (e) { console.warn(e); made.set(k, ''); } return made.get(k); };
-  const cardOf = (p) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => pick(p) }, h('img', { src: draw(p), alt: '' }), own(p.kind === 'board' ? T('留言板') : p.name));
+  const cardOf = (p) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => pick(p, tab === 'lib') }, h('img', { src: draw(p), alt: '' }), own(p.kind === 'board' ? T('留言板') : p.name));
   let mine = null, tab = hands ? 'hand' : 'deco', asked = null;
   const load = () => (asked ||= content.plazaThings().then((d) => { mine = { home: atHome(d), lib: once(d.library.filter((x) => !x.gone && !['inner', 'door', 'window', 'area', 'loft', 'pet'].includes(x.cat)).map((x) => forPlaza({ ...x.piece, cat: x.cat, name: x.name }))) }; }, (e) => { console.warn('plaza things', e); asked = null; toast('没读出来，再试一次', 4000); throw e; }));
   const TABS = [...(hands ? [['hand', '现成的']] : []), ['deco', '摆件'], ['home', '家里的'], ...(isOn('library') ? [['lib', '我的库']] : []), ...(hands ? [] : [['kinds', '现成的家具']])];
