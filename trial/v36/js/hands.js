@@ -3,8 +3,13 @@ import * as THREE from 'three';
 import { B, C, S, group } from './kit.js';
 import { drawPiece } from './room.js';
 import { buildFx, dropFx } from './fx.js';
+import { cleanGift } from './gift.js';
 
-export const ACTS = [['knead', '捏一捏'], ['shake', '摇酒壶'], ['pour', '泡茶倒茶'], ['fry', '颠锅']]; // [id, name]
+export const ACTS = [['knead', '捏一捏'], ['shake', '摇酒壶'], ['pour', '泡茶倒茶'], ['fry', '颠锅'], ['cards', '翻牌']]; // [id, name]
+export const isAct = (id) => id === 'fold' || ACTS.some(([a]) => a === id); // fold: paper, at the New Year stalls
+// What I am holding, kept in this browser, so it comes along to the next place: { thing, kept } or null. kept: it is only a copy of something I have
+export const handKey = (me) => 'xw-hand:' + me;
+export function inHand(me) { try { const was = JSON.parse(localStorage.getItem(handKey(me))), t = was && cleanGift({ data: was.thing || was })?.thing; return t ? { thing: t, kept: !!was.kept } : null; } catch { return null; } }
 const sway = (t, k, by) => Math.sin(t * k) * by;
 // → { group, step(t, armL, armR) }; the group hangs on the upper body, whose front is +z
 export function buildAct(id) {
@@ -25,6 +30,14 @@ export function buildAct(id) {
     const pan = group(g, 0, 0.12, 0.34); C(pan, 0.12, 0.09, 0.035, '#33302f', 0, 0, 0, 18); B(pan, 0.025, 0.02, 0.16, '#5b4031', 0, 0.012, -0.18, 0.006);
     const bits = ['#e58f4a', '#7a9a6a', '#d9485f', '#ffd46b', '#f6ead2'].map((c, i) => B(pan, 0.035, 0.03, 0.035, c, Math.cos(i * 1.26) * 0.05, 0.04, Math.sin(i * 1.26) * 0.05, 0.008));
     return { group: g, step(t, l, r) { const k = sway(t, 7, 1); pan.rotation.x = -0.1 - Math.max(0, k) * 0.35; bits.forEach((b, i) => { const q = Math.max(0, Math.sin(t * 7 - 0.5 - i * 0.12)); b.position.y = 0.04 + q * 0.16; b.rotation.x = q * 3; }); arms(l, r, -1.1 - k * 0.12, -1.1 - k * 0.12); } };
+  }
+  if (id === 'cards') {
+    const all = ['#4b3a78', '#d9485f', '#3f7fc4', '#5e8a3e', '#d9b85c'].map((c) => { const k = group(g, 0, 0, 0); B(k, 0.085, 0.13, 0.006, '#fbf3e2', 0, 0, 0, 0.002); B(k, 0.065, 0.11, 0.008, c, 0, 0.01, 0, 0.002); return k; });
+    return { group: g, step(t, l, r) { all.forEach((k, i) => { const a = t * 1.1 + (i / 5) * Math.PI * 2; k.position.set(Math.sin(a) * 0.17, 0.16 + Math.sin(t * 2 + i) * 0.03, 0.36 + Math.cos(a) * 0.1); k.rotation.y = a; }); arms(l, r, -1.1 + sway(t, 1.6, 0.14), -1.1 - sway(t, 1.6, 0.14)); } };
+  }
+  if (id === 'fold') {
+    const sheet = group(g, 0, 0.15, 0.3), halves = [-1, 1].map((s) => { const k = group(sheet, 0, 0, 0); B(k, 0.1, 0.006, 0.17, s > 0 ? '#d9485f' : '#f2a8b4', s * 0.05, 0, 0, 0.002); return k; });
+    return { group: g, step(t, l, r) { const k = 0.5 + sway(t, 3.2, 0.5); halves[0].rotation.z = -k * 1.35; halves[1].rotation.z = k * 1.35; sheet.rotation.y = Math.floor(t * 0.51) * 1.57; arms(l, r, -1.1 - k * 0.15, -1.1 - k * 0.15); } };
   }
   const dough = S(g, 0.08, '#f0d9b0', 0, 0.13, 0.29, 2);
   return { group: g, step(t, l, r) { const k = sway(t, 6, 1); dough.scale.set(1 + k * 0.22, 1 - k * 0.2, 1 - k * 0.1); dough.rotation.y = t * 1.4; arms(l, r, -1.12 + k * 0.16, -1.12 - k * 0.16); } };

@@ -1,6 +1,6 @@
 // The plaza (plaza.html): one square for all members, where people meet. Home is where one shows oneself; here one finds the others.
 // Only members, and only who says they are 18 or older. The place itself: plaza-place.js · what opens: plaza-cards.js · who may what: schema.sql (plaza_…).
-// Everybody may put up three things, as at home; whether a tap opens something, and what, is up to them.
+// Everybody may put up ten things (schema.sql: plaza_room), as at home; whether a tap opens something, and what, is up to them.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as content from './content.js';
@@ -16,13 +16,16 @@ import { buildPlaza, REACH, CENTER, FIXED } from './plaza-place.js';
 import { canLike } from './likes.js';
 import { stepFx } from './fx.js';
 import { createHand } from './plaza-hand.js';
+import { dressPlaza } from './plaza-newyear.js';
+import { createStall } from './plaza-stall.js';
+import { NEWYEAR, newYearStall, buildStall } from './stalls.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
 import { createTrade } from './plaza-trade.js';
 import { createShop } from './plaza-shop.js';
 import { createPolaroid } from './polaroid.js';
 import { strangerCard, when, isNow } from './plaza-event.js';
 
-const $ = (s) => document.querySelector(s), EVERY = 30000, MAX_THINGS = 3, asked = new URLSearchParams(location.search).get('e')?.trim().slice(0, 24) || ''; // the link of an event
+const $ = (s) => document.querySelector(s), EVERY = 30000, MAX_THINGS = 10, asked = new URLSearchParams(location.search).get('e')?.trim().slice(0, 24) || ''; // the link of an event
 applyDom(); $('.hud-nav').append(langButton());
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.offsetHeight) + 'px')).observe($('.hud-top'));
 const say = (...kids) => { $('#loading').classList.add('done'); document.body.append(h('div', { class: 'gate' }, h('div', { class: 'gate-card' }, ...kids))); };
@@ -57,17 +60,18 @@ async function open(me, state) {
   const hemi = new THREE.HemisphereLight('#fff6e6', '#7d6a58', 1.6), sun = new THREE.DirectionalLight('#fff0d8', 2.4), dusk = createDusk(scene, () => new THREE.Vector3(0, 0, 0));
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 0.5, far: 60 }); scene.add(hemi, sun, sun.target);
   const place = buildPlaza(scene), glow = new THREE.PointLight('#ffc67a', 0, 16, 1.4); glow.position.set(0, 3.2, 1.5); scene.add(glow); const inside = new THREE.PointLight('#ffc67a', 0, 9, 1.4); inside.position.set(0, 2.2, (CENTER.z0 + CENTER.z1) / 2); scene.add(inside);
+  const party = isOn('newyear') ? dressPlaza(place.root, { REACH, CENTER }) : null;
   function applyTime() {
     const d = new Date(), hour = d.getHours() + d.getMinutes() / 60, l = lightAt(hour), ang = ((hour - 6) / 12) * Math.PI;
     $('#sky').style.setProperty('--sky-top', '#' + l.top.getHexString()); $('#sky').style.setProperty('--sky-bottom', '#' + l.low.getHexString());
-    hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below); sun.intensity = l.strong; sun.color.copy(l.sun); dusk.set(l, true);
+    hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below); sun.intensity = l.strong; sun.color.copy(l.sun); dusk.set(l, true); party?.set(l, hemi, sun);
     sun.userData.from = l.night > 0.6 ? new THREE.Vector3(8, 18, 9) : new THREE.Vector3(-Math.cos(ang) * 14, 7 + Math.max(0.25, Math.sin(ang)) * 15, 9);
-    for (const b of place.bulbs) b.emissiveIntensity = 0.25 + 1.5 * l.night; glow.intensity = 16 * l.night; inside.intensity = 9 * l.night; document.body.classList.toggle('night', l.night > 0.5);
+    for (const b of place.bulbs) b.emissiveIntensity = 0.25 + 1.5 * l.night; glow.intensity = (party ? 34 : 16) * l.night; inside.intensity = (party ? 15 : 9) * l.night; document.body.classList.toggle('night', l.night > 0.5);
   }
   applyTime(); setInterval(applyTime, 60000);
 
   /* ---------- the people ---------- */
-  let folk = null, placing = null, hand = null;
+  let folk = null, placing = null, hand = null, stall = null;
   const events = () => all.things.filter((t) => t.event && !t.gone && !t.old && isNow(t.event)), beside = (t, p, d) => !!p && Math.hypot(p.x - t.x, p.z - t.z) < d;
   const hush = (u) => !!u && events().some((t) => t.event.out.includes(u) && beside(t, folk?.where(), 9)); // the host sent them away: nobody at the event hears them
   const draw = () => { const was = layer.style.display; layer.style.display = 'none'; renderer.render(scene, camera); layer.style.display = was; }, skyNow = () => { const s = getComputedStyle($('#sky')); return [s.getPropertyValue('--sky-top').trim() || '#a4c5d8', s.getPropertyValue('--sky-bottom').trim() || '#f6e0c2']; };
@@ -79,6 +83,8 @@ async function open(me, state) {
   const nobody = { group: new THREE.Group() }; nobody.group.visible = false;
   folk = createPeople({ scene, camera, canvas, controls, nameOf: () => '', avatar: nobody, look: look || GHOST, settle() {}, paused: () => !!placing || polaroid.isOpen(), hush, shoot: () => polaroid.open(), flyTo: (t, p) => { controls.target.copy(t); camera.position.copy(p); last = null; },
     gifted: (who, u) => { folk.note(who, T`送给${name(u)}一份礼物`); if (u === me.id) hand?.came(); },
+    tapped: (who) => (who.u === me.id ? stall?.open() : stall?.see(who.u)),
+    ordered: (from, u, text) => { if (u === me.id) stall?.ordered(from, text); }, passed: (who, u, thing) => { folk.note(who, T`递给${name(u)}`); if (u === me.id && thing && !who.me) hand?.passed(who.u, thing); },
     at: { world: place.world, place: 'square', shut: false, cap: 60, common: 'plaza', pace: 2.3, hide: (u) => all.blocked.includes(u) } });
   const name = (u) => (u === me.id ? me.name : content.houses().find((w) => w.owner === u)?.name) || T('一位成员');
 
@@ -101,11 +107,15 @@ async function open(me, state) {
   setInterval(() => { if (!document.hidden) check(); }, EVERY); document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
   const cards = createCards({ me: me.id, admin: content.isAdmin(), all: () => all, reload, name, here: () => folk.here(), walk: (x, z) => folk.goTo(x, z), showCard: (id) => place.showCard(id), picture, move: (t) => startPlacing(t), look: (t) => shop.look(t), again: () => folk.again(), unread: check,
+    carry: isOn('craft') ? () => hand.carry() : null,
     gift: isOn('craft') ? (u) => hand.give(u) : null,
     dress: async () => (await import('./avatar-setup.js')).showAvatarSetup({ look, onSave: (l) => { look = l; folk.look(l); } }) });
   const trade = createTrade(cards, { me: me.id, admin: content.isAdmin(), name, reload, unread: check });
   const shop = createShop(cards, { put: (piece, t) => startPlacing(t ? { ...t, piece: { ...piece, ...(t.piece?.room ? { room: t.piece.room } : {}) } } : { piece }) });
-  if (isOn('craft')) hand = createHand({ me: me.id, folk, cards, name, worldOf: (u) => content.houses().find((w) => w.owner === u)?.id || '', place: (piece, then) => (live().filter((t) => t.by === me.id).length >= MAX_THINGS ? toast('放满了。拿走一样，就能换新的。', 4500) : startPlacing({ piece }, then)) });
+  if (isOn('craft')) hand = createHand({ shape: place.shape, served: (u) => stall?.done(u), me: me.id, folk, cards, name, worldOf: (u) => content.houses().find((w) => w.owner === u)?.id || '', place: (piece, then) => (live().filter((t) => t.by === me.id).length >= MAX_THINGS ? toast('放满了。拿走一样，就能换新的。', 4500) : startPlacing({ piece }, then)) });
+  if (hand && isOn('stall')) stall = createStall({ me: me.id, folk, cards, name, events, make: hand.order, fold: hand.fold, reload, showCard: (id) => place.showCard(id), putUp: () => mine() });
+  const street = stall && isOn('newyear') ? Object.keys(NEWYEAR) : []; for (const id of street) place.addStall(id, buildStall(newYearStall(id)).group, NEWYEAR[id].at);
+  if (street.length) setInterval(() => { let other = false; for (const id of street) { const g = place.items.get('ny-' + id).group, on = !folk.taken(id); if (g.visible !== on) { g.visible = on; other = true; } } if (other) { folk.changed(); tags(); } }, 700);
   const OPENS = { people: cards.members, give: cards.give, center: cards.center, tree: () => cards.hangUp(), trade: trade.board };
   let tradeTag = null, waits = 0; const waiting = (n) => { waits = n || 0; if (tradeTag) { tradeTag.textContent = waits; tradeTag.hidden = !waits; } };
 
@@ -115,6 +125,7 @@ async function open(me, state) {
     layer.replaceChildren(); labels.length = 0;
     const add = (x, y, z, kind, text, near, fn) => { const el = h('button', { type: 'button', class: 'pz-tag', 'data-kind': kind, 'data-tap': kind === 'fixed' ? text : '广场上能点的东西', onclick: fn }); el.textContent = kind === 'fixed' ? T(text) : text; layer.append(el); labels.push({ el, at: new THREE.Vector3(x, y, z), near }); };
     add(FIXED.people[0], 2.75, FIXED.people[1], 'fixed', '社区成员', 99, cards.members); add(FIXED.trade[0], 2.3, FIXED.trade[1], 'fixed', '以物换物', 99, trade.board); labels.at(-1).el.append(tradeTag = h('i', { hidden: true }, '0')); waiting(waits); add(FIXED.give[0], 2.75, FIXED.give[1], 'fixed', 'Give & Gain', 99, cards.give); add(0, 3.9, CENTER.z1, 'fixed', '社区中心', 99, () => { const p = folk.where(); if (p && p.z < CENTER.z1) cards.center(); else { folk.goTo(0, CENTER.z0 + 1.6); toast('走进社区中心，里面的板子可以点开', 3500); } });
+    for (const id of street) { const it = place.items.get('ny-' + id); if (it.group.visible) add(it.group.position.x, 2.25, it.group.position.z, 'event', T(NEWYEAR[id].name), 12, () => stall.street(id)); }
     for (const t of live()) if (t.kind) { const it = place.items.get(t.id); if (it) add(t.x, place.boxOf(it).max.y + 0.35, t.z, t.kind, (t.event && isNow(t.event) && new Date(t.event.starts) < Date.now() ? T('进行中 · ') : '') + (t.title || T(KIND_NAMES[t.kind])), t.event || t.kind === 'shop' ? 14 : 9, () => cards.thing(t)); }
   }
   const v = new THREE.Vector3();
@@ -149,11 +160,11 @@ async function open(me, state) {
     if (!was || Math.hypot(e.clientX - was[0], e.clientY - was[1]) > 8 || performance.now() - was[2] > 600) return;
     aim(e); if (placing) { const p = ray.ray.intersectPlane(flat, v); if (p) putAt(p.x, p.z); return; }
     const hit = ray.intersectObject(place.root, true).find((x) => visible(x.object) && !(x.object.material.transparent && x.object.material.opacity < 0.9)), who = folk.touched(ray);
-    if (who && (!hit || who.distance < hit.distance + 0.05)) return who.u ? cards.person(who.u) : null;
+    if (who && (!hit || who.distance < hit.distance + 0.05)) return !who.u ? null : stall && folk.stallOf(who.u) ? (who.u === me.id ? stall.open() : stall.see(who.u)) : cards.person(who.u);
     if (!hit) return; for (let n = hit.object; n; n = n.parent) if (n.userData.card && n.userData.card !== 'new') return cards.tree(n.userData.card);
     const it = itemOf(hit.object), close = it?.hot && it.hot !== 'tree' ? null : cardNear(e, hit.distance); if (close) return close === 'new' ? cards.hangUp() : cards.tree(close);
     for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.hangUp();
-    if (it?.hot) return OPENS[it.hot]();
+    if (it?.hot) return OPENS[it.hot](); if (it?.ny) return stall.street(it.ny);
     const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && t.kind === 'shop' && t.by !== me.id && cards.enter(t)) return; if (t && (t.kind || t.by === me.id)) return cards.thing(t);
     if (t && canLike() && !folk.seat(it)) return cards.thing(t);
     if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
@@ -215,7 +226,7 @@ async function open(me, state) {
     svg.addEventListener('click', (e) => { const m = svg.getScreenCTM().inverse(), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); cards.shut(); folk.goTo(p.x, p.y); });
     const body = cards.open('地图', h('p', { class: 'pz-note' }, '点一个地方，小人就走过去。'), h('div', { class: 'pz-map' }, svg)); paintDots(); const timer = setInterval(() => (body.isConnected ? paintDots() : clearInterval(timer)), 700);
   }
-  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { class: 'pz-mail', hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '开店', onclick: openShop }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '开店'))); $('#bar').hidden = false; unread(state.unread); waiting(state.trade);
+  $('#bar').append(h('button', { type: 'button', onclick: map }, '地图'), h('button', { type: 'button', onclick: cards.talks }, h('span', {}, '私信'), h('i', { class: 'pz-mail', hidden: true }, '0')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '放东西', onclick: mine }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '放东西')), h('button', { type: 'button', class: 'pz-add', 'data-tap': '开店', onclick: openShop }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '开店')), ...(stall ? [h('button', { type: 'button', class: 'pz-add', 'data-tap': '摆摊', onclick: stall.open }, h('b', { 'aria-hidden': 'true' }, '＋'), h('span', {}, '摆摊'))] : [])); $('#bar').hidden = false; unread(state.unread); waiting(state.trade);
   // Whoever a host sent away does not stand at the event
   setInterval(() => { const p = folk.where(), t = p && events().find((x) => x.event.out.includes(me.id) && beside(x, p, 5)); if (!t || placing) return; const a = Math.atan2(p.x - t.x, p.z - t.z), go = [0, 0.6, -0.6, 1.2, -1.2, 2, -2, Math.PI].map((d) => [t.x + Math.sin(a + d) * 7.5, t.z + Math.cos(a + d) * 7.5]).find(([x, z]) => Math.hypot(x, z) < REACH - 1 && folk.floor().open(x, z, 0)); if (folk.seeing()) folk.leave(); folk.voice.quiet(); if (go) folk.goTo(...go); toast(T`「${t.title}」的主办人请你先离开`, 5000); }, 4000);
 
@@ -226,10 +237,10 @@ async function open(me, state) {
     folk.step(dt, now / 1000, now); const p = folk.where();
     if (p && !folk.seeing()) { const y = p.y + 1.3; if (!last) last = new THREE.Vector3(controls.target.x, controls.target.y, controls.target.z); const k = Math.min(1, dt * 5), dx = (p.x - last.x) * k, dy = (y - last.y) * k, dz = (p.z - last.z) * k; last.x += dx; last.y += dy; last.z += dz; if (!placing) { const go = v.set(dx, dy, dz); controls.target.add(go); camera.position.add(go); } }
     if (!folk.seeing()) controls.update();
-    const c = p || controls.target; sun.position.copy(c).add(sun.userData.from); sun.target.position.copy(c); place.step(dt, camera, p); dusk.step(now / 1000, camera); showTags();
+    const c = p || controls.target; sun.position.copy(c).add(sun.userData.from); sun.target.position.copy(c); place.step(dt, camera, p); party?.step(camera, p); dusk.step(now / 1000, camera); showTags();
     renderer.render(scene, camera);
   }
-  window.__pz = { hand: () => hand?.state, folk, place, camera, controls, renderer, all: () => all }; // for tests
+  window.__pz = { hand: () => hand?.state, stall: () => stall?.state, folk, place, camera, controls, renderer, all: () => all }; // for tests
   const go = new URLSearchParams(location.search), which = all.things.find((x) => x.id === go.get('t')); // from a message (inbox.js)
   if (go.get('t') || go.get('swap')) { history.replaceState(null, '', 'plaza.html'); if (go.get('swap')) trade.board(); else if (which) ({ tree: () => cards.tree(which.id), give: cards.give, center: cards.center }[which.place] || (() => cards.thing(which)))(); else toast('这样东西已经拿走了', 4000); }
   if (asked) { const card = await content.eventCard(asked).catch(() => null), t = all.things.find((x) => x.id === card?.id); history.replaceState(null, '', 'plaza.html'); if (t) { cards.thing(t); setTimeout(() => folk.goTo(t.x, t.z + 1.4), 2500); } else toast('这个活动结束了', 4000); }

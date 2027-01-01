@@ -10,19 +10,20 @@ import { createHere } from './here.js';
 import { createVoice } from './voice.js';
 import { seatOf, restOn } from './seats.js';
 import { h, toast } from './dom.js';
-import { ACTS, buildAct, buildHeld, dropHands } from './hands.js';
+import { isAct, buildAct, buildHeld, dropHands } from './hands.js';
 import { cleanGift } from './gift.js';
+import { buildStall, dropStall, cleanStall } from './stalls.js';
 
 const EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
 // and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, ordered = () => {}, passed = () => {}, tapped = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
-  let { world } = at, plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
+  let { world } = at, carried = null, plan = null, eyes = null, sentAt = 0, sentAs = '', keys = new Set();
   const floor = () => (plan ||= floorPlan({
     rooms: [{ room: world.room, bounds: world.room.plan.bounds(world.room.size), y: () => 0 }, ...(at.garden ? [{ room: world.garden, bounds: world.garden.plan.bounds(world.garden.size), y: world.garden.plan.ground }] : [])],
     walls: world.walls, hole: (x, z) => world.blocked([x, z], [x, z]),
@@ -39,7 +40,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     return who;
   }
   function drop(who) {
-    who.label.remove(); who.bubble.remove(); folk.delete(who.key); who.avatar.setHands?.(null); dropHands(who.hands);
+    who.label.remove(); who.bubble.remove(); folk.delete(who.key); who.avatar.setHands?.(null); dropHands(who.hands); setStall(who, null);
     if (!who.owner) { who.avatar.group.removeFromParent(); } else if (who.pos && ![...folk.values()].some((p) => p.owner && p.pos)) settle();
   }
   const door = (from = null) => { // where one comes in; from: the door nearest to that place
@@ -90,6 +91,9 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     voice: (key, p) => voice?.got(key, p, line.me.key),
     wave: (key) => folk.get(key)?.avatar.wave(),
     hold(key, p) { const who = folk.get(key); if (who && !who.me) hold(who, p); },
+    stall(key, s) { const who = folk.get(key); if (who && !who.me) setStall(who, s); },
+    order(key, u, text) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { note(who, text); ordered(who.u, u, text); } },
+    pass(key, u, thing) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { who.avatar.wave(); passed(who, u, thing); } },
     gift(key, u) { const who = folk.get(key); if (who?.inside && !hush(who.u)) { who.avatar.wave(); gifted(who, u); } },
     said(m) {
       if (!m.mine && hush(folk.get(m.key)?.u)) return;
@@ -101,8 +105,13 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   } });
   // What they hold, and what their hands are doing: only what can be drawn
   function hold(who, { thing, act }) {
-    const doing = ACTS.some(([id]) => id === act) ? act : '', it = doing ? null : cleanGift({ data: thing })?.thing, as = doing || (it ? JSON.stringify(it) : ''); if ((who.holds || '') === as || !who.avatar.setHands) return;
+    const doing = isAct(act) ? act : '', it = doing ? null : cleanGift({ data: thing })?.thing, as = doing || (it ? JSON.stringify(it) : ''); if ((who.holds || '') === as || !who.avatar.setHands) return;
     const old = who.hands; who.holds = as; who.hands = null; try { who.hands = doing ? buildAct(doing) : it ? buildHeld(it) : null; } catch (e) { console.warn('hands', e); } who.avatar.setHands(who.hands); dropHands(old);
+  }
+  // Their stall goes along with them. as: nothing is built anew for the same one
+  function setStall(who, s) {
+    const it = s && cleanStall(s), as = it ? it.ny || JSON.stringify(it.model) : ''; if ((who.stallAs || '') !== as) { dropStall(who.stand); who.stand = null; who.stallAs = as; if (it) try { who.stand = buildStall(it); if (who.stand) who.avatar.group.add(who.stand.group); } catch (e) { console.warn('stall', e); } }
+    who.stall = who.stand ? it : null; if (who.stall && !who.sign) layer.append(who.sign = h('button', { type: 'button', class: 'pp-sign', 'data-tap': '点一个摊子', onclick: () => tapped(who) })); if (!who.stall) { who.sign?.remove(); who.sign = null; } else who.sign.textContent = it.name || who.label.textContent;
   }
   const note = (who, text) => { who.bubble.textContent = text; who.bubble.hidden = false; who.until = performance.now() + 5000; };
   const level = (who, x, z, y) => (nearby(who) ? floor().height(x, z, y) : y ?? 0); // of another room only what they say themselves is known
@@ -144,7 +153,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     if (who.rest && !who.path.length) return settleDown(who, dt, t);
     if (!who.path.length && who.end != null) { who.r += Math.atan2(Math.sin(who.end - who.r), Math.cos(who.end - who.r)) * Math.min(1, dt * 8); }
     { const guess = who.high ?? who.pos.y, h = level(who, who.pos.x, who.pos.z, guess); who.pos.y += ((Math.abs(h - guess) < 0.5 ? h : guess) - who.pos.y) * Math.min(1, dt * 12); if (!moving) who.high = null; }
-    show(who, moving || (who.me && eyes?.walking) ? 'walk' : 'stand', t);
+    show(who, moving || (who.me && eyes?.walking) ? 'walk' : who.stand ? 'rest' : 'stand', t);
   }
   function settleDown(who, dt, t) { // the last bit, onto the chair or the bed
     const [x, z, y = 0] = who.rest.at, k = Math.min(1, dt * 7);
@@ -156,6 +165,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   function show(who, pose, t) {
     const g = who.avatar.group;
     g.position.copy(who.pos); g.rotation.y = who.r; g.visible = who.inside && !away(who) && !(who.me && eyes) && !(eyes && g.position.distanceTo(mine().pos) < 0.42);
+    if (who.stand) who.stand.group.visible = !who.rest; // on a bench one has left it aside
     if (who.avatar.pose !== pose) who.avatar.setPose(pose);
     if (g.visible && !who.owner) who.avatar.update(t, camera);
   }
@@ -168,6 +178,12 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     if (now > who.until) who.bubble.hidden = true;
     who.label.style.display = ok && !who.me && who.bubble.hidden ? '' : 'none'; who.bubble.style.display = ok ? '' : 'none';
     who.label.style.transform = who.bubble.style.transform = at + ' translate(-50%, -100%)';
+  }
+
+  function signAt(who) { // the name of a stall, over its roof
+    if (!who.sign) return; const g = who.avatar.group; let ok = g.visible && who.stand.group.visible && !paused();
+    if (ok) { spot.set(0, who.stand.top, who.stand.front); g.localToWorld(spot); spot.project(camera); ok = spot.z < 1 && Math.abs(spot.x) < 1.05 && Math.abs(spot.y) < 1.05; }
+    who.sign.style.display = ok ? '' : 'none'; if (ok) who.sign.style.transform = `translate(${((spot.x + 1) / 2) * innerWidth}px, ${((1 - spot.y) / 2) * innerHeight}px) translate(-50%, -100%)`;
   }
 
   /* ---------- out of my own eyes ---------- */
@@ -227,7 +243,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     if (eyes) leave(false);
     if (!same) { line.stop(); for (const who of [...folk.values()]) drop(who); }
     at = next; ({ world } = at); plan = null; keys.clear();
-    if (!same) { here.set(at); line = connect(); } else for (const who of folk.values()) {
+    if (!same) { here.set(at); line = connect(); if (carried) { const m = mine(); if (m) hold(m, { thing: carried }); line.hold({ thing: carried }); } } else for (const who of folk.values()) {
       const s = left?.get(who.key); if (who.me || !s || !who.pos) continue;
       const t = told(s, at.in, -(at.turn || 0)); who.pos.set(t.at[0], t.at[2], t.at[1]); who.r = t.r; who.path = t.path; who.leg = null; who.end = null; if (t.rest) who.rest = t.rest;
     }
@@ -258,7 +274,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       m.on = it.id; goTo(to.at[0], to.at[1], to.at[2], { ...to, pose });
     },
     up() { const m = mine(), q = m?.pos && floor().around(m.pos.x, m.pos.z, 0.8, m.pos.y); if (q) goTo(...q); },
-    step(dt, t, now) { if (eyes && mine()) lookAround(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) tag(who, now); },
+    step(dt, t, now) { if (eyes && mine()) lookAround(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) { tag(who, now); signAt(who); } },
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
@@ -269,7 +285,15 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       for (const p of folk.values()) { const hit = p.avatar.group.visible && p.pos && ray.intersectObject(p.avatar.group, true)[0]; if (hit && (!best || hit.distance < best.distance)) best = { u: p.me ? content.account().me?.id : p.u, name: p.label.textContent, me: p.me, distance: hit.distance }; }
       return best;
     },
-    hold(thing, act) { const m = mine(); if (m) hold(m, { thing, act }); line.hold({ thing, act }); },
+    stall(s) { const m = mine(); if (!m) return; begin(m); setStall(m, s); if (!line.stall(s)) toast('这个摊子太复杂了，别人看不到。换一个', 5000); tell(); },
+    stallOf: (u) => [...folk.values()].find((p) => p.stall && (p.me ? content.account().me?.id : p.u) === u)?.stall || null,
+    taken: (ny) => [...folk.values()].some((p) => p.stall?.ny === ny), // somebody looks after this stall of the street
+    sit(x, z, r) { const m = mine(); begin(m); Object.assign(m, { path: [], leg: null, rest: null, down: false, high: null, end: r, r }); m.pos.set(x, floor().height(x, z, 0), z); tell({ r }); },
+    face() { const m = mine(); if (m?.pos && !m.path.length) { m.end = m.r = Math.atan2(camera.position.x - m.pos.x, camera.position.z - m.pos.z); tell(); } },
+    turn() { const m = mine(); if (m?.pos && !m.path.length) { m.end = (m.end ?? m.r) + Math.PI / 4; tell({ r: m.end }); } },
+    order(u, text) { const m = mine(); if (m) note(m, text); line.order(u, text); },
+    pass(u, thing) { const m = mine(); if (!line.pass(u, thing)) return false; if (m) { m.avatar.wave(); passed(m, u, null); } return true; },
+    hold(thing, act) { carried = thing || null; const m = mine(); if (m) hold(m, { thing, act }); line.hold({ thing, act }); },
     gave(u) { const m = mine(); if (m) { m.avatar.wave(); gifted(m, u); } line.gift(u); }, note,
     look: (l) => line.look(l), wave: () => line.wave(),
     get state() { return { me: line.me.key, folk: [...folk.values()].map((p) => ({ key: p.key, me: p.me, owner: p.owner, inside: p.inside, name: p.label.textContent, pos: p.pos?.toArray().map((v) => +v.toFixed(2)) || null, r: +p.r.toFixed(2), shown: p.avatar.group.visible, room: at.out ? roomFor(p) : null, walking: p.path.length > 0, pose: p.avatar.pose })), eyes: !!eyes }; },

@@ -5,7 +5,7 @@ import { T, t } from './i18n.js';
 import { modal } from './login.js';
 import { ACTIVITIES, USUAL, MAX_LINES, MAX_TEXT, cleanDays } from './schedule.js';
 import { WHEN, DO, MAX_HABITS, MAX_ABOUT, cleanHabits } from './pet-days.js';
-import { ownAi, ownFirst } from './own-ai.js';
+import { ownAi, ownLast } from './own-ai.js';
 
 const acts = Object.keys(ACTIVITIES), actName = (id) => t('act.' + id);
 const btn = (text, fn, cls = '') => h('button', { type: 'button', class: 'pn-btn ' + cls, onclick: fn }, text);
@@ -87,6 +87,6 @@ export function showPet({ pet, name, save, touch }) {
     const own = card(h('h3', {}, '用自己的 AI'), ownAi('habit', () => ({ text: about.value }), (got) => { own.remove(); take(got); told.hidden = false; }));
   };
   const done = btn('保存', () => keep(done, async () => { await save({ name: called.value.trim(), shy: d.shy, about: about.value.trim(), habits: cleanHabits(d.habits) }); box.remove(); toast('记住了，它会照着做'); }), 'pn-btn--main');
-  const box = card(h('h3', {}, T`${name} 的日常`), h('div', { class: 'dy-body' }, h('h4', {}, '名字'), called, h('h4', {}, '性格'), shy, h('h4', {}, '它是什么样的'), about, ...ownFirst('用自己的 AI 写成习惯', mine), h('div', { class: 'dy-read' }, read), told, h('h4', {}, '习惯'), list),
+  const box = card(h('h3', {}, T`${name} 的日常`), h('div', { class: 'dy-body' }, h('h4', {}, '名字'), called, h('h4', {}, '性格'), shy, h('h4', {}, '它是什么样的'), about, h('div', { class: 'dy-read' }, read), ...ownLast('用自己的 AI 写成习惯', mine), told, h('h4', {}, '习惯'), list),
     h('div', { class: 'gate-form' }, done), h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => { box.remove(); touch(); } }, '摸摸它')));
 }
