@@ -67,7 +67,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   let list0 = [];
   const paintList = () => here.people(list0.map((p) => { const who = folk.get(p.key), r = who && at.out && !p.me && who.pos && roomFor(who); return r && r !== '-' && r !== at.room && at.knows(r) ? { ...p, where: nameOf(r) } : p; }), list0.find((p) => p.me));
 
-  const here = createHere({ cap: at.cap, shut: at.shut, say: (text) => line.say(text), eyes: () => (eyes ? leave() : enter()), shoot, stars, mic: at.common ? () => voice.speak() : null, hear: () => voice.hear() });
+  const here = createHere({ cap: at.cap, shut: at.shut, say: (text, photo) => line.say(text, photo), eyes: () => (eyes ? leave() : enter()), shoot, stars, mic: at.common ? () => voice.speak() : null, hear: () => voice.hear() });
   const voice = at.common ? createVoice({ send: (p) => line.voice(p), people: () => list0.filter((p) => p.inside).map((p) => ({ key: p.key, name: p.name, me: p.me, pos: folk.get(p.key)?.pos })), hush: (k) => hush(folk.get(k)?.u), draw: (s) => here.voice(s) }) : null; // only in the plaza
   const connect = () => goLive({ place: at.place, shut: at.shut, cap: at.cap, look, common: at.common, hide: at.hide, on: {
     people(list) {
@@ -100,7 +100,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
       if (!m.mine && hush(folk.get(m.key)?.u)) return;
       here.said(m);
       const who = folk.get(m.key); if (!who?.inside) return;
-      who.bubble.textContent = m.text; who.bubble.hidden = false; who.until = performance.now() + 4500 + m.text.length * 90;
+      who.bubble.textContent = m.text; if (m.photo) who.bubble.prepend(h('img', { class: 'pp-photo', src: m.photo, alt: '' })); who.bubble.hidden = false; who.until = performance.now() + (m.photo ? 14000 : 4500) + m.text.length * 90;
       if (!who.me) who.avatar.look(3000);
     },
   } });

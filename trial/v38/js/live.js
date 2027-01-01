@@ -5,7 +5,8 @@
 // A place that is private has no channel: nobody else can be in it.
 import * as content from './content.js';
 
-export const MAX_SAY = 200;
+export const MAX_SAY = 200, MAX_PHOTO = 90000;
+const isPhoto = (s) => typeof s === 'string' && s.length <= MAX_PHOTO && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
 const num = (v) => (Number.isFinite(v) && Math.abs(v) < 200 ? Math.round(v * 100) / 100 : null);
 const point = (p) => (Array.isArray(p) && num(p[0]) != null && num(p[1]) != null ? [num(p[0]), num(p[1]), ...(num(p[2]) != null ? [num(p[2])] : [])] : null); // [x, z] or [x, z, how high]
 const roomIn = (v) => (typeof v === 'string' && /^(-|[a-z0-9]{4,16})$/.test(v) ? v : null);
@@ -79,7 +80,7 @@ export function goLive({ place, shut, cap, look, common = '', hide = () => false
       .on('broadcast', { event: 'pass' }, ({ payload: p }) => { const w = who(p); if (w?.member && w.inside && uid(p?.to) && often(w.key)) on.pass?.(w.key, p.to, p.thing); })
       .on('broadcast', { event: 'say' }, ({ payload: p }) => {
         const w = who(p), text = String(p?.text || '').trim().slice(0, MAX_SAY);
-        if (w?.member && text) on.said({ key: w.key, name: w.name, text });
+        const photo = isPhoto(p?.photo) && often(w?.key + ' photo', 3) ? p.photo : ''; if (w?.member && (text || photo)) on.said({ key: w.key, name: w.name, text, photo });
       })
       .subscribe((state) => { if (u === id) { talking = state === 'SUBSCRIBED'; if (talking) announce(); } });
   }
@@ -104,11 +105,11 @@ export function goLive({ place, shut, cap, look, common = '', hide = () => false
     pets(p) { if (p.t === 'out') pets = p.list.length ? p : null; if (member) send('pets', p); }, // who is out is said again to whoever comes later
     gift: (to) => { if (member) send('gift', { to }); },
     // At most five in ten seconds. false: not sent.
-    say(text) {
+    say(text, photo = '') { // photo: a small JPEG as text (here.js)
       text = text.trim().slice(0, MAX_SAY);
       const now = Date.now(); times = times.filter((t) => now - t < 10000);
-      if (!text || !member || times.length >= 5) return false;
-      times.push(now); send('say', { text }); on.said({ key, name: me.name, text, mine: true });
+      if (!(text || photo) || !member || times.length >= 5) return false;
+      times.push(now); send('say', { text, ...(photo ? { photo } : {}) }); on.said({ key, name: me.name, text, photo, mine: true });
       return true;
     },
     again() { if (me.t) { last = ''; count(); } }, // somebody was blocked, or no longer

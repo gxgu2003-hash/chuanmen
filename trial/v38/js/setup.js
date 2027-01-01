@@ -57,6 +57,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
   document.body.classList.add('at-setup');
   mountAccount(corner);
   const screen = (cls, ...kids) => { card.className = 'su ' + cls; card.replaceChildren(...kids.flat().filter(Boolean)); card.scrollTop = 0; document.getElementById('pn-toast')?.classList.remove('on'); view.fit(cls === 'su--make'); };
+  const gifts = h('div', { hidden: true }); // presents that came before the house (presents.js)
   const back = (fn) => h('button', { type: 'button', class: 'su-back', onclick: fn }, '‹ 返回');
   const mainBtn = (text, fn) => h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: fn }, text);
 
@@ -77,6 +78,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
         scene ? way(ICON.link, '贴链接或传文件', '你在别处做好的 3D 页面，整个搬进来，比如 GitHub 上的', link) : null),
       scene?.isNew && !scene.from ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,
       h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, T`我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
+    if (first && isOn('nohouse')) { card.querySelector('h1').before(gifts); if (!gifts.dataset.on) { gifts.dataset.on = 1; import('./presents.js').then((m) => m.giftCorner(gifts)).catch((e) => console.warn(e)); } }
   }
   // 用自己的 AI: the text for it holds what was written so far; photos go along by hand. from: the screen before.
   function own(from) {

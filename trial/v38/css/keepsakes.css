@@ -19,3 +19,6 @@ body.shooting :is(.hud-top, .hud-bottom, .owner-bar, .hr, .clock, .thought, .tho
 .gf-thing { padding: 8px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: 14px var(--font-body); cursor: pointer; } .gf-thing img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; } .gf-thing:hover { border-color: var(--accent); }
 .gf-pick { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; } .gf-pick > img { width: 120px; } .gf-pick .pl-card { width: 130px; flex: none; }
 .gf-body textarea { width: 100%; box-sizing: border-box; font-size: 16px; }
+.gf-corner { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; } .gf-corner[hidden] { display: none; }
+.gf-page { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 6; }
+div.gf-thing { cursor: default; } .nb-house .nb-give { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; }
