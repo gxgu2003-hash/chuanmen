@@ -5,6 +5,7 @@ import { OBJECTS, objName, objHint } from './objects.js';
 import { T, t } from './i18n.js';
 import { renderArticle, postCard } from './article.js';
 import { comments } from './comments.js';
+import { heart } from './likes.js';
 import { sharePost } from './guest.js';
 import { h as H, toast } from './dom.js';
 import { labelOf } from './post-model.js';
@@ -196,7 +197,7 @@ export function createPanel({ findHotspot, data, extraCtx, reload, onOpen, onClo
     if (push) setHash(`#/p/${postId}`);
     setBody(H('div', { class: 'post-page' }, renderArticle(p, ctx()),
       isOwner() && isCloud() ? H('button', { type: 'button', class: 'pn-btn post-share', onclick: () => sharePost(p, labelOf(p)) }, '↗ 分享这条') : null,
-      comments(p.id)));
+      heart('post|' + p.id), comments(p.id)));
   }
 
   /* ---- owner: write and edit right inside the panel ---- */

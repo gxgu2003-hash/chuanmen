@@ -9,6 +9,8 @@ import { OBJECTS, partsOf, objName } from '../objects.js';
 import { placeInfo, pathTo, inside, countInside, photosInside } from '../things.js';
 import { thingsStatus } from '../content.js';
 import { carousel } from '../moment.js';
+import { comments } from '../comments.js';
+import { heart, withLikes } from '../likes.js';
 import { thingForm } from '../thing-form.js';
 import { ownerNewButton } from '../article.js';
 import { L, t, say, bilingual } from '../i18n.js';
@@ -102,6 +104,7 @@ function thingView(view, t, ctx, stop) {
     view.append(h('a', { class: 'pn-btn pn-btn--main th-link', href: t.link.url, target: '_blank', rel: 'noopener' }, (say(t.link.label) || L(`去看看 · ${host}`, `Open · ${host}`)) + ' ↗'));
   }
 
+  const like = heart('thing|' + t.id); if (like) view.append(h('div', { class: 'th-body' }, like));
   const kids = inside(t.id, ctx.things);
   if (kids.length) view.append(h('h3', { class: 'th-h' }, L('里面', 'Inside')));
   if (kids.length) view.append(grid(kids, ctx));
@@ -113,6 +116,7 @@ function thingView(view, t, ctx, stop) {
         onSaved: async (nt) => { await ctx.reload(); ctx.openPlace(nt ? nt.id : t.in); },
       })) }, '✎ 编辑')));
   }
+  const said = withLikes('thing|' + t.id, () => comments(t.id, 'thing')); if (said) view.append(h('div', { class: 'th-body' }, said));
 }
 
 /* ---------- for ordinary post panels: things kept in this object ---------- */

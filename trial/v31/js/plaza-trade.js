@@ -6,6 +6,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T, bilingual } from './i18n.js';
 import { isOn } from './features.js';
+import { heart } from './likes.js';
 import { isOwnRoom } from './own-room.js';
 import { landOf, cleanLand, MAX_LANDS } from './lands.js';
 import { pictures, cleanGift } from './gift.js';
@@ -70,7 +71,7 @@ export function createTrade(cards, ask) {
       wait.length ? h('div', { class: 'pz-cards' }, wait.map((b) => { const w = b.words ? own(b.words, 'p', 'pz-text') : null; return h('div', { class: 'pz-card pz-hot' }, h('div', { class: 'pz-row2' }, pic(b.pic), h('div', {}, own(b.name, 'b'), h('p', { class: 'pz-note' }, kindName(b.kind)), h('p', { class: 'pz-note' }, T('想换你的：'), own(b.for)))), w, w ? bilingual([w], { small: true }) : null, h('div', {}, by(b.by)),
         h('div', { class: 'pz-do' }, btn('换', async (e) => doing(e.currentTarget, async () => { await call('answer', { b: b.id, yes: true }); await again(); })(), true), btn('这次不换', async (e) => doing(e.currentTarget, async () => { await call('answer', { b: b.id, yes: false }); await again(); })()))); })) : null,
       h('button', { type: 'button', class: 'pz-plus', onclick: () => (mine.length >= MAX_OFFERS ? toast('已经放满了，先拿走一样', 4000) : choose('拿一样出来换', (x) => offer(x))) }, '＋ 拿一样出来换'),
-      h('div', { class: 'pz-grid' }, all.offers.filter((o) => !o.gone).map((o) => { const n = own(o.name, 'b'), w = o.want ? own(o.want) : null, asked = out.find((b) => b.offer === o.id && b.state === 'wait'); return h('div', { class: 'pz-card' }, pic(o.pic), n, h('p', { class: 'pz-note' }, kindName(o.kind)), w ? h('p', {}, h('span', { class: 'pz-note' }, '想换：'), w) : null, bilingual(w ? [n, w] : [n], { small: true }), h('div', {}, by(o.by)),
+      h('div', { class: 'pz-grid' }, all.offers.filter((o) => !o.gone).map((o) => { const n = own(o.name, 'b'), w = o.want ? own(o.want) : null, asked = out.find((b) => b.offer === o.id && b.state === 'wait'); return h('div', { class: 'pz-card' }, pic(o.pic), n, h('p', { class: 'pz-note' }, kindName(o.kind)), w ? h('p', {}, h('span', { class: 'pz-note' }, '想换：'), w) : null, bilingual(w ? [n, w] : [n], { small: true }), h('div', {}, by(o.by)), heart('offer|' + o.id, { plaza: true }),
         h('div', { class: 'pz-do' }, o.by === ask.me ? [link('改', () => offer(o)), link('拿下来', () => away(o))] : [asked ? h('span', { class: 'pz-note' }, T('等 TA 答复：'), own(asked.name)) : btn('我想换', () => choose('你拿什么换？', (x) => bid(o, x)), true), asked ? link('撤回', async (e) => doing(e.currentTarget, async () => { await call('bid_drop', { b: asked.id }); await again(); })()) : null, ask.admin ? link('拿下来', () => away(o)) : link('举报', () => cards.report(o.by, { about: o.name }))])); })),
       all.offers.some((o) => !o.gone) ? null : h('p', { class: 'pz-note' }, '还没有人拿东西出来。第一样可以是你的。'),
       out.some((b) => b.state === 'no') ? h('p', { class: 'pz-note' }, T`这次没换成：${out.filter((b) => b.state === 'no').map((b) => b.for).join('、')}`) : null,

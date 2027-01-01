@@ -226,6 +226,8 @@ export async function myThings() {
   return out;
 }
 export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
+export const likesOf = (items, plaza) => cloud().likesOf(items, plaza); // likes.js
+export const likeIt = (item, yes, plaza) => cloud().likeIt(item, yes, plaza);
 export const eventCard = (c) => cloud().eventCard(c); // what its link shows, account or not
 export const give = (data, card) => cloud().give(C.world().id, data, card);
 export async function myGifts() { return C && canBeOwner() ? C.myGifts() : []; }
@@ -715,7 +717,7 @@ function myNoteIds() { return new Set(readKey(KEYS.myNotes, [])); }
 // Comments under posts are kept in the same table, with scene = "post|<post id>" or "post|<post id>|<comment it answers>".
 // Everybody who can read the post can read them, at once (supabase/schema.sql).
 // Answers to a sticky note work the same way, with scene = "note|<note id>"; they are read by whoever may read the note.
-const isComment = (n) => /^(post|note)\|/.test(n.scene || '');
+const isComment = (n) => /^(post|note|thing|photo)\|/.test(n.scene || '');
 const onWall = (n) => !isReply(n) && !isComment(n);
 // Owner sees every note. A visitor sees published notes and the ones posted from this device.
 export async function loadNotes() { return (await everyNote()).filter((n) => onWall(n) && (!preview() || isOpen(n.scene || 'home'))); }
@@ -766,10 +768,21 @@ export async function inbox() { return C.inbox(); }
 export async function inboxSeen(at) { return C.inboxSeen(at); }
 // Where a message is about: that house, that scene, with the thing already open (main.js: arriveAt).
 export function messageUrl(m) {
+  if (m.card || /^offer\|/.test(m.item || '')) return 'plaza.html?' + (m.card ? 't=' + encodeURIComponent(m.card) : 'swap=1');
+  if (m.kind === 'like') { // as if it were a message about the same thing; a comment that was liked is shown under what it belongs to
+    let [kind, ref] = m.item.split('|'), id = ''; const scene = m.scene || '';
+    if (kind === 'note' && scene.includes('|')) { id = ref; [kind, ref] = scene.split('|'); } else if (kind === 'note') kind = 'wall';
+    m = { ...m, kind, ref, id };
+  }
+  if (m.kind === 'photo' || m.kind === 'thing') {
+    const u = new URL(pageUrl('index.html', m.world), location.href), at = m.kind === 'photo' ? placeOf(m.ref) : 'home';
+    if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at);
+    u.searchParams.set(m.kind === 'photo' ? 'f' : 't', m.ref); if (m.id) u.searchParams.set('c', m.id); return u.pathname + u.search;
+  }
   const u = new URL(pageUrl('index.html', m.world), location.href), at = m.kind === 'post' ? placeOf(m.object) : m.kind === 'wall' ? m.scene || 'home' : 'home';
   if (m.kind === 'post' || m.kind === 'wall') { if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at); }
   u.searchParams.set({ post: 'p', idea: 'i', wall: 'n', note: 'n', booking: 'b' }[m.kind], m.ref);
-  if (m.kind !== 'wall' && m.kind !== 'booking') u.searchParams.set('c', m.id);
+  if (m.kind !== 'wall' && m.kind !== 'booking' && m.id) u.searchParams.set('c', m.id);
   return u.pathname + u.search;
 }
 export async function markNoteFound(id) { if (isOwner()) return patchNote(id, { found: true }); }
@@ -850,7 +863,7 @@ export async function innerDoor() {
 }
 
 /* ------------------------------------------------------------------ comments under posts */
-// on: 'post' or 'note' (a sticky note), id: which one
+// on: 'post', 'note' (a sticky note), 'thing' or 'photo' (one on show in the house), id: which one
 export async function loadComments(id = null, on = 'post') { // oldest first
   return (await everyNote()).filter((n) => String(n.scene || '').startsWith(on + '|')).map((n) => { const [, at, parent] = n.scene.split('|'); return { ...n, postId: at, on, parent: parent || null, byOwner: C ? n.byOwner : n.color === 'me' }; })
     .filter((c) => !id || c.postId === id).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));

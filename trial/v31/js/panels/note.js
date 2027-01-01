@@ -4,6 +4,7 @@
 import { h, toast } from '../dom.js';
 import { askJoin } from '../guest.js';
 import { comments } from '../comments.js';
+import { heart } from '../likes.js';
 import {
   getNote, loadNotes, submitNote, isOwner, isCloud, isGuest, noteCounts,
   markNoteRead, setNotePublished, NOTE_COLORS, NOTE_MAX,
@@ -37,7 +38,7 @@ async function renderRead(el, ctx) {
 
   const box = h('div', { class: 'pn-note pn-note--read' });
   if (firstFind) box.append(h('div', { class: 'pn-note-found' }, L('找到一张！', 'Found one!')));
-  box.append(paper(note));
+  box.append(paper(note)); const like = heart('note|' + note.id); if (like) box.append(like);
 
   if (owner) {
     const btn = h('button', { type: 'button', class: 'pn-btn' + (note.published ? '' : ' pn-btn--main') });
