@@ -956,7 +956,7 @@ begin
 end $$;
 create or replace function public.plaza_room(p uuid, w text, but uuid) returns boolean -- may they put up one more of this kind?
 language sql stable security definer set search_path = '' as $$
-  select w = 'center' or (select count(*) from public.plaza_things where member = p and place = w and gone_at is null and id is distinct from but and (until is null or until > now())) < case w when 'give' then 5 else 3 end
+  select w = 'center' or (select count(*) from public.plaza_things where member = p and place = w and gone_at is null and id is distinct from but and (until is null or until > now())) < case w when 'square' then 10 when 'give' then 5 else 3 end
 $$;
 -- t: { id: only to change one of mine, place, x, z, r, piece, kind, title, text, link, starts, tz, weekly: an event }
 create or replace function public.plaza_put(t jsonb) returns uuid

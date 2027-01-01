@@ -2,7 +2,7 @@
 // one, from the monthly allowance), or one of the ready-made ones. Which room it is, its name and its words: plaza-cards.js (edit). Nothing is sold here.
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
-import { ownAi, ownFirst } from './own-ai.js';
+import { ownAi, ownLast } from './own-ai.js';
 import { readLook, readThing, canRead, thingOf, MAX_THING_PHOTOS } from './from-photos.js';
 import { pictures } from './gift.js';
 
@@ -42,7 +42,7 @@ export function createShop(cards, { put }) {
     }, true);
     const tile = (x, src) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到广场', onclick: () => take(x) }, h('img', { src, alt: '' }), own(x.name));
     const body = open('店的样子', h('p', { class: 'pz-note' }, '一栋小房子，立在广场上。别人点它，就走进你的店。'), made ? h('div', { class: 'pz-form' }, h('p', { class: 'pz-label' }, '刚做好的'), h('div', { class: 'gf-things' }, shot([made], tile))) : null,
-      ...ownFirst('用自己的 AI 做', mine), h('div', { class: 'pz-form' }, say, h('div', { class: 'pz-do' }, btn('加照片', () => file.click()), count, file), told, h('div', { class: 'pz-do' }, go)),
+      h('div', { class: 'pz-form' }, say, h('div', { class: 'pz-do' }, btn('加照片', () => file.click()), count, file), told, h('div', { class: 'pz-do' }, go)), ...ownLast('用自己的 AI 做', mine),
       h('p', { class: 'pz-label' }, '或者先用现成的'), h('div', { class: 'gf-things' }, shot(ready(), tile)));
   }
   return { look };

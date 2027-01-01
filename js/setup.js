@@ -70,9 +70,9 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     const way = (icon, title, text, fn) => h('button', { type: 'button', class: 'su-way', onclick: fn }, h('i', { html: icon, 'aria-hidden': 'true' }), h('b', {}, title), h('span', {}, text));
     screen('su--start', h('h1', {}, first ? '搭一间你的小屋' : scene?.isNew && !scene.from ? '加一个新场景' : scene ? T`重新搭「${scene.name}」` : '重新搭一间小屋'), h('p', { class: 'lg-msg' }, '选一种方式开始，之后随时能改。'),
       h('div', { class: 'su-ways' },
-        way(ICON.ai, ['用自己的 AI 搭', h('em', { class: 'oa-tag' }, '推荐')], '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来', () => own(start)),
         way(ICON.photo, '上传照片', '串门的 AI 照着真实的样子搭，会用掉额度', photos),
         way(ICON.words, '用文字描述', '说说想要什么样的，串门的 AI 帮你搭，会用掉额度', words),
+        way(ICON.ai, '用自己的 AI 搭', '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来', () => own(start)),
         way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); }),
         scene ? way(ICON.link, '贴链接或传文件', '你在别处做好的 3D 页面，整个搬进来，比如 GitHub 上的', link) : null),
       scene?.isNew && !scene.from ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,

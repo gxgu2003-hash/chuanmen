@@ -20,6 +20,7 @@ import { showNeighbours, plazaNews } from './neighbours.js';
 import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './schedule.js';
 import { cleanHabits, habitsNow, placeFor } from './pet-days.js';
 import { createPolaroid, showPhoto, showAlbum, pieceOf as photoPiece, giftLine } from './polaroid.js';
+import { inHand } from './hands.js';
 import { showGive, showUnwrap, cleanGift, buildBox, giftPiece } from './gift.js';
 import { modal } from './login.js';
 import { createJoined } from './joined.js';
@@ -1451,6 +1452,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, avatar, at: peopleHere(), nameOf: placeName,
     look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null, stars: isOn('stars') ? showStars : null });
   window.__xw.people = people; lookForPresents();
+  if (isOn('craft') && content.isMember() && !content.isOwner()) { const it = inHand(content.account().me?.id); if (it) people.hold(it.thing); } // from the plaza
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000); setTimeout(sayFromTrial, 1200);

@@ -221,8 +221,8 @@ export function readAnswer(text, what) {
   return thingOf({ found: true, ...d }, what, true);
 }
 
-// The first choice wherever AI helps, above our own AI. go(): opens the two steps
-export const ownFirst = (title, go) => [h('button', { type: 'button', class: 'oa-first', onclick: go }, h('b', {}, title, h('em', { class: 'oa-tag' }, '推荐')), h('span', {}, '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来')), h('p', { class: 'oa-or' }, '或者用串门的 AI，会用掉额度')];
+// The second choice wherever AI helps, below our own AI. go(): opens the two steps
+export const ownLast = (title, go) => [h('button', { type: 'button', class: 'oa-own', onclick: go }, h('b', {}, title), h('span', {}, '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来'))];
 // The two steps on a screen: copy the text for the AI; bring back its answer. ask() → what promptFor needs · done(result)
 export function ownAi(what, ask, done) {
   const photos = ask().photos, err = h('p', { class: 'lg-err', role: 'alert', hidden: true });
