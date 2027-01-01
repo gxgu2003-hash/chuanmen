@@ -51,4 +51,10 @@ export function buildHeld(thing) {
   shapes.add(inner); inner.position.set(-m.x, -box.min.y, -m.z); shapes.scale.setScalar(k); g.add(shapes); g.position.set(0, 0.1, 0.27 + size.z * k * 0.12);
   return { group: g, step(t, l, r) { l.rotation.set(-1.08, 0, 0.2); r.rotation.set(-1.08, 0, -0.2); } };
 }
+// Eating it, bite by bite
+export function buildEat(thing) {
+  const held = buildHeld(thing); if (!held) return null; const g = held.group, [, y0, z0] = g.position.toArray(), s = g.children[0].scale.x; let from = null;
+  const crumbs = buildFx([{ kind: 'sparkle', at: [0, 0.1, 0], colors: ['#ffe9c0', '#ffd0a0'], height: 0.14, size: 0.1 }]); if (crumbs) g.add(crumbs);
+  return { group: g, step(t, l, r) { from ??= t; const d = t - from, k = Math.max(0, Math.sin(d * 4.2 - 0.8)), left = Math.max(0.05, 1 - Math.floor(Math.max(0, d * 4.2 - 2.4) / 6.283 + 0.5) * 0.28); g.position.set(0, y0 + k * 0.2, z0 - k * 0.06); g.children[0].scale.setScalar(s * left); l.rotation.set(-1.08 - k * 0.75, 0, 0.2); r.rotation.set(-1.08 - k * 0.75, 0, -0.2); } };
+}
 export function dropHands(x) { if (!x) return; const lights = []; x.group.traverse((o) => { if (o.userData.fx) lights.push(o); }); lights.forEach(dropFx); x.group.removeFromParent(); }

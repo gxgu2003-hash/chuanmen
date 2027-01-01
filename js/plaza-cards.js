@@ -51,7 +51,7 @@ export function createCards(ask) {
   }
   function person(u) {
     const w = house(u), name = ask.name(u), at = ask.here().find((p) => p.u === u && p.pos), barred = ask.all().barred.includes(u);
-    if (u === ask.me) return open(own(name, 'h3'), h('p', { class: 'pz-note' }, '这是你自己。'), h('div', { class: 'pz-do' }, btn('换个样子', () => { shut(); ask.dress(); }, true), ask.carry ? btn('手上拿点什么', () => ask.carry()) : null, h('a', { class: 'pn-btn', href: 'index.html' }, '回我的家')));
+    if (u === ask.me) return open(own(name, 'h3'), h('p', { class: 'pz-note' }, '这是你自己。'), h('div', { class: 'pz-do' }, btn('换个样子', () => { shut(); ask.dress(); }, true), ask.carry ? btn('手上拿点什么', () => ask.carry()) : null, ask.pets ? btn('带宠物出来', () => ask.pets()) : null, h('a', { class: 'pn-btn', href: 'index.html' }, '回我的家')));
     open(own(name, 'h3'), at ? h('p', { class: 'pz-note' }, 'TA 现在就在广场上。') : null,
       h('div', { class: 'pz-do' }, w ? h('a', { class: 'pn-btn pn-btn--main', href: content.pageUrl('index.html', w.id) }, '去 TA 家') : null, inPlaza(u) ? btn('私聊', () => talk(u)) : null, ask.gift && w ? btn('送礼物', () => { shut(); ask.gift(u); }) : null, at ? btn('走过去', () => { shut(); ask.walk(at.pos.x, at.pos.z + 0.8); }) : null),
       inPlaza(u) || w ? null : h('p', { class: 'pz-note' }, 'TA 还没来过广场。'),
