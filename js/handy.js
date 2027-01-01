@@ -1,6 +1,7 @@
 // Ready-made things to carry in one's hands, and what is made at the New Year stalls (stalls.js). Shapes as in ornaments.js.
 import { maker } from './ornaments.js';
 import { cleanFx } from './fx.js';
+import { T } from './i18n.js';
 
 const make = (name, dim, build, fx = []) => { const b = maker(); build(b); return { name, cat: 'top', model: { dim, mats: b.mats, parts: b.parts, ...(fx.length ? { fx: cleanFx(fx) } : {}) } }; };
 export const PAPERS = ['#d9485f', '#f0a33c', '#f2c55c', '#7a9a6a', '#6fa8dc', '#b692f6', '#fbf3e2'];
@@ -37,5 +38,6 @@ const DISHES = () => {
     make('烤串', [0.34, 0.07, 0.3], (b) => { b.box(0.34, 0.018, 0.22, '#7a5436', 0, 0.009, 0); for (let i = 0; i < 4; i++) { const x = -0.11 + i * 0.073; b.rod(0.004, 0.004, 0.28, '#e0b57a', x, 0.032, 0.02, '', [1.5708, 0, 0], 6); for (let k = 0; k < 4; k++) b.box(0.036, 0.026, 0.034, ['#a5552c', '#c8703a', '#8f4524', '#6d9a45'][(k + i) % 4], x, 0.034, -0.085 + k * 0.045); } }, steam(0.05)),
     make('珍珠奶茶', [0.1, 0.22, 0.1], (b) => { b.rod(0.045, 0.034, 0.13, '#d9a273', 0, 0.065, 0, 'shiny'); ring(7, 0.026, (x, z) => b.ball(0.014, '#33201a', x, 0.012, z)); b.rod(0.047, 0.047, 0.01, '#ffffff', 0, 0.135, 0); b.rod(0.007, 0.007, 0.12, '#ff6f91', 0.01, 0.17, 0, '', [0, 0, -0.12], 8); })];
 };
+export const TOYS = new Set(['灯笼', '千纸鹤', '许愿牌', '仙女棒', '气球'].flatMap((n) => [n, T(n)])); // nobody eats these
 let food = null;
 export const dishes = () => (food ||= DISHES());

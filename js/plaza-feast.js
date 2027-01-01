@@ -1,37 +1,46 @@
-// 一起吃: a long table in the plaza. Everybody puts on it what they made, and everybody may eat from it; a dish never runs out and is cleared away after a day.
-// A dish is a thing of the plaza whose piece says dish (plaza-place.js draws it on the table), so it counts among what one may put up.
+// Tables of the plaza, the one everybody shares and those that members bring along: things stand on them as at home, and what was made can be eaten.
+// A thing on a table knows which one (piece.on, plaza-place.js) and goes along with it. Eating takes nothing away: there is always some left.
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
 import { forPlaza } from './plaza-pick.js';
-import { dishes } from './handy.js';
+import { dishes, TOYS } from './handy.js';
 import { cleanGift, pictures } from './gift.js';
 
-const DAY = 864e5, own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
-export const isDish = (t) => t.place === 'square' && !!t.piece?.dish;
-export const freshDish = (t) => isDish(t) && !t.gone && !t.old && Date.now() - Date.parse(t.at) < DAY;
-// all(): what is in the plaza · slots: where a dish can stand on the table · hand: plaza-hand.js
-export function createFeast({ me, cards, all, slots, hand, reload, name }) {
-  const list = () => all().things.filter(freshDish), thingOf = (t) => cleanGift({ data: { ...t.piece, name: t.title || t.piece.name } })?.thing;
-  const btn = (label, fn, main) => h('button', { type: 'button', class: 'pn-btn' + (main ? ' pn-btn--main' : ''), onclick: fn }, label);
-  const serve = async (thing, then = () => {}) => {
-    const at = slots.find(([x, z]) => !list().some((t) => Math.hypot(t.x - x, t.z - z) < 0.2)); if (!at) return toast('桌上放满了，先吃一点', 4000);
-    const piece = forPlaza({ ...thing, kind: 'own', cat: 'top' }); if (!piece) return toast('这件东西太复杂了，换一件', 4000);
-    try { await content.plaza('put', { t: { place: 'square', x: at[0], z: at[1], r: at[2], piece: { ...piece, dish: true }, title: String(thing.name).slice(0, 24) } }); }
+const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
+export const onTable = (t) => t.place === 'square' && !t.kind && !!(t.piece?.on || t.piece?.dish); // dish: from the first evening, for the shared table
+// place: plaza-place.js · all(): what is in the plaza · hand: plaza-hand.js · where(): where I am
+export function createFeast({ me, cards, all, place, hand, reload, where }) {
+  const list = () => all().things.filter((t) => onTable(t) && !t.gone && !t.old), thingOf = (t) => cleanGift({ data: { ...t.piece, name: t.title || t.piece.name } })?.thing;
+  const btn = (label, fn, main) => h('button', { type: 'button', class: 'pn-btn' + (main ? ' pn-btn--main' : ''), onclick: fn }, label), fullTable = () => toast('这张桌子放满了，换一张，或者先收走一样', 4000);
+  const nearest = () => { const p = where(), far = (it) => Math.hypot(it.group.position.x - (p?.x ?? 0), it.group.position.z - (p?.z ?? 7)); return [...place.items.values()].filter((it) => place.holds(it) && (it.id === 'feast' || place.spotOn(it.id, 0.2))).sort((a, b) => far(a) - far(b))[0]?.id || 'feast'; };
+  // Put a thing on a table. t: one of mine that is in the plaza already
+  async function serve(thing, table = 'feast', { then = () => {}, t = null } = {}) {
+    const piece = forPlaza({ ...thing, kind: thing.kind || 'own', cat: thing.cat || 'top' }); if (!piece) return toast('这件东西太复杂了，换一件', 4000);
+    const size = place.sizeOf(place.shape(piece).g), wide = Math.max(size.x, size.z, 0.02), k = Math.min(1, 0.5 / wide, 0.6 / Math.max(size.y, 0.02)); if (k < 1) for (const a of ['sx', 'sy', 'sz']) piece[a] = Math.round((piece[a] || 1) * k * 1000) / 1000; // a big thing becomes small enough for the table
+    const at = place.spotOn(table, (wide * k) / 2); if (!at) return fullTable();
+    const r = Math.round((Math.random() - 0.5) * 60) / 100, turn = place.items.get(table).group.rotation.y + r;
+    try { await content.plaza('put', { t: { ...(t ? { id: t.id } : {}), place: 'square', x: at[0], z: at[1], r: Math.atan2(Math.sin(turn), Math.cos(turn)), piece: { ...piece, on: { id: table, x: at[2], z: at[3], r } }, title: t ? t.title : String(thing.name || '').slice(0, 24), text: t?.text || '', link: t?.link || '' } }); }
     catch (e) { if (/full/.test(e.message)) return toast('你在广场放满了。拿走一样，就能放新的。', 4500); throw e; }
-    await reload(); then(); cards.shut(); toast('上桌了，大家都能来吃', 3500);
-  };
-  function open() {
-    const held = hand.holding(), pics = pictures(), ready = dishes().map((d) => ({ ...d, name: T(d.name) })); let grid;
-    try { grid = h('div', { class: 'gf-things' }, ready.map((d) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一道菜', onclick: (e) => cards.doing(e.currentTarget, () => serve(d))() }, h('img', { src: pics.of(d.model), alt: '' }), own(d.name)))); } finally { pics.stop(); }
-    cards.open('一起吃', h('p', { class: 'pz-note' }, '把你做的放上来，谁都能吃，吃不完。放一天会自己收走。'), h('div', { class: 'pz-do' }, held ? btn(T`把手上的「${held.name}」放上来`, (e) => cards.doing(e.currentTarget, () => serve(held, hand.empty))(), true) : null, btn('现做一道', () => { cards.shut(); hand.make(); }, !held)), h('p', { class: 'pz-label ph-gap' }, '或者放一道现成的'), grid);
+    await reload(); then(); cards.shut(); toast('放到桌上了，大家都能来吃', 3500);
   }
-  function see(id) {
-    const t = list().find((x) => x.id === id), thing = t && thingOf(t); if (!t) return open(); if (!thing) return;
-    cards.open(own(thing.name, 'h3'), cards.by(t.by), h('div', { class: 'pz-do' }, btn('吃一口', () => { cards.shut(); hand.eat(thing); }, true), btn('拿一份', () => { cards.shut(); hand.take(thing); }), btn('我也放一道', open), t.by === me ? h('button', { type: 'button', class: 'pn-link', onclick: () => cards.gone(t, cards.shut) }, '收走') : null));
+  const held = (table) => serve(hand.holding(), table, { then: hand.empty }), serveHeld = cards.doing({ disabled: false }, async () => { if (hand.holding()) await held(nearest()); });
+  let lib = null; // what I made and keep in my library
+  function open(table = 'feast') {
+    const it = hand.holding(), pics = pictures(), ready = dishes().map((d) => ({ ...d, name: T(d.name) })), mine = h('div', {});
+    const grid = (p, things) => h('div', { class: 'gf-things' }, things.map((d) => h('button', { type: 'button', class: 'gf-thing', 'data-tap': '选一样放到桌上', onclick: (e) => cards.doing(e.currentTarget, () => serve(d, table))() }, h('img', { src: p.of(d.model), alt: '' }), own(d.name))));
+    cards.open('放到桌上', h('p', { class: 'pz-note' }, '你做的、库里的都能放。谁都能来吃，吃不完。'), h('div', { class: 'pz-do' }, it ? btn(T`把手上的「${it.name}」放上来`, (e) => cards.doing(e.currentTarget, () => held(table))(), true) : null, btn('现做一样', () => { cards.shut(); hand.make(); }, !it)), mine, h('p', { class: 'pz-label ph-gap' }, '现成的'), grid(pics, ready)); pics.stop();
+    lib ||= content.plazaThings().then((d) => d.library.filter((x) => !x.gone && x.cat === 'top' && Array.isArray(x.piece?.model?.parts)).reverse().slice(0, 30).map((x) => ({ name: x.name, model: x.piece.model })));
+    lib.then((mineAll) => { if (!mine.isConnected || !mineAll.length) return; const p = pictures(); try { mine.append(h('p', { class: 'pz-label ph-gap' }, '我的库里的'), grid(p, mineAll)); } finally { p.stop(); } }).catch((e) => console.warn('library', e)).finally(() => { lib = null; });
   }
-  // What I put there more than a day ago: away with it, so that it does not count any longer
-  async function clear() { for (const t of all().things.filter((x) => isDish(x) && x.by === me && !x.gone && Date.now() - Date.parse(x.at) > DAY)) try { await content.plaza('gone', { i: t.id, away: true }); } catch (e) { console.warn('dish', e); } }
-  clear();
-  return { open, see, list };
+  // What the card of a thing offers besides the usual (plaza-cards.js: thing)
+  function offers(t) {
+    const it = place.items.get(t.id), out = [], thing = onTable(t) && t.piece?.kind === 'own' && !TOYS.has(t.piece.name) ? thingOf(t) : null;
+    if (thing) out.push(btn('吃一口', () => { cards.shut(); hand.eat(thing); }, true), btn('拿一份', () => { cards.shut(); hand.take(thing); }));
+    if (it && !t.kind && place.holds(it) && place.spotOn(it.id, 0.05)) out.push(btn('放东西上去', () => open(t.id), true));
+    return out;
+  }
+  // From the first evening: dishes without a table stand on the shared one
+  function settle(things) { for (const t of things) if (t.piece?.dish && !t.piece.on) { const i = things.filter((x) => x.piece?.dish && !x.piece.on).indexOf(t) % 14; t.piece = { ...t.piece, on: { id: 'feast', x: (Math.floor(i / 2) - 3) * 0.44, z: i % 2 ? 0.27 : -0.27, r: 0 }, was: true }; } }
+  return { open, list, offers, settle, serveHeld };
 }

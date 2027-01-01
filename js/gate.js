@@ -6,6 +6,7 @@ import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { showLogin, showSignUp, finishJoin, showSetPassword, invitedWith } from './login.js';
 import { mountAccount } from './account.js';
+import { isOn } from './features.js';
 // (Somebody without an account who has a link to a house sees it like any visitor: guest.js.)
 
 const asked = new URLSearchParams(location.search).has('setup');
@@ -57,7 +58,8 @@ if (content.isMember() || content.isGuest()) {
       h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { if (content.canBeOwner()) content.setOwner(true); location.href = 'index.html'; } }, content.canBeOwner() ? '回到主人模式' : '回我的家')));
   } else if (empty) {
     atGate(h('h1', {}, T`${content.ownerName()}的家还在搭`), h('p', { class: 'lg-msg' }, 'TA 已经注册了，小屋还没搭好。过几天再来串门吧。'),
-      h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家')));
+      h('div', { class: 'gate-form' }, content.isGuest() ? toLogin() : h('a', { class: 'pn-btn pn-btn--main', href: 'index.html' }, '回我的家'),
+        content.isGuest() || !isOn('nohouse') ? null : h('button', { type: 'button', class: 'pn-btn', onclick: async () => (await import('./gift.js')).showGive({ name: content.ownerName(), unbuilt: true }) }, '送礼物')));
   } else if (house?.page) await (await import('./page-scene.js')).showPage({ house, scenes });
   else await import('./main.js');
   if (a.online && a.loggedIn && content.cameFromEmailLink()) showSetPassword();

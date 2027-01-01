@@ -31,7 +31,8 @@ export function showNeighbours() {
   // Somebody who signed up but has no house yet is listed too, and says so; there is nothing to visit.
   content.builtWorlds().then((built) => list.forEach((w, i) => {
     if (built.has(w.id) || w.mine) return;
-    rows.children[i].replaceWith(h('div', { class: 'nb-house nb-empty' }, h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.name), h('span', {}, '已注册，还没搭家')));
+    rows.children[i].replaceWith(h('div', { class: 'nb-house nb-empty' }, h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.name), isOn('nohouse') ? h('span', {}, '还没搭家') : h('span', {}, '已注册，还没搭家'),
+      isOn('nohouse') ? h('button', { type: 'button', class: 'pn-btn nb-give', onclick: async () => { box.remove(); (await import('./gift.js')).showGive({ name: w.name, world: w.id, unbuilt: true }); } }, '送礼物') : null));
   })).catch((e) => console.warn(e));
   const box = modal(h('h3', {}, '串门'), plaza, rows,
     list.length < 2 ? h('p', { class: 'lg-msg' }, '还没有邻居。把邀请链接发给朋友，他们注册后会出现在这里。') : null, inviteBox);

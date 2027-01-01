@@ -3,8 +3,10 @@
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
+import { TOYS } from './handy.js';
 import { ACTS, handKey, inHand } from './hands.js';
-import { showGive, showUnwrap, cleanGift, giftPiece } from './gift.js';
+import { showGive, showUnwrap, cleanGift } from './gift.js';
+import { keepGift } from './presents.js';
 import { readThing, MAX_THING_PHOTOS } from './from-photos.js';
 import { ownAi, ownLast } from './own-ai.js';
 import { forPlaza, createPicker } from './plaza-pick.js';
@@ -12,8 +14,7 @@ import { forPlaza, createPicker } from './plaza-pick.js';
 const YUM = ['好吃！', '真香', '还想再来一口', '吃饱了一点']; const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
 // folk: people.js · cards: plaza-cards.js · name(u) · place(piece, then): choose a spot · worldOf(u): the id of their house or ''
 // served(u): what somebody ordered is theirs now (plaza-stall.js)
-const TOYS = new Set(['灯笼', '千纸鹤', '许愿牌', '仙女棒', '气球'].flatMap((n) => [n, T(n)])); // nobody eats these
-export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape }) {
+export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape, table = () => null }) {
   const KEEP = handKey(me), row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
   let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already }
   hand = inHand(me);
@@ -27,10 +28,10 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
       making ? h('span', { class: 'ph-what' }, making.thing ? T`正在吃：${making.what}` : making.what ? T`正在做：${making.what}` : '正在做…') : null,
       !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
       ...(!making && hand?.to ? [btn(T`递给${name(hand.to)}`, serve, true)] : []),
-      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
+      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), btn(hand.kept ? '放下' : '收进我的库', away)] : [])].filter(Boolean));
     row.hidden = !row.children.length;
   }
-  const filed = (thing, id, gift) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model, ...(gift ? { gift } : {}) } });
+  const filed = (thing, id) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model } });
   const why = (e) => { console.warn(e); return e.message === 'library full' ? '你的库满了，先清掉几件' : '没存上，再点一次试试'; };
   async function away() { // true: the hands are free
     if (!hand) return true; const it = hand;
@@ -58,9 +59,7 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   function unwrap() {
     const g = presents[0]; if (!g) return;
     const keep = async () => {
-      if (g.photo) { if (g.photo.src.startsWith('data:')) g.photo.src = await content.uploadMedia(await (await fetch(g.photo.src)).blob(), 'polaroid.jpg'); const album = await content.loadAlbum(); await content.saveAlbum([g.photo, ...album.filter((p) => p.id !== g.photo.id)]); }
-      else await filed(g.thing, 'gift-' + g.id.replaceAll('-', ''), giftPiece(g).gift);
-      await content.takeGift(g.id); presents = presents.filter((x) => x.id !== g.id);
+      await keepGift(g); presents = presents.filter((x) => x.id !== g.id);
     };
     showUnwrap(g, { put: g.photo ? null : async () => { if (!making && !(await away())) throw new Error('hands full'); await keep(); hand = { thing: g.thing, kept: true }; sync(); toast('拿在手上了，也收进了你的库', 4000); }, putLabel: '拿在手上', keepLabel: g.photo ? '收进相册' : '收进我的库', keep: async () => { await keep(); sync(); toast(g.photo ? '收进相册了' : '收进你的库了', 3500); } });
   }
