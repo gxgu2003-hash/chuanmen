@@ -8,6 +8,7 @@ import { T } from './i18n.js';
 import { modal } from './login.js';
 import { painter } from './own-room.js';
 import { B, group } from './kit.js';
+import { cleanFx } from './fx.js';
 import { showAlbum, card, dayOf, pieceOf } from './polaroid.js';
 import { readLook, readThing, canRead, MAX_THING_PHOTOS } from './from-photos.js';
 
@@ -90,7 +91,7 @@ const str = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n), u
 export function cleanGift({ id, data, card: said, giver, at }) { // what somebody else sent: only what can be drawn
   const gift = { from: str(giver, 24), text: String(said || '').slice(0, MAX_CARD), at: Date.parse(at) || Date.now() }, p = data?.photo, m = data?.model;
   if (p && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.src || '')) return { id, gift, photo: { id: 'ph' + Date.now().toString(36), src: p.src, text: str(p.text, 40), at: Number.isFinite(p.at) ? p.at : gift.at, world: p.world === 'plaza' ? 'plaza' : uuid(p.world), who: str(p.who, 24), scene: /^[a-z0-9]{4,16}$/.test(p.scene) ? p.scene : '', place: str(p.place, 24) } };
-  if (Array.isArray(m?.parts) && m.parts.length && Array.isArray(m.mats)) return { id, gift, thing: { name: str(data.name, 24) || '礼物', cat: ['floor', 'top', 'wall'].includes(data.cat) ? data.cat : 'top', model: { dim: [0, 1, 2].map((i) => (Number.isFinite(m.dim?.[i]) ? Math.min(3, Math.max(0.005, m.dim[i])) : 0.2)), parts: m.parts.slice(0, 200), mats: m.mats.slice(0, 60).map(({ c, r, m: metal, o, s, e, i } = {}) => ({ c, r, m: metal, o, s, e, i })) } } };
+  if (Array.isArray(m?.parts) && m.parts.length && Array.isArray(m.mats)) return { id, gift, thing: { name: str(data.name, 24) || '礼物', cat: ['floor', 'top', 'wall'].includes(data.cat) ? data.cat : 'top', model: { dim: [0, 1, 2].map((i) => (Number.isFinite(m.dim?.[i]) ? Math.min(3, Math.max(0.005, m.dim[i])) : 0.2)), parts: m.parts.slice(0, 200), mats: m.mats.slice(0, 60).map(({ c, r, m: metal, o, s, e, i } = {}) => ({ c, r, m: metal, o, s, e, i })), ...(cleanFx(m.fx).length ? { fx: cleanFx(m.fx) } : {}) } } };
   return null;
 }
 export function buildBox(n) { // the boxes at the door, up to three on show

@@ -14,6 +14,7 @@ import { GHOST } from './avatar.js';
 import { KINDS } from './furniture.js';
 import { buildPlaza, REACH, CENTER, FIXED, PLACEABLE } from './plaza-place.js';
 import { canLike } from './likes.js';
+import { stepFx } from './fx.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
 import { createTrade } from './plaza-trade.js';
 import { createShop } from './plaza-shop.js';
@@ -195,7 +196,7 @@ async function open(me, state) {
     const things = h('div', { class: 'pz-form' }, h('p', { class: 'pz-note' }, '正在打开…')); body.append(things);
     let own = []; try { own = await content.myThings(); } catch (e) { console.warn(e); }
     if (!body.isConnected) return pics.stop();
-    const draw = (piece) => { try { return pics.draw(place.shape(piece).g); } catch (e) { console.warn(e); return ''; } }, fits = own.map((x) => ({ kind: 'own', name: x.name, cat: x.cat, model: { mats: x.model.mats, parts: x.model.parts } })).filter((p) => JSON.stringify(p).length < 100000);
+    const draw = (piece) => { try { return pics.draw(place.shape(piece).g); } catch (e) { console.warn(e); return ''; } }, fits = own.map((x) => ({ kind: 'own', name: x.name, cat: x.cat, model: { mats: x.model.mats, parts: x.model.parts, ...(x.model.fx ? { fx: x.model.fx } : {}) } })).filter((p) => JSON.stringify(p).length < 100000);
     things.replaceChildren(grid([pick({ kind: 'board' }, T('留言板'), draw({ kind: 'board' }))]), h('p', { class: 'pz-note' }, '我做过的东西'),
       fits.length ? grid(fits.slice(0, 40).map((p) => pick(p, p.name, draw(p)))) : h('p', { class: 'pz-note' }, '你还没有自己做的东西。'), h('p', { class: 'pz-note' }, '想放新的？先在家里点「编辑房间」加一件，这里就能选到它。'),
       h('p', { class: 'pz-note' }, '现成的家具'), grid(PLACEABLE.flatMap((k) => KINDS[k].styles.map(([style, name]) => pick({ kind: k, style, name }, T(name), draw({ kind: k, style }))))));
@@ -223,7 +224,7 @@ async function open(me, state) {
   /* ---------- every moment ---------- */
   let last = null, before = performance.now();
   function frame(now) {
-    requestAnimationFrame(frame); const dt = Math.min(0.1, (now - before) / 1000); before = now;
+    requestAnimationFrame(frame); const dt = Math.min(0.1, (now - before) / 1000); before = now; stepFx(dt);
     folk.step(dt, now / 1000, now); const p = folk.where();
     if (p && !folk.seeing()) { const y = p.y + 1.3; if (!last) last = new THREE.Vector3(controls.target.x, controls.target.y, controls.target.z); const k = Math.min(1, dt * 5), dx = (p.x - last.x) * k, dy = (y - last.y) * k, dz = (p.z - last.z) * k; last.x += dx; last.y += dy; last.z += dz; if (!placing) { const go = v.set(dx, dy, dz); controls.target.add(go); camera.position.add(go); } }
     if (!folk.seeing()) controls.update();

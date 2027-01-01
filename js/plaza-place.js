@@ -159,7 +159,7 @@ export function buildPlaza(scene) {
   function shape(piece, title = '') {
     const g = new THREE.Group(), p = piece && typeof piece === 'object' ? piece : {}; let face = null;
     if (p.kind === 'board') face = board(g, 1.5, '#cdbfe6', 0.7);
-    else if (p.kind === 'own' && Array.isArray(p.model?.parts)) try { g.add(drawPiece({ kind: 'own', model: { mats: p.model.mats, parts: p.model.parts } })); } catch (e) { console.warn('piece', e); }
+    else if (p.kind === 'own' && Array.isArray(p.model?.parts)) try { g.add(drawPiece({ kind: 'own', model: { mats: p.model.mats, parts: p.model.parts, fx: p.model.fx } })); } catch (e) { console.warn('piece', e); }
     else if (PLACEABLE.includes(p.kind)) buildKind(g, p.kind, String(p.style || ''));
     let box = new THREE.Box3().setFromObject(g); if (box.isEmpty()) { B(g, 0.5, 0.45, 0.5, '#b9824f', 0, 0, 0, 0.03); box = new THREE.Box3().setFromObject(g); }
     if (!face) {

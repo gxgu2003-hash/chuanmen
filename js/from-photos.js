@@ -4,6 +4,7 @@
 // Two rounds: first the room and a list of what stands in it, then the shape of every piece, a few at a time.
 // Whatever comes back is only numbers, names and colours, and is checked here before anything is drawn.
 import { cleanMoves } from './motion.js';
+import { cleanFx } from './fx.js';
 import { T } from './i18n.js';
 import { askRoom } from './content.js';
 import { shrinkImage } from './admin/editor.js';
@@ -63,9 +64,9 @@ export async function readChanges({ files = [], text }, scene) {
 export function thingOf(t, what, words) {
   const pet = what === 'pet', shop = what === 'shop', big = pet ? 1.4 : shop ? 3.6 : 3, // shop: a small building for the plaza (plaza-shop.js), nothing of it moves
     dim = [t?.w, t?.h, t?.d].map((v) => r3(num(v, 0.2, 0.01, big))), mats = [];
-  const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : shop ? { parts: (t?.found && Array.isArray(t.parts) ? t.parts : []).slice(0, 60).flatMap((p) => cleanParts([p], dim, mats)) } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats);
+  const { parts, moves } = pet ? { parts: t?.found && Array.isArray(t.parts) ? t.parts.slice(0, 32).flatMap((p) => cleanParts([p], dim, mats).map((x) => ({ ...x, of: ['head', 'tail'].includes(p.of) ? p.of : 'body' }))) : [] } : shop ? { parts: (t?.found && Array.isArray(t.parts) ? t.parts : []).slice(0, 60).flatMap((p) => cleanParts([p], dim, mats)) } : cleanMoving(t?.found ? t.parts : [], t?.moves, dim, mats, what === 'deco' ? 80 : 32), fx = pet || shop ? [] : cleanFx(t?.effects);
   if (!parts.length) throw unclear(what, words);
-  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: shop ? 'floor' : { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}) } };
+  return { name: String(t.name || (pet ? '' : '物品')).trim().slice(0, 24), cat: shop ? 'floor' : { floor: 'floor', table: 'top', wall: 'wall' }[t.place] || 'top', animal: ['cat', 'dog'].includes(t.animal) ? t.animal : 'other', model: { dim, mats, parts, ...(moves?.length ? { moves } : {}), ...(fx.length ? { fx } : {}) } };
 }
 // What lies around, checked → one for lands.js, without an id. A model that has no shape that fits is left out.
 export function landFrom(t, words) {
@@ -78,8 +79,8 @@ export function landFrom(t, words) {
   return land;
 }
 // The shapes and what of them moves (motion.js). A shape that does not fit is left out, so the numbers of the others change.
-export function cleanMoving(list, moves, dim, mats) {
-  const parts = [], now = (Array.isArray(list) ? list : []).slice(0, 32).map((p) => { const [x] = cleanParts([p], dim, mats); return x ? parts.push(x) - 1 : -1; });
+export function cleanMoving(list, moves, dim, mats, most = 32) {
+  const parts = [], now = (Array.isArray(list) ? list : []).slice(0, most).map((p) => { const [x] = cleanParts([p], dim, mats); return x ? parts.push(x) - 1 : -1; });
   return { parts, moves: cleanMoves(moves, parts.length, (i) => now[i]) };
 }
 
