@@ -24,11 +24,14 @@ const MOVES = `- moves: an empty list, unless I say that it moves or should move
   how: "spin" turns round and round about the axis through at; "swing" goes to and fro about it, by degrees to each side (a door turns at its hinge, a pendulum hangs from its at); "slide" goes by metres along the axis and back; "grow" becomes larger by a share and back (0.1 is a tenth); "blink" shows and hides.
   axis: "x" to the right, "y" up, "z" to the front. speed: how often a minute, minus for the other way; calm: a merry-go-round 4, a windmill 8, a pendulum 40. by: 0 for spin and blink. phase: 0 to 1, where in its round it starts. tap: true if it should only move after a tap.
   A shape may be in several entries; the entry that carries the others comes first. Everything fixed to a moving shape is in the same entry.`;
+const EFFECTS = `- effects: small lights that fly, which the website draws itself; no shapes are needed for them. At most 4 entries. Never build sparks, water drops, snow or smoke out of shapes: use an effect.
+  kind: "firework" (rockets that rise and burst high above, again and again), "fountain" (drops spray up and fall back), "sparkle" (glitter that twinkles in a cloud), "fall" (snow, petals, confetti), "rise" (bubbles, embers, magic dust going up), "orbit" (a bright ring that circles round) or "float" (fireflies that wander).
+  at: the point it starts from, in the thing's own coordinates (the lights may fly far beyond w, h and d); the cloud of "sparkle", "fall", "rise" and "float" begins there and reaches height metres up. height and size in metres, size is the radius: a big firework has height 3.5 and size 1.5, a fountain height 0.8 and size 0.4, glitter around a thing its own height and a little more than half its width. every: seconds between two fireworks, 0.8 to 4, otherwise 1. colors: 1 to 6 bright ones, "#rrggbb".`;
 const name = () => (isEn ? 'in English, at most 3 words' : 'in Chinese, at most 8 characters');
 const END = `Answer with the JSON only, in one code block, complete and valid: no comments, no "...", nothing left out. If you can make files, a .json file is just as good.`;
 const said = (text, photos) => `${text.trim() ? `This is what I want:\n${text.trim()}\n\n` : ''}${photos ? `I am sending you photos of it together with this text. Follow the photos${text.trim() ? '; where my words differ from them, my words count' : ''}.\n\n` : ''}`;
 
-// what: 'room', 'item', 'pet', 'land', 'shop' (a small building for the plaza), 'edit' (one thing in a scene that is there: scene = adjust.js, describe) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
+// what: 'room', 'item', 'pet', 'land', 'shop' (a small building for the plaza), 'deco' (an ornament), 'edit' (one thing in a scene that is there: scene = adjust.js, describe) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
 export function promptFor(what, { text = '', photos = false, place = '', scene = null } = {}) {
   if (what === 'edit') return editPrompt(text, photos, scene);
   if (what === 'habit') return habitPrompt(text);
@@ -76,17 +79,19 @@ ${SHAPES}
 ${END}
 `;
   if (what !== 'room') {
-    const pet = what === 'pet';
-    return `Build a small, toy-like 3D model of ${pet ? 'my pet' : 'one thing'} out of simple shapes, as JSON for a website. I should recognise it at a glance: outline, parts, colours${pet ? ' and where the patches are' : ' and pattern'} matter.
+    const pet = what === 'pet', deco = what === 'deco'; // deco: something only to look at
+    return `Build a ${deco ? 'beautiful, toy-like 3D ornament, something that is there only to be looked at: it may be rich, shining and moving,' : `small, toy-like 3D model of ${pet ? 'my pet' : 'one thing'}`} out of simple shapes, as JSON for a website. I should recognise it at a glance: outline, parts, colours${pet ? ' and where the patches are' : ' and pattern'} matter.
 
 ${said(text, photos)}The JSON:
 { "found": true, "name": "…", "animal": "${pet ? 'cat" | "dog" | "other' : 'other'}", "place": "${pet ? 'floor' : 'table" | "floor" | "wall'}", "w": 0.12, "h": 0.1, "d": 0.09,
   "parts": [ { "of": "body", "shape": "cylinder", "size": [0.08, 0.1, 0.08], "at": [0, 0.05, 0], "turn": [0, 0, 0], "color": "#3f7fc4", "finish": "matte" } ]${pet ? '' : `,
-  "moves": [ { "parts": [3, 4], "how": "spin", "axis": "y", "at": [0, 0.05, 0], "speed": 4, "by": 0, "phase": 0, "tap": false } ]`} }
+  "moves": [ { "parts": [3, 4], "how": "spin", "axis": "y", "at": [0, 0.05, 0], "speed": 4, "by": 0, "phase": 0, "tap": false } ],
+  "effects": [ { "kind": "sparkle", "at": [0, 0, 0], "colors": ["#ffd46b", "#ffffff"], "height": 0.5, "size": 0.3, "every": 1 } ]`} }
 
 - name: ${pet ? 'its name if I said it, otherwise empty' : name()}. w, h, d: its real size in metres: width seen from the front, height, depth from back to front${pet ? ' (from tail to nose), standing on all its feet' : ''}.
-${pet ? `- parts: 10 to 28, in a calm standing pose. Its head is at +z, its tail at -z, its feet touch y = 0. of: "head" for everything that moves with the head (skull, snout, ears, eyes, nose), "tail" for the tail, "body" for the rest. Use balls stretched to size, so it looks soft; two dark eyes that can be seen from the front, and a nose; a patch is a ball a little larger than what lies under it.` : `- place: "table" for small things that stand on a table or shelf, "floor" for what stands on the floor, "wall" for what hangs on a wall (its back is at z = -d/2). parts: 4 to 24; of is always "body".
-${MOVES}`}
+${pet ? `- parts: 10 to 28, in a calm standing pose. Its head is at +z, its tail at -z, its feet touch y = 0. of: "head" for everything that moves with the head (skull, snout, ears, eyes, nose), "tail" for the tail, "body" for the rest. Use balls stretched to size, so it looks soft; two dark eyes that can be seen from the front, and a nose; a patch is a ball a little larger than what lies under it.` : `- place: "table" for small things that stand on a table or shelf, "floor" for what stands on the floor, "wall" for what hangs on a wall (its back is at z = -d/2). ${deco ? 'parts: 12 to 70, with fine details: trims, patterns, small lights with "glow", "metal" and "glass" where it fits' : 'parts: 4 to 24'}; of is always "body".
+${deco ? MOVES.replace('an empty list, unless I say that it moves or should move. Then at most 8 entries,', 'what moves. An ornament may turn, float up and down or blink if that suits it. At most 8 entries,') : MOVES}
+${deco ? EFFECTS : EFFECTS.replace('At most 4 entries.', 'An empty list, unless I ask for something like that. At most 4 entries.')}`}
 
 ${SHAPES}
 

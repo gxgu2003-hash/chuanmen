@@ -5,6 +5,7 @@
 //   axis: 'x' | 'y' | 'z' · at: the point it turns around, in the piece's own metres · speed: rounds a minute · phase: 0 to 1 · tap: only after a tap, until the next
 import * as THREE from 'three';
 import { bakeStatic } from './kit.js';
+import { stepFx } from './fx.js';
 
 const HOW = ['spin', 'swing', 'slide', 'grow', 'blink'], num = (v, d, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d), r3 = (v) => Math.round(v * 1000) / 1000;
 const MOST = { swing: 170, slide: 2, grow: 1 };
@@ -28,7 +29,7 @@ function pose(node, m, clock) { // one move at one moment, around its point
 }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const live = new Set();
-export function stepMoving(dt) { for (const m of live) m.step(dt); }
+export function stepMoving(dt) { stepFx(dt); for (const m of live) m.step(dt); }
 // holder: the group with everything in it, in the order of the shapes. Afterwards what moves hangs below groups of its own.
 export function setMoving(holder, moves) {
   const all = [...holder.children], nodes = new Map(), run = [];

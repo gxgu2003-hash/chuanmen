@@ -161,3 +161,5 @@ body.editing .toast { left: calc((100% - 360px) / 2); bottom: 24px; }
 /* 我的库 */
 .re-plus.re-plus { color: var(--muted); border-style: dashed; min-width: 40px; }
 .re-lib-one { width: 150px; margin: 8px auto; } .re-lib-one img { width: 100%; display: block; }
+
+.re-fx { margin: 10px 0; } .re-fx button { padding: 0 8px; } .re-fx i { display: block; width: 44px; height: 16px; border-radius: 99px; } .re-fx button.on { background: var(--card); box-shadow: 0 0 0 2px var(--ink); } /* 特效 */

@@ -222,7 +222,7 @@ export async function saveAlbum(photos) { if (C) return C.saveAlbum(photos); wri
 // Things of my own making, in any of my rooms: [{ id, name, cat, model }]. For gift.js.
 export async function myThings() {
   const rows = C ? await C.myRooms() : [], out = [];
-  for (const { id, data } of rows) if (/^room(:[a-z0-9]{4,16})?$/.test(id)) for (const part of [data, data?.garden, data?.studio, data?.office]) for (const a of part?.added || []) if (a?.kind === 'own' && !a.gone && !a.photo && Array.isArray(a.model?.parts)) out.push({ id: a.id, name: String(a.name || '物品'), cat: a.cat, model: a.redo || a.model });
+  for (const { id, data } of rows) if (/^room(:[a-z0-9]{4,16})?$/.test(id)) for (const part of [data, data?.garden, data?.studio, data?.office]) for (const a of part?.added || []) if (a?.kind === 'own' && !a.gone && !a.photo && Array.isArray(a.model?.parts)) out.push({ id: a.id, name: String(a.name || '物品'), cat: a.cat, model: { ...(a.redo || a.model), ...(a.fx || a.model.fx ? { fx: a.fx || a.model.fx } : {}) } });
   return out;
 }
 export const plaza = (f, args = {}) => cloud().plaza(f, args); // js/plaza.js
