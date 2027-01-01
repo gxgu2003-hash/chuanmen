@@ -13,6 +13,7 @@ import { createPeople } from './people.js';
 import { GHOST } from './avatar.js';
 import { KINDS } from './furniture.js';
 import { buildPlaza, REACH, CENTER, FIXED, PLACEABLE } from './plaza-place.js';
+import { canLike } from './likes.js';
 import { createCards, KIND_NAMES, saved, why } from './plaza-cards.js';
 import { createTrade } from './plaza-trade.js';
 import { createShop } from './plaza-shop.js';
@@ -149,6 +150,7 @@ async function open(me, state) {
     for (let n = hit.object; n; n = n.parent) if (n.userData.card) return cards.hangUp();
     if (it?.hot) return OPENS[it.hot]();
     const t = it?.thing && all.things.find((x) => x.id === it.thing); if (t && t.kind === 'shop' && t.by !== me.id && cards.enter(t)) return; if (t && (t.kind || t.by === me.id)) return cards.thing(t);
+    if (t && canLike() && !folk.seat(it)) return cards.thing(t);
     if (it && folk.seat(it)) { const s = folk.seat(it); return s.here ? folk.up() : folk.rest(it, 'sit', hit.point); }
     folk.tap(hit);
   });
@@ -229,6 +231,8 @@ async function open(me, state) {
     renderer.render(scene, camera);
   }
   window.__pz = { folk, place, camera, controls, renderer, all: () => all }; // for tests
+  const go = new URLSearchParams(location.search), which = all.things.find((x) => x.id === go.get('t')); // from a message (inbox.js)
+  if (go.get('t') || go.get('swap')) { history.replaceState(null, '', 'plaza.html'); if (go.get('swap')) trade.board(); else if (which) ({ tree: () => cards.tree(which.id), give: cards.give, center: cards.center }[which.place] || (() => cards.thing(which)))(); else toast('这样东西已经拿走了', 4000); }
   if (asked) { const card = await content.eventCard(asked).catch(() => null), t = all.things.find((x) => x.id === card?.id); history.replaceState(null, '', 'plaza.html'); if (t) { cards.thing(t); setTimeout(() => folk.goTo(t.x, t.z + 1.4), 2500); } else toast('这个活动结束了', 4000); }
   else if (state.soon?.length) setTimeout(() => toast(T`快开始了：「${state.soon[0].title}」${when({ starts: state.soon[0].starts }, { month: undefined, day: undefined })}`, 7000), 3500);
   paint(); requestAnimationFrame(frame); $('#loading').classList.add('done');

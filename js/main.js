@@ -29,7 +29,8 @@ import { tapped } from './clicks.js';
 import { cutWalls } from './walls.js';
 import { mountAccount } from './account.js';
 import { mountInbox } from './inbox.js';
-import { lookFor } from './comments.js';
+import { lookFor, comments } from './comments.js';
+import { heart, withLikes } from './likes.js';
 import { mountGuest, welcomeGuest, shareScene, readyShare } from './guest.js';
 import { createThings3D } from './things-3d.js';
 import { placeInfo } from './things.js';
@@ -545,7 +546,7 @@ function act(t, e) {
   if (['hs', 'taps', 'thing', 'next', 'me', 'cat'].includes(t.kind)) tapped('小屋', { next: '走去隔壁或上下楼', me: '点小人', cat: '摸宠物' }[t.kind] || '点开房间里的东西');
   t.taps?.room.tapIt(t.taps);
   if (t.kind === 'next') goNext(t.id);
-  if (t.kind === 'photo') { const it = pieceById(t.id); showPhoto(it.photo, [], it.gift); }
+  if (t.kind === 'photo') openPhoto(t.id);
   if (t.kind === 'gift') { const it = pieceById(t.id); modal(h('h3', {}, it.name), giftLine(it.gift)); }
   if (t.kind === 'box') unwrapNext();
   if (t.kind === 'hs') focusAndOpen(t.id);
@@ -554,6 +555,11 @@ function act(t, e) {
   if (t.kind === 'note') openNote(t.id);
   if (t.kind === 'play' && t.id === 'water') play.water();
   if (t.kind === 'me') { if (owner()) openDays(); else if (!content.isMember() || preview || content.canBeOwner() || !content.isCloud()) { play.wave(); sayHi(); } else meetOwner(); }
+}
+function openPhoto(id) { // one that hangs or stands here: everybody who sees it may like it and say something
+  const it = pieceById(id); if (!it?.photo) return false; const key = content.savedName('item-' + it.id), box = showPhoto(it.photo, [], it.gift), card = box.querySelector('.lg-card');
+  const like = heart('photo|' + key); if (like) { card.classList.add('pl-talk'); card.append(h('div', { class: 'pl-said' }, like, withLikes('photo|' + key, () => comments(key, 'photo')))); }
+  return true;
 }
 /* ---- a chair, a sofa, a bed: sit down, lie down, or what it opens (seats.js) ---- */
 function seatAt(x, y) {
@@ -1398,13 +1404,13 @@ function sayFromTrial() {
 /* ---------------- boot ---------------- */
 // Open what an address points at: ?p= a post, ?i= an idea, ?n= a sticky note, ?b= a booking; c= which comment. false: it points at nothing here.
 function arriveAt(href) {
-  const u = new URL(href, location.href), q = u.searchParams, id = { p: q.get('p'), i: q.get('i'), n: q.get('n'), b: q.get('b') };
+  const u = new URL(href, location.href), q = u.searchParams, id = { p: q.get('p'), i: q.get('i'), n: q.get('n'), b: q.get('b'), f: q.get('f'), t: q.get('t') };
   if (!Object.values(id).some(Boolean)) return false;
   lookFor(q.get('c'));
-  for (const k of ['p', 'i', 'n', 'b', 'c']) q.delete(k);
+  for (const k of ['p', 'i', 'n', 'b', 'f', 't', 'c']) q.delete(k);
   history.replaceState(null, '', u.pathname + u.search.replace(/=(?=&|$)/g, ''));
   const idea = id.i && data.ideas.find((x) => x.id === id.i);
-  if (id.p) panel.openPost(id.p); else if (idea) { if (panel.isOpen()) panel.close(); openTalk(idea); } else if (id.n) openNote(id.n); else if (id.b) panel.openObject('calendar'); else return false;
+  if (id.p) panel.openPost(id.p); else if (idea) { if (panel.isOpen()) panel.close(); openTalk(idea); } else if (id.n) openNote(id.n); else if (id.b) panel.openObject('calendar'); else if (id.t) panel.openPlace(id.t); else if (id.f) openPhoto(id.f.replace(/^([a-z0-9]{4,16}:)?item-/, '')); else return false;
   return true;
 }
 if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) => {

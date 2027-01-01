@@ -5,6 +5,7 @@ import { h } from './dom.js';
 import { OBJECTS, objName } from './objects.js';
 import { fmtRange } from './content.js';
 import { T, t, field, say, bilingual } from './i18n.js';
+import { likedCount } from './likes.js';
 import { photosOf, textOf, labelOf } from './post-model.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -81,7 +82,7 @@ export function momentCard(post, ctx = {}) {
     photos.length > 1 ? h('span', { class: 'mo-card-many', title: `${photos.length}` }, '❐') : null,
     h('span', { class: 'mo-card-cap' },
       h('b', {}, labelOf(post)),
-      h('small', {}, fmtRange(post) + (post._local ? T(' · 本机预览') : '') + (post.draft ? T(' · 草稿') : ''))),
+      h('small', {}, fmtRange(post) + (post._local ? T(' · 本机预览') : '') + (post.draft ? T(' · 草稿') : '')), likedCount('post|' + post.id)),
   );
   return el;
 }

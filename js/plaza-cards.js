@@ -6,6 +6,7 @@ import { T, bilingual } from './i18n.js';
 import { modal } from './login.js';
 import { small } from './gift.js';
 import { showAlbum } from './polaroid.js';
+import { heart, canLike } from './likes.js';
 import { when, forInput, zone, isNow, copyLink, toCalendar, poster, posterKeys } from './plaza-event.js';
 
 export const KIND_NAMES = { event: '活动', shop: '店铺', words: '说几句话', board: '留言板' };
@@ -77,7 +78,7 @@ export function createCards(ask) {
       h('div', { class: 'pz-cards' }, all.length ? all.map((t) => {
         const a = own(t.title, 'dd'), b = own(t.text, 'dd'), mine = t.by === ask.me;
         return h('div', { class: 'pz-card' + (t.old ? ' old' : '') }, h('dl', {}, t.title ? [h('dt', {}, '我能给'), a] : null, t.text ? [h('dt', {}, '我想要'), b] : null), bilingual([a, b], { small: true }),
-          h('div', { class: 'pz-do' }, by(t.by), h('small', { class: 'pz-note' }, t.old ? '已经到期，只有你看得到' : T`还有 ${left(t)} 天`)),
+          h('div', { class: 'pz-do' }, by(t.by), h('small', { class: 'pz-note' }, t.old ? '已经到期，只有你看得到' : T`还有 ${left(t)} 天`)), t.old ? null : under(t, false),
           h('div', { class: 'pz-do' }, mine ? [btn(t.old ? '再放 30 天' : '改', () => editGive(t)), link('拿下来', () => gone(t, give))] : [btn('我有兴趣', () => talk(t.by, t), true), ask.admin ? link('拿下来', () => gone(t, give)) : link('举报', () => report(t.by, { thing: t.id }))]));
       }) : h('p', { class: 'pz-note' }, '还没有人写。第一张可以是你的。')));
   }
@@ -96,7 +97,7 @@ export function createCards(ask) {
     const all = things('tree'), i = all.findIndex((t) => t.id === id), t = all[i]; if (!t) return;
     const words = t.text ? own(t.text, 'p', 'pz-text') : null, src = photoOf(t), turn = (d) => () => tree(all[(i + d + all.length) % all.length].id);
     open('树上的卡片', src ? h('img', { class: 'pz-pic', src, alt: '' }) : null, words, words ? bilingual([words], { small: true }) : null, h('div', { class: 'pz-do' }, by(t.by), h('small', { class: 'pz-note' }, day(t.at))),
-      h('div', { class: 'pz-do' }, all.length > 1 ? [btn('上一张', turn(-1)), btn('下一张', turn(1))] : null, t.by === ask.me || ask.admin ? link('拿下来', () => gone(t, shut)) : null, t.by === ask.me ? null : link('举报', () => report(t.by, { thing: t.id }))));
+      h('div', { class: 'pz-do' }, all.length > 1 ? [btn('上一张', turn(-1)), btn('下一张', turn(1))] : null, t.by === ask.me || ask.admin ? link('拿下来', () => gone(t, shut)) : null, t.by === ask.me ? null : link('举报', () => report(t.by, { thing: t.id }))), under(t));
   }
   function hangUp() {
     if (things('tree').filter((t) => t.by === ask.me).length >= 3) return toast('你挂满 3 张了，先拿下来一张', 4000);
@@ -112,7 +113,7 @@ export function createCards(ask) {
   function center() {
     const all = things('center').reverse();
     open('社区公告', h('p', { class: 'pz-note' }, '和串门有关的事：线下活动、新功能、通知。'), ask.admin ? h('button', { type: 'button', class: 'pz-plus', onclick: () => edit({ place: 'center' }, center) }, '＋ 写公告') : null,
-      h('div', { class: 'pz-cards' }, all.length ? all.map((t) => { const a = own(t.title, 'b'), b = own(t.text, 'p', 'pz-text'); return h('div', { class: 'pz-card' }, a, b, bilingual([a, b], { small: true }), out(t.link), h('div', { class: 'pz-do' }, h('small', { class: 'pz-note' }, day(t.at)), t.by === ask.me ? link('改', () => edit(t, center)) : null, ask.admin ? link('拿下来', () => gone(t, center)) : null)); }) : h('p', { class: 'pz-note' }, '现在还没有公告。')));
+      h('div', { class: 'pz-cards' }, all.length ? all.map((t) => { const a = own(t.title, 'b'), b = own(t.text, 'p', 'pz-text'); return h('div', { class: 'pz-card' }, a, b, bilingual([a, b], { small: true }), out(t.link), under(t, false), h('div', { class: 'pz-do' }, h('small', { class: 'pz-note' }, day(t.at)), t.by === ask.me ? link('改', () => edit(t, center)) : null, ask.admin ? link('拿下来', () => gone(t, center)) : null)); }) : h('p', { class: 'pz-note' }, '现在还没有公告。')));
   }
   const out = (url) => { const u = safeUrl(url, { mail: false }); if (!/^https?:/i.test(u)) return null; let host = u; try { host = new URL(u).hostname; } catch { return null; } return h('a', { class: 'pn-btn', href: u, target: '_blank', rel: 'noopener noreferrer nofollow', 'data-tap': '广场东西里的链接' }, own(host + ' ↗')); };
 
@@ -122,9 +123,9 @@ export function createCards(ask) {
   function thing(t) {
     const mine = t.by === ask.me, title = own(t.title || T(KIND_NAMES[t.kind] || String(t.piece?.name || '物品')), 'h3'), words = t.text ? own(t.text, 'p', 'pz-text') : null;
     const e = t.kind === 'event' ? t.event : null, coming = e?.going.includes(ask.me), away = e?.out.includes(ask.me);
-    const body = open(title, t.kind && t.kind !== 'words' ? h('p', { class: 'pz-note' }, KIND_NAMES[t.kind]) : null, e ? own(when(e), 'p', 'pz-when') : null, e ? h('p', { class: 'pz-note' }, isNow(e) ? (new Date(e.starts) > Date.now() ? '马上开始。走到它旁边，就能一起聊天。' : '正在进行。走到它旁边，就能一起聊天。') : '时间是按你这边算的。') : null, words, bilingual([title, words], { small: true }), shopUrl(t) ? h('a', { class: 'pn-btn pn-btn--main pz-enter', href: shopUrl(t), 'data-tap': '进店逛逛', onclick: () => sessionStorage.setItem('cm-shop', shopRoom(t)) }, mine ? '进我的店' : '进店逛逛') : null, out(t.link), t.kind === 'board' ? board(t) : null, h('div', {}, by(t.by)), e ? eventMore(t, e, mine) : null,
+    const body = open(title, t.kind && t.kind !== 'words' ? h('p', { class: 'pz-note' }, KIND_NAMES[t.kind]) : null, e ? own(when(e), 'p', 'pz-when') : null, e ? h('p', { class: 'pz-note' }, isNow(e) ? (new Date(e.starts) > Date.now() ? '马上开始。走到它旁边，就能一起聊天。' : '正在进行。走到它旁边，就能一起聊天。') : '时间是按你这边算的。') : null, words, bilingual([title, words], { small: true }), shopUrl(t) ? h('a', { class: 'pn-btn pn-btn--main pz-enter', href: shopUrl(t), 'data-tap': '进店逛逛', onclick: () => sessionStorage.setItem('cm-shop', shopRoom(t)) }, mine ? '进我的店' : '进店逛逛') : null, out(t.link), t.kind === 'board' ? [heart('card|' + t.id, { plaza: true }), board(t)] : null, h('div', {}, by(t.by)), e ? eventMore(t, e, mine) : null,
       h('div', { class: 'pz-do' }, mine ? [btn('改内容', () => edit(t, (n) => (n ? thing(n) : shut()))), btn('挪一挪', () => { shut(); ask.move(t); }), t.kind === 'shop' ? btn(t.piece?.shop ? '换外观' : '换成店面', () => ask.look(t)) : null, link('拿走', () => gone(t, shut))]
-        : [e ? (away ? h('p', { class: 'pz-note' }, '主办人请你先不要参加这个活动。') : btn(coming ? '不去了' : '我要来', (x) => doing(x.currentTarget, async () => { await content.plaza('go', { e: t.id, coming: !coming }); await ask.reload(); again(t); if (!coming) toast('记下了。开始前一天内打开串门，会提醒你', 4500); })(), !coming)) : null, e ? btn('问主办人', () => talk(t.by, t)) : btn(t.kind === 'event' ? '我想参加' : '我有兴趣', () => talk(t.by, t), t.kind !== 'board' && !shopUrl(t)), ask.admin ? link('拿走', () => gone(t, shut)) : null, link('举报', () => report(t.by, { thing: t.id }))]));
+        : [e ? (away ? h('p', { class: 'pz-note' }, '主办人请你先不要参加这个活动。') : btn(coming ? '不去了' : '我要来', (x) => doing(x.currentTarget, async () => { await content.plaza('go', { e: t.id, coming: !coming }); await ask.reload(); again(t); if (!coming) toast('记下了。开始前一天内打开串门，会提醒你', 4500); })(), !coming)) : null, e ? btn('问主办人', () => talk(t.by, t)) : btn(t.kind === 'event' ? '我想参加' : '我有兴趣', () => talk(t.by, t), t.kind !== 'board' && !shopUrl(t)), ask.admin ? link('拿走', () => gone(t, shut)) : null, link('举报', () => report(t.by, { thing: t.id }))]), ...(t.kind === 'board' ? [] : [under(t)].filter(Boolean)));
     return body;
   }
   const again = (t) => { const now = ask.all().things.find((x) => x.id === t.id); if (now) thing(now); else shut(); };
@@ -140,10 +141,20 @@ export function createCards(ask) {
       at.replaceChildren(h('img', { class: 'pz-poster', src: url, alt: t.title }), h('p', { class: 'pz-note' }, '扫上面的码就能打开活动。手机上也可以长按图片保存。'), h('div', { class: 'pz-do' }, btn(label, fn, true), btn('返回', () => again(t))));
     } catch (e) { console.warn(e); at.replaceChildren(h('p', {}, '海报没画出来，再试一次')); }
   }
+  // 点赞 and comments under everything that is put up here. open: the comments are there at once, else after a tap (in a list of cards).
+  function under(t, open = true) {
+    if (!canLike()) return null;
+    const n = (ask.all().things.find((x) => x.id === t.id) || t).lines, at = h('div', { class: 'pz-under' }), row = h('div', { class: 'pz-do' }, heart('card|' + t.id, { plaza: true }));
+    if (Array.isArray(n)) { // the database knows comments under everything
+      if (open) at.append(board(t)); else row.append(h('button', { type: 'button', class: 'pn-link', onclick: (e) => { e.currentTarget.remove(); at.append(board(t)); } }, n.length ? T`评论 ${n.length}` : T('写评论')));
+    }
+    at.prepend(row); return at;
+  }
   function board(t) {
-    const list = h('div', { class: 'pz-lines' }), box2 = h('input', { class: 'pn-input', maxlength: 200, placeholder: '写一句', 'aria-label': '写一句', autocomplete: 'off', enterkeyhint: 'send' });
-    const paint = () => { const now = ask.all().things.find((x) => x.id === t.id) || t; list.replaceChildren(...((now.lines || []).length ? now.lines.map((l) => { const p = h('p', {}, own(ask.name(l.by), 'b'), own(l.text)); return h('div', { class: 'pz-line' }, p, l.by === ask.me || t.by === ask.me || ask.admin ? h('button', { type: 'button', 'aria-label': '擦掉这一句', title: '擦掉这一句', onclick: (e) => doing(e.currentTarget, async () => { await content.plaza('line_drop', { l: l.id }); await ask.reload(); paint(); })() }, '×') : null); }) : [h('p', { class: 'pz-note' }, '还没有人写。')])); list.scrollTop = list.scrollHeight; };
-    const send = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, '写上去'); setTimeout(paint);
+    const talk = t.kind !== 'board', hintText = talk ? '写评论……' : '写一句';
+    const list = h('div', { class: 'pz-lines' }), box2 = h('input', { class: 'pn-input', maxlength: 200, placeholder: hintText, 'aria-label': hintText, autocomplete: 'off', enterkeyhint: 'send' });
+    const paint = () => { const now = ask.all().things.find((x) => x.id === t.id) || t; list.replaceChildren(...((now.lines || []).length ? now.lines.map((l) => { const p = h('p', {}, own(ask.name(l.by), 'b'), own(l.text)); return h('div', { class: 'pz-line' }, p, heart('line|' + l.id, { plaza: true, small: true }), l.by === ask.me || t.by === ask.me || ask.admin ? h('button', { type: 'button', 'aria-label': '擦掉这一句', title: '擦掉这一句', onclick: (e) => doing(e.currentTarget, async () => { await content.plaza('line_drop', { l: l.id }); await ask.reload(); paint(); })() }, '×') : null); }) : talk ? [] : [h('p', { class: 'pz-note' }, '还没有人写。')])); list.scrollTop = list.scrollHeight; };
+    const send = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, talk ? '发送' : '写上去'); setTimeout(paint);
     return h('div', { class: 'pz-form' }, list, h('form', { class: 'pz-send', onsubmit: (e) => { e.preventDefault(); if (box2.value.trim()) doing(send, async () => { await content.plaza('line', { i: t.id, t: box2.value }); box2.value = ''; await ask.reload(); paint(); })(); } }, box2, send));
   }
   async function openRoom(id) { // as its owner, whatever I look at my house as; read again, it may have changed meanwhile
