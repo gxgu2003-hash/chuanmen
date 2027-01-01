@@ -1416,6 +1416,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
 
 (async function boot() {
   await content.ready; await readDays();
+  const shop = sessionStorage.getItem('cm-shop'); sessionStorage.removeItem('cm-shop'); if (shop && shop !== (content.sceneId() || 'home')) setTimeout(() => toast('这家店现在没开门，先看看别的', 5000), 1500); // from the plaza
   if (content.isCloud() && content.canBeOwner()) content.knowsFriends().then((yes) => { friendly = yes; });
   if (!content.canBeOwner()) setInterval(async () => { if (!document.hidden) { await readDays(); tick(true); } }, 300000);
   tapped('小屋', '点开房间里的东西', 0); if (floors.above || floors.below.length || sceneNow().rooms.length > 1) tapped('小屋', '走去隔壁或上下楼', 0);
