@@ -159,8 +159,8 @@ export function buildPlaza(scene) {
   function shape(piece, title = '') {
     const g = new THREE.Group(), p = piece && typeof piece === 'object' ? piece : {}; let face = null;
     if (p.kind === 'board') face = board(g, 1.5, '#cdbfe6', 0.7);
-    else if (p.kind === 'own' && Array.isArray(p.model?.parts)) try { g.add(drawPiece({ kind: 'own', model: { mats: p.model.mats, parts: p.model.parts, fx: p.model.fx } })); } catch (e) { console.warn('piece', e); }
-    else if (PLACEABLE.includes(p.kind)) buildKind(g, p.kind, String(p.style || ''));
+    else if (p.kind === 'own' && Array.isArray(p.model?.parts)) try { g.add(drawPiece({ kind: 'own', model: { mats: p.model.mats, parts: p.model.parts, fx: p.model.fx }, sx: p.sx, sy: p.sy, sz: p.sz })); } catch (e) { console.warn('piece', e); }
+    else if (PLACEABLE.includes(p.kind)) g.add(drawPiece({ kind: p.kind, style: String(p.style || ''), params: p.params && typeof p.params === 'object' ? p.params : null, fx: p.fx, sx: p.sx, sy: p.sy, sz: p.sz }));
     let box = new THREE.Box3().setFromObject(g); if (box.isEmpty()) { B(g, 0.5, 0.45, 0.5, '#b9824f', 0, 0, 0, 0.03); box = new THREE.Box3().setFromObject(g); }
     if (!face) {
       const size = box.getSize(new THREE.Vector3()), hung = p.cat === 'wall' && p.kind === 'own', wide = Math.max(size.x, size.z), s = p.shop ? Math.min(Math.max(2.4, Math.min(3.6, wide)) / wide, 4 / size.y) : Math.min(1, 3.6 / Math.max(wide, size.y)), up = hung ? 0.7 : 0, m = box.getCenter(new THREE.Vector3());

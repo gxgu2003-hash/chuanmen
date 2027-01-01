@@ -208,6 +208,7 @@ export const loadAlbum = () => mineTopic('room:my-album');
 export const loadLibrary = () => mineTopic('room:my-library');
 export async function saveLibrary(lib) { await write('site', [{ id: 'room:my-library', data: lib }]); }
 export async function saveAlbum(photos) { await write('site', [{ id: 'room:my-album', data: { photos } }]); }
+export async function myHouses() { return unfold(ok(await sb.from('site').select('id, data').eq('world', mine.world).like('id', 'house%'))); }
 export async function myRooms() { return unfold(ok(await sb.from('site').select('id, data').eq('world', mine.world).like('id', 'room%'))); }
 // Presents (schema.sql: gifts). They come with everything in them, so nothing has to be fetched from the giver's files.
 export async function give(w, data, card) { ok(await sb.rpc('give', { w, d: data, c: card })); }
