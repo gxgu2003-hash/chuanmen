@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>串门</title>
+<script>
+// An address of an older trial version leads to the newest one (tools/trial.sh): only its number is taken out.
+var old = location.pathname.match(/^(.*\/trial\/)v\d+\/(?:([a-z]+)\.html)?$/);
+if (old) location.replace(old[1] + (old[2] && old[2] !== 'index' ? old[2] + '.html' : '') + location.search + location.hash);
+</script>
+<style>body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 12px; text-align: center; background: #fbf3e4; color: #2b2440; font: 17px/1.6 system-ui, sans-serif; } a { color: #a8432b; }</style></head>
+<body><p>没有这个页面。<br>This page does not exist.</p><p><a href="/">回串门 · Home</a></p></body></html>
