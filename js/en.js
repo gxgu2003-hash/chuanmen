@@ -1434,4 +1434,8 @@ export const EN = {
   '都替你存着。小屋搭好以后，在「编辑房间」的我的库里拿出来摆。': 'All of it is kept for you. Once your house is built, take it out in “My library” under “Edit room”.',
   '还是空的。朋友送你的东西会收在这里。': 'Still empty. What friends give you is kept here.',
   '送出去了，{}打开串门就能拆，收进自己的库里': 'Sent. {} can unwrap it on opening the site, and it goes into their own library',
+  // pets on the plaza, the long table
+  '你的库里也留了一件': 'One of it stays in your library, too',
+  // pets on the plaza, the long table
+  '库里已经有这件了': 'Your library has this one already',
 };

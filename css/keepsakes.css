@@ -22,3 +22,4 @@ body.shooting :is(.hud-top, .hud-bottom, .owner-bar, .hr, .clock, .thought, .tho
 .gf-corner { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; } .gf-corner[hidden] { display: none; }
 .gf-page { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 6; }
 div.gf-thing { cursor: default; } .nb-house .nb-give { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; }
+.gf-said { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }

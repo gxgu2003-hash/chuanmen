@@ -21,6 +21,7 @@ import { localNow, activityAt, act as actOf, cleanDays, ACTIVITIES } from './sch
 import { cleanHabits, habitsNow, placeFor } from './pet-days.js';
 import { createPolaroid, showPhoto, showAlbum, pieceOf as photoPiece, giftLine } from './polaroid.js';
 import { inHand } from './hands.js';
+import { keepGift } from './presents.js';
 import { showGive, showUnwrap, cleanGift, buildBox, giftPiece } from './gift.js';
 import { modal } from './login.js';
 import { createJoined } from './joined.js';
@@ -624,12 +625,13 @@ function unwrapNext() {
   const g = presents[0]; if (!g || !owner()) return;
   const own = async () => { if (g.photo?.src.startsWith('data:')) g.photo.src = await content.uploadMedia(await (await fetch(g.photo.src)).blob(), 'polaroid.jpg'); }; // the giver's picture becomes a file of mine
   showUnwrap(g, {
+    ...(isOn('library') && !g.photo ? { keepLabel: '收进我的库' } : {}),
     put: async () => { await own(); await putUp(giftPiece(g)); }, // it leaves the door once the room is saved
     keep: async () => {
+      if (isOn('library') || g.photo) { await keepGift(g); presents = presents.filter((x) => x !== g); showBox(); return void toast(g.photo ? '收进相册了' : '收进你的库了', 5000); }
       await own();
-      if (g.photo) { const album = await content.loadAlbum(); await content.saveAlbum([g.photo, ...album.filter((p) => p.id !== g.photo.id)]); }
-      else { const layout = structuredClone(data.room || {}), part = currentView === 'home' || extra ? layout : (layout[currentView] ||= {}), [x, y, z] = world.room.plan.put; (part.added ||= []).push({ id: `${currentView === 'home' || extra ? 'add' : currentView + '-add'}-${Date.now().toString(36)}`, kind: 'own', ...giftPiece(g), x, y, z, r: 0, off: true }); await content.saveRoom(layout); data.room = layout; showRoom(layout); }
-      await took(g.id); toast(g.photo ? '收进相册了' : '收起来了，想摆的时候在「编辑房间」里拿出来', 5000);
+      { const layout = structuredClone(data.room || {}), part = currentView === 'home' || extra ? layout : (layout[currentView] ||= {}), [x, y, z] = world.room.plan.put; (part.added ||= []).push({ id: `${currentView === 'home' || extra ? 'add' : currentView + '-add'}-${Date.now().toString(36)}`, kind: 'own', ...giftPiece(g), x, y, z, r: 0, off: true }); await content.saveRoom(layout); data.room = layout; showRoom(layout); }
+      await took(g.id); toast('收起来了，想摆的时候在「编辑房间」里拿出来', 5000);
     },
   });
 }
