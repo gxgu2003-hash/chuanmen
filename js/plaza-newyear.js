@@ -40,6 +40,7 @@ export function dressPlaza(root, { REACH, CENTER }) {
   for (const g of [still, gate]) { shadows(g); bakeStatic(g); }
 
   const sky = []; for (const [x, zz, wait, colors] of [[-7.5, -19, 2.6, ['#ff5f8a', '#ffd46b', '#ffffff']], [7.5, -20, 3.4, ['#6fd8ff', '#b58cff', '#ffd46b']], [0.5, -23, 4.3, ['#7dffb0', '#ffd46b', '#ff7a5a']]]) { const f = buildFx([{ kind: 'firework', at: [0, 0, 0], colors, height: 8, size: 3, every: wait }]); f.position.set(x, 1.5, zz); all.add(f); sky.push(f); }
+  all.traverse((o) => { o.raycast = () => {}; }); // a tap goes through all of it: what lies behind is what somebody means (a cord alone counts as hit a metre around)
   // light: what lightAt says for this hour
   return { step: (camera, me) => { arch.visible = !me || !(camera.position.z > z - 0.3 && me.z < z + 0.5); }, set({ night }, hemi, sun) { hemi.intensity += 1.15 * night; hemi.color.lerp(new THREE.Color('#ffdcb0'), 0.55 * night); hemi.groundColor.lerp(new THREE.Color('#a06a50'), 0.6 * night); sun.intensity += 0.9 * night; sun.color.lerp(new THREE.Color('#ffd9b0'), 0.5 * night); glow.emissiveIntensity = 0.45 + 0.95 * night; for (const f of sky) f.visible = night > 0.3; }, group: all };
 }
