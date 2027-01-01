@@ -28,7 +28,7 @@ const name = () => (isEn ? 'in English, at most 3 words' : 'in Chinese, at most 
 const END = `Answer with the JSON only, in one code block, complete and valid: no comments, no "...", nothing left out. If you can make files, a .json file is just as good.`;
 const said = (text, photos) => `${text.trim() ? `This is what I want:\n${text.trim()}\n\n` : ''}${photos ? `I am sending you photos of it together with this text. Follow the photos${text.trim() ? '; where my words differ from them, my words count' : ''}.\n\n` : ''}`;
 
-// what: 'room', 'item', 'pet', 'land', 'edit' (one thing in a scene that is there: scene = adjust.js, describe) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
+// what: 'room', 'item', 'pet', 'land', 'shop' (a small building for the plaza), 'edit' (one thing in a scene that is there: scene = adjust.js, describe) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
 export function promptFor(what, { text = '', photos = false, place = '', scene = null } = {}) {
   if (what === 'edit') return editPrompt(text, photos, scene);
   if (what === 'habit') return habitPrompt(text);
@@ -55,6 +55,23 @@ The house stands in the middle on flat ground. One looks at it from the south-ea
 - name: ${name()}.
 
 ${SHAPES.replace('"cone" (a cylinder narrower at the top)', '"cone" (pointed at the top)')}
+
+${END}
+`;
+  if (what === 'shop') return `Build a small, toy-like 3D model of the outside of a little shop, out of simple shapes, as JSON for a website. It stands on a village square among other small shops; people see it from the front and a little from above, and tap it to go in. They should see at a glance what kind of shop it is.
+
+${said(text, photos)}The JSON:
+{ "found": true, "name": "…", "place": "floor", "w": 3.2, "h": 3, "d": 2.6,
+  "parts": [ { "shape": "box", "size": [2.8, 1.9, 2], "at": [0, 0.95, -0.1], "turn": [0, 0, 0], "color": "#f3e3c6", "finish": "matte" } ] }
+
+- One closed building, only its outside: walls, a roof, a door in the front that one can see, at least one shop window ("glow" makes it look lit), and what belongs to this shop: an awning, a chimney, steps, flower boxes, a bench, a basket or a big sign in the shape of what it is about. The inside is never seen here, so leave it out.
+- w, h, d: width, height and depth of everything together: w 2.4 to 3.6, h 2.2 to 3.4, d 2 to 3.2. The door is about 1.5 high.
+- Leave the ridge of the roof free: the website puts a board with the name of the shop there. Nothing on the building is written.
+- parts: 15 to 45, big ones first. A pitched roof is two flat boxes turned about x (or z) that meet at the top; the gap between them and the walls is filled with a box. Awning stripes are narrow boxes side by side in two colours. Doors, windows and frames stand 0.02 to 0.06 in front of the wall.
+- Use a small set of colours that belong together. The back and the sides are plain, but not empty.
+- name: what kind of shop it is, ${name()}.
+
+${SHAPES}
 
 ${END}
 `;

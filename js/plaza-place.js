@@ -155,15 +155,21 @@ export function buildPlaza(scene) {
   /* ---------- what members put up ---------- */
   const mine = new Map(); // id → { it, as }
   // A piece as it came from the database. Somebody else made it: only what can be drawn is, and never bigger than 3.6 m.
-  function shape(piece) {
+  // shop: a small building (plaza-shop.js) with the name of the shop, title, on a board on its roof
+  function shape(piece, title = '') {
     const g = new THREE.Group(), p = piece && typeof piece === 'object' ? piece : {}; let face = null;
     if (p.kind === 'board') face = board(g, 1.5, '#cdbfe6', 0.7);
     else if (p.kind === 'own' && Array.isArray(p.model?.parts)) try { g.add(drawPiece({ kind: 'own', model: { mats: p.model.mats, parts: p.model.parts } })); } catch (e) { console.warn('piece', e); }
     else if (PLACEABLE.includes(p.kind)) buildKind(g, p.kind, String(p.style || ''));
     let box = new THREE.Box3().setFromObject(g); if (box.isEmpty()) { B(g, 0.5, 0.45, 0.5, '#b9824f', 0, 0, 0, 0.03); box = new THREE.Box3().setFromObject(g); }
     if (!face) {
-      const size = box.getSize(new THREE.Vector3()), hung = p.cat === 'wall' && p.kind === 'own', s = Math.min(1, 3.6 / Math.max(size.x, size.y, size.z)), up = hung ? 0.7 : 0, m = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3()), hung = p.cat === 'wall' && p.kind === 'own', wide = Math.max(size.x, size.z), s = p.shop ? Math.min(Math.max(2.4, Math.min(3.6, wide)) / wide, 4 / size.y) : Math.min(1, 3.6 / Math.max(wide, size.y)), up = hung ? 0.7 : 0, m = box.getCenter(new THREE.Vector3());
       const inner = new THREE.Group(); inner.add(...g.children); inner.scale.setScalar(s); inner.position.set(-m.x * s, up - box.min.y * s, -m.z * s); g.add(inner);
+      if (p.shop && title) {
+        const y = up + size.y * s, w = Math.min(2.2, 0.5 + [...title].length * 0.24), sign = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, 0.4), new THREE.MeshStandardMaterial({ roughness: 0.9, emissive: '#ffffff', emissiveIntensity: 0.25 }));
+        sign.material.map = sign.material.emissiveMap = canvasTex(Math.round((w - 0.08) * 240), 96, (c, W, l) => { c.fillStyle = '#fff3d9'; c.fillRect(0, 0, W, l); c.fillStyle = '#6b3a1c'; c.textAlign = 'center'; c.textBaseline = 'middle'; let k = 54; do c.font = `700 ${k}px ${FONT}`; while (c.measureText(title).width > W - 20 && (k -= 4) > 26); c.fillText(cutTo(c, title, W - 16), W / 2, l / 2 + 3); });
+        for (const a of [-1, 1]) B(g, 0.06, 0.62, 0.06, '#7a5436', a * w * 0.36, y - 0.5, 0, 0.01); B(g, w, 0.48, 0.07, '#7a5436', 0, y + 0.06, 0, 0.02); sign.position.set(0, y + 0.3, 0.04); sign.userData.noBake = true; g.add(sign);
+      }
       if (hung) for (const a of [-1, 1]) { const leg = B(g, 0.05, up + size.y * s * 0.7, 0.05, '#7a5436', a * Math.max(0.12, size.x * s * 0.3), 0, -size.z * s * 0.5 - 0.1, 0.01); leg.rotation.x = 0.1; } // a picture stands on an easel
     }
     return { g, face };
@@ -176,13 +182,14 @@ export function buildPlaza(scene) {
       left.delete(t.id); const as = JSON.stringify([t.x, t.z, t.r, t.piece, t.title, t.text]), was = mine.get(t.id); if (was?.as === as && !was.it.face) continue;
       if (was && was.as === as) { was.it.face.write(t.title || T('留言板'), wordsOn(t)); continue; }
       if (was) drop(was.it);
-      const { g, face } = shape(t.piece), it = item(t.id, String(t.title || t.piece?.name || '物品'), num(t.x), num(t.z), num(t.r), (p) => p.add(g), { kind: PLACEABLE.includes(t.piece?.kind) ? t.piece.kind : null, style: String(t.piece?.style || ''), thing: t.id, face });
+      const { g, face } = shape(t.piece, String(t.title || '')), it = item(t.id, String(t.title || t.piece?.name || '物品'), num(t.x), num(t.z), num(t.r), (p) => p.add(g), { kind: PLACEABLE.includes(t.piece?.kind) ? t.piece.kind : null, style: String(t.piece?.style || ''), thing: t.id, face });
       face?.write(t.title || T('留言板'), wordsOn(t)); mine.set(t.id, { it, as });
     }
     for (const id of left) { drop(mine.get(id).it); mine.delete(id); }
   }
   // Can something with this half width stand there? but: the thing that is being moved
-  function free(x, z, half, but = null) {
+  function free(x, z, half, but = null, shop = false) {
+    if (shop && (Math.hypot(x, z) < 7.9 + half || Math.abs(z) < 1 + half || (z > 0 && Math.abs(x) < 4.5 + half))) return false; // shops stand around the square, on the grass, and leave the ways and the view from the entrance open
     if (Math.hypot(x, z) + half > REACH - 0.2 || Math.hypot(x, z) < TREE + 0.5 + half) return false;
     if (Math.abs(x) < 1.3 + half * 0.5 && z > 5.5) return false; // the way in
     if (Math.abs(x) < 5.4 + half && z < -6.6 + half) return false;

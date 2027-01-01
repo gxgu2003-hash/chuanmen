@@ -18,6 +18,13 @@ export const why = (e) => { console.warn(e); const m = String(e?.message || '');
 export const saved = (t) => ({ id: t.id, place: t.place, x: t.x, z: t.z, r: t.r, piece: t.piece, kind: t.kind, title: t.title, text: t.text, link: t.link, ...(t.kind === 'event' && t.event ? { starts: t.event.starts, weekly: t.event.weekly, tz: zone() } : {}) });
 const photoOf = (t) => (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t.piece?.photo || '') ? t.piece.photo : '');
 
+// A shop is one of its owner's rooms (piece.room: 'home' or the id of a scene). Its address, or '' when there is none.
+export const shopRoom = (t) => (t.kind === 'shop' && /^[a-z0-9]{4,16}$/.test(t.piece?.room || '') ? t.piece.room : '');
+function shopUrl(t) {
+  const room = shopRoom(t), w = room && content.houses().find((x) => x.owner === t.by); if (!w) return '';
+  const u = new URL(content.pageUrl('index.html', w.id), location.href); if (room !== 'home') u.searchParams.set('s', room); return u.pathname + u.search;
+}
+
 // ask: { me, admin, all(): what is in the plaza, reload(), name(u), here(): who is here now, walk(x, z), put(thing or null), move(thing), dress(), again(), unread(n) }
 export function createCards(ask) {
   let box = null, stop = null;
@@ -109,13 +116,15 @@ export function createCards(ask) {
   }
   const out = (url) => { const u = safeUrl(url, { mail: false }); if (!/^https?:/i.test(u)) return null; let host = u; try { host = new URL(u).hostname; } catch { return null; } return h('a', { class: 'pn-btn', href: u, target: '_blank', rel: 'noopener noreferrer nofollow', 'data-tap': '广场东西里的链接' }, own(host + ' ↗')); };
 
+  const enter = (t) => { const to = shopUrl(t); if (to) { sessionStorage.setItem('cm-shop', shopRoom(t)); location.href = to; } return !!to; }; // a tap on somebody's shop
+
   /* ---------- a thing somebody put up ---------- */
   function thing(t) {
     const mine = t.by === ask.me, title = own(t.title || T(KIND_NAMES[t.kind] || String(t.piece?.name || '物品')), 'h3'), words = t.text ? own(t.text, 'p', 'pz-text') : null;
     const e = t.kind === 'event' ? t.event : null, coming = e?.going.includes(ask.me), away = e?.out.includes(ask.me);
-    const body = open(title, t.kind && t.kind !== 'words' ? h('p', { class: 'pz-note' }, KIND_NAMES[t.kind]) : null, e ? own(when(e), 'p', 'pz-when') : null, e ? h('p', { class: 'pz-note' }, isNow(e) ? (new Date(e.starts) > Date.now() ? '马上开始。走到它旁边，就能一起聊天。' : '正在进行。走到它旁边，就能一起聊天。') : '时间是按你这边算的。') : null, words, bilingual([title, words], { small: true }), out(t.link), t.kind === 'board' ? board(t) : null, h('div', {}, by(t.by)), e ? eventMore(t, e, mine) : null,
-      h('div', { class: 'pz-do' }, mine ? [btn('改内容', () => edit(t, (n) => (n ? thing(n) : shut()))), btn('挪一挪', () => { shut(); ask.move(t); }), link('拿走', () => gone(t, shut))]
-        : [e ? (away ? h('p', { class: 'pz-note' }, '主办人请你先不要参加这个活动。') : btn(coming ? '不去了' : '我要来', (x) => doing(x.currentTarget, async () => { await content.plaza('go', { e: t.id, coming: !coming }); await ask.reload(); again(t); if (!coming) toast('记下了。开始前一天内打开串门，会提醒你', 4500); })(), !coming)) : null, e ? btn('问主办人', () => talk(t.by, t)) : btn(t.kind === 'event' ? '我想参加' : '我有兴趣', () => talk(t.by, t), t.kind !== 'board'), ask.admin ? link('拿走', () => gone(t, shut)) : null, link('举报', () => report(t.by, { thing: t.id }))]));
+    const body = open(title, t.kind && t.kind !== 'words' ? h('p', { class: 'pz-note' }, KIND_NAMES[t.kind]) : null, e ? own(when(e), 'p', 'pz-when') : null, e ? h('p', { class: 'pz-note' }, isNow(e) ? (new Date(e.starts) > Date.now() ? '马上开始。走到它旁边，就能一起聊天。' : '正在进行。走到它旁边，就能一起聊天。') : '时间是按你这边算的。') : null, words, bilingual([title, words], { small: true }), shopUrl(t) ? h('a', { class: 'pn-btn pn-btn--main pz-enter', href: shopUrl(t), 'data-tap': '进店逛逛', onclick: () => sessionStorage.setItem('cm-shop', shopRoom(t)) }, mine ? '进我的店' : '进店逛逛') : null, out(t.link), t.kind === 'board' ? board(t) : null, h('div', {}, by(t.by)), e ? eventMore(t, e, mine) : null,
+      h('div', { class: 'pz-do' }, mine ? [btn('改内容', () => edit(t, (n) => (n ? thing(n) : shut()))), btn('挪一挪', () => { shut(); ask.move(t); }), t.kind === 'shop' ? btn(t.piece?.shop ? '换外观' : '换成店面', () => ask.look(t)) : null, link('拿走', () => gone(t, shut))]
+        : [e ? (away ? h('p', { class: 'pz-note' }, '主办人请你先不要参加这个活动。') : btn(coming ? '不去了' : '我要来', (x) => doing(x.currentTarget, async () => { await content.plaza('go', { e: t.id, coming: !coming }); await ask.reload(); again(t); if (!coming) toast('记下了。开始前一天内打开串门，会提醒你', 4500); })(), !coming)) : null, e ? btn('问主办人', () => talk(t.by, t)) : btn(t.kind === 'event' ? '我想参加' : '我有兴趣', () => talk(t.by, t), t.kind !== 'board' && !shopUrl(t)), ask.admin ? link('拿走', () => gone(t, shut)) : null, link('举报', () => report(t.by, { thing: t.id }))]));
     return body;
   }
   const again = (t) => { const now = ask.all().things.find((x) => x.id === t.id); if (now) thing(now); else shut(); };
@@ -137,28 +146,43 @@ export function createCards(ask) {
     const send = h('button', { type: 'submit', class: 'pn-btn pn-btn--main' }, '写上去'); setTimeout(paint);
     return h('div', { class: 'pz-form' }, list, h('form', { class: 'pz-send', onsubmit: (e) => { e.preventDefault(); if (box2.value.trim()) doing(send, async () => { await content.plaza('line', { i: t.id, t: box2.value }); box2.value = ''; await ask.reload(); paint(); })(); } }, box2, send));
   }
+  async function openRoom(id) { // as its owner, whatever I look at my house as; read again, it may have changed meanwhile
+    const was = content.isOwner(); if (!was) content.setOwner(true);
+    try { await content.saveScenes(content.withLevel(await content.loadScenes(), id, 'all')); } finally { if (!was) content.setOwner(false); }
+  }
   // What a tap on it does. t: an existing one, or a new one that already has its piece and its place. then(saved thing or null)
   function edit(t, then) {
-    let kind = t.kind || null; const news = t.place === 'center', isBoard = t.piece?.kind === 'board'; if (isBoard && !t.id) kind = 'board';
+    let kind = t.kind || null; const news = t.place === 'center', isBoard = t.piece?.kind === 'board'; if (isBoard && !t.id) kind = 'board'; const isShop = !!t.piece?.shop; if (isShop) kind = 'shop';
     const title = h('input', { class: 'pn-input', maxlength: news ? 80 : 40, value: t.title || '' }), text = h('textarea', { class: 'pn-input', rows: 4, maxlength: 600 }), url = h('input', { class: 'pn-input', type: 'url', maxlength: 300, placeholder: 'https://', value: t.link || '' }); text.value = t.text || '';
     const starts = h('input', { class: 'pn-input', type: 'datetime-local', value: t.event ? forInput(t.event.starts) : forInput() }), weekly = h('input', { type: 'checkbox' }); weekly.checked = !!t.event?.weekly; const time = h('div', { class: 'pz-form' }, h('label', {}, '什么时候开始', starts), h('label', { class: 'pz-check' }, weekly, h('span', {}, '每周这个时间都有')));
+    // A shop: which of my rooms it is. Whoever taps the thing gets there.
+    let room = shopRoom(t), scenes = null; const pick = h('div', { class: 'su-chips' }), said = h('p', { class: 'pz-note' }), where = h('div', { class: 'pz-form' }, h('p', { class: 'pz-label' }, '店开在哪间房间？别人点一下就能进去'), pick, said), rooms = () => [['home', T`${content.memberName()}的家`], ...scenes.list.filter((s) => !s.off).map((s) => [s.id, s.name])];
+    const paintRooms = () => {
+      if (!scenes) return; if (room && !rooms().some(([id]) => id === room)) room = '';
+      pick.replaceChildren(...rooms().map(([id, name]) => { const b = h('button', { type: 'button', class: 'su-chip' + (id === room ? ' on' : ''), 'aria-pressed': String(id === room), onclick: () => { room = id; if (!title.value.trim()) title.value = name.slice(0, 40); paintRooms(); } }); b.textContent = name; return b; }),
+        h('button', { type: 'button', class: 'su-chip pz-new', onclick: () => { if (content.sceneCount(scenes) >= content.maxRooms()) return toast('你的房间满了。先删掉一间不要的，或者选一间现有的', 5000); if (confirm(T('先回家搭一间新的？搭好以后，再回广场把东西放下。'))) { content.setOwner(true); location.href = content.sceneUrl('new', '', 'setup'); } } }, '＋ 新搭一间'));
+      said.textContent = !room ? '' : content.levelOf(scenes, room) === 'all' ? T('这间大家都能进。') : T('这间现在不是所有人都能进。放好以后，它会对所有人开放。');
+    };
+    content.loadScenes().then((s) => { scenes = s; paintRooms(); }).catch((e) => { console.warn(e); said.textContent = T('房间没读出来，关掉再打开试试'); });
     const HINT = { event: '做什么？比如：在树下喝茶，聊聊最近看的书', shop: '你的店是做什么的？', words: '想说什么？', board: '想让大家聊什么？' };
     const chips = h('div', { class: 'su-chips' }), more = h('div', { class: 'pz-form' });
     const paint = () => {
       chips.replaceChildren(...[[null, '只是摆着'], ...Object.entries(KIND_NAMES)].filter(([k]) => !(isBoard && k === null)).map(([k, name]) => h('button', { type: 'button', class: 'su-chip' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), onclick: () => { kind = k; paint(); } }, name)));
-      more.hidden = !news && !kind; time.hidden = news || kind !== 'event'; text.placeholder = T(news ? '写什么？' : HINT[kind] || '');
+      more.hidden = !news && !kind; time.hidden = news || kind !== 'event'; where.hidden = news || kind !== 'shop'; text.placeholder = T(news ? '写什么？' : HINT[kind] || '');
     };
-    paint(); let done = false;
+    paint(); let done = false; const pieceWith = (r) => { if (!t.piece) return t.piece; const { room: _, ...p } = t.piece; return r ? { ...p, room: r } : p; };
     const save = btn(t.id ? '保存' : news ? '贴上去' : '放好了', async (e) => {
       if ((news || kind) && !title.value.trim()) return title.focus();
-      if (!news && kind === 'event' && !starts.value) return starts.focus(); let l = url.value.trim(); if (l && !/^https?:\/\//i.test(l)) l = 'https://' + l;
+      if (!news && kind === 'event' && !starts.value) return starts.focus(); if (!news && kind === 'shop' && !room && scenes) return toast('先选店开在哪间房间', 3500); let l = url.value.trim(); if (l && !/^https?:\/\//i.test(l)) l = 'https://' + l;
       await doing(e.currentTarget, async () => {
-        const plain = !news && !kind, n = { id: t.id, place: t.place, x: t.x, z: t.z, r: t.r, piece: t.piece, kind: news ? null : kind, title: plain ? '' : title.value, text: plain ? '' : text.value, link: plain ? '' : l, ...(!news && kind === 'event' ? { starts: t.event && starts.value === forInput(t.event.starts) ? t.event.starts : new Date(starts.value).toISOString(), weekly: weekly.checked, tz: zone() } : {}) };
-        const id = await content.plaza('put', { t: n }); done = true; await ask.reload(); shut(); then(ask.all().things.find((x) => x.id === id) || null);
+        const plain = !news && !kind, n = { id: t.id, place: t.place, x: t.x, z: t.z, r: t.r, piece: pieceWith(kind === 'shop' ? room : ''), kind: news ? null : kind, title: plain ? '' : title.value, text: plain ? '' : text.value, link: plain ? '' : l, ...(!news && kind === 'event' ? { starts: t.event && starts.value === forInput(t.event.starts) ? t.event.starts : new Date(starts.value).toISOString(), weekly: weekly.checked, tz: zone() } : {}) };
+        const id = await content.plaza('put', { t: n }); done = true;
+        if (n.piece?.room && scenes && content.levelOf(scenes, room) !== 'all') try { await openRoom(room); } catch (x) { console.warn(x); toast('店放好了，但是房间还没对大家开放。回家点房间名字旁边的 ⋯ ，选「所有人」', 7000); }
+        await ask.reload(); shut(); then(ask.all().things.find((x) => x.id === id) || null);
       })();
     }, true);
-    open(news ? '公告' : '别人点它，会看到什么？', news ? null : chips, more, h('div', { class: 'pz-do' }, save, btn('取消', () => shut())));
-    more.append(h('label', {}, '标题', title), time, h('label', {}, '内容（可以不写）', text), h('label', {}, '链接（可以不写）', url));
+    open(news ? '公告' : isShop ? '我的店' : '别人点它，会看到什么？', news || isShop ? null : chips, more, h('div', { class: 'pz-do' }, save, btn('取消', () => shut())));
+    more.append(where, h('label', {}, isShop ? '店名' : '标题', title), time, h('label', {}, '内容（可以不写）', text), h('label', {}, '链接（可以不写）', url));
     stop = () => { if (!done && !t.id) then(null); }; const mine = box; new MutationObserver((_, o) => { if (!mine.isConnected) { o.disconnect(); if (box === mine) { stop?.(); stop = null; box = null; } } }).observe(document.body, { childList: true });
   }
 
@@ -187,5 +211,5 @@ export function createCards(ask) {
     }
     paint(); const timer = setInterval(() => (body.isConnected ? !document.hidden && paint() : clearInterval(timer)), 5000); stop = () => clearInterval(timer); if (matchMedia('(hover: hover)').matches) box2.focus();
   }
-  return { by, doing, report, why, tree, hangUp, again, open, shut, members, give, center, thing, person, edit, talks, talk, gone, btn, link, own, isOpen: () => !!box?.isConnected };
+  return { by, doing, report, why, tree, hangUp, enter, again, open, shut, members, give, center, thing, person, edit, talks, talk, gone, btn, link, own, isOpen: () => !!box?.isConnected };
 }
