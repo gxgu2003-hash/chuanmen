@@ -9,7 +9,7 @@ import { T } from './i18n.js';
 
 export const REACH = 16;                                      // how far from the tree one can walk
 export const CENTER = { x0: -4.6, x1: 4.6, z0: -14, z1: -7.4 }; // the community center; schema.sql (plaza_put) keeps it free, too
-export const FIXED = { people: [-3.5, 3.4], give: [3.5, 3.4], trade: [7.2, -1.9] };
+export const FIXED = { people: [-3.5, 3.4], give: [3.5, 3.4], trade: [7.2, -1.9], feast: [-5, -3.4] };
 const TREE = 1.05, num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 export const PLACEABLE = Object.keys(KINDS).filter((k) => !['stairs', 'loft'].includes(k)); // furniture that can stand here
 
@@ -182,10 +182,29 @@ export function buildPlaza(scene) {
       left.delete(t.id); const as = JSON.stringify([t.x, t.z, t.r, t.piece, t.title, t.text]), was = mine.get(t.id); if (was?.as === as && !was.it.face) continue;
       if (was && was.as === as) { was.it.face.write(t.title || T('留言板'), wordsOn(t)); continue; }
       if (was) drop(was.it);
-      const { g, face } = shape(t.piece, String(t.title || '')), it = item(t.id, String(t.title || t.piece?.name || '物品'), num(t.x), num(t.z), num(t.r), (p) => p.add(g), { kind: PLACEABLE.includes(t.piece?.kind) ? t.piece.kind : null, style: String(t.piece?.style || ''), thing: t.id, face });
+      const { g, face } = shape(t.piece, String(t.title || '')), it = item(t.id, [t.title, t.piece?.name].filter(Boolean).join(' ') || '物品', num(t.x), num(t.z), num(t.r), (p) => p.add(g), { kind: PLACEABLE.includes(t.piece?.kind) ? t.piece.kind : null, style: String(t.piece?.style || ''), thing: t.id, face });
       face?.write(t.title || T('留言板'), wordsOn(t)); mine.set(t.id, { it, as });
     }
     for (const id of left) { drop(mine.get(id).it); mine.delete(id); }
+  }
+  // 一起吃: the long table with two benches (plaza-feast.js). → where the dishes stand: [x, z, r]
+  const TOP = 0.74, served = new Map(); let board2 = null;
+  function addFeast() {
+    const [x, z] = FIXED.feast, r = Math.atan2(-x, -z), turn = (a, b) => [x + Math.cos(r) * a + Math.sin(r) * b, z - Math.sin(r) * a + Math.cos(r) * b];
+    board2 = item('feast', '长桌', x, z, r, (p) => {
+      B(p, 3.3, 0.06, 1.05, '#b9824f', 0, TOP - 0.06, 0, 0.03); for (const a of [-1.4, 1.4]) { B(p, 0.1, TOP - 0.06, 0.1, '#7a5436', a, 0, -0.38, 0.01); B(p, 0.1, TOP - 0.06, 0.1, '#7a5436', a, 0, 0.38, 0.01); B(p, 0.08, 0.08, 0.76, '#7a5436', a, 0.2, 0, 0.01); } B(p, 2.8, 0.07, 0.07, '#7a5436', 0, 0.21, 0, 0.01);
+      B(p, 3.34, 0.008, 0.4, '#c8553d', 0, TOP - 0.004, 0, 0.002); for (const a of [-1.67, 1.67]) B(p, 0.008, 0.2, 0.4, '#c8553d', a, TOP - 0.2, 0, 0.002);
+    }, { hot: 'feast' });
+    for (const s of [-1, 1]) item('feast-b' + s, '长凳', ...turn(0, s * 0.86), r, (p) => { B(p, 2.9, 0.06, 0.34, '#a9744a', 0, 0.4, 0, 0.02); for (const a of [-1.15, 1.15]) B(p, 0.08, 0.4, 0.3, '#7a5436', a, 0, 0, 0.01); });
+    return [0, 1, -1, 2, -2, 3, -3].flatMap((a) => [0.27, -0.27].map((b) => [...turn(a * 0.44, b), r]));
+  }
+  function setDishes(list) {
+    if (!board2) return; const left = new Set(served.keys());
+    for (const t of list) {
+      left.delete(t.id); if (served.has(t.id)) continue; const { g } = shape(t.piece), lights = []; g.traverse((o) => { if (o.userData.fx) lights.push([o, o.parent]); }); for (const [o] of lights) o.removeFromParent();
+      const size = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()); for (const [o, p] of lights) p.add(o); const d = group(root, num(t.x), TOP + 0.005, num(t.z), num(t.r)); d.add(g); d.scale.setScalar(Math.min(1.3, 0.4 / Math.max(size.x, size.z, 0.02), 0.5 / Math.max(size.y, 0.02))); d.userData.dish = t.id; shadows(d); served.set(t.id, d);
+    }
+    for (const id of left) { const d = served.get(id); d.removeFromParent(); d.traverse((o) => o.geometry?.dispose()); served.delete(id); }
   }
   // The stalls of the street (stalls.js: NEWYEAR); hidden while somebody looks after one
   function addStall(id, g, [x, z, r]) { return item('ny-' + id, id, x, z, r, (p) => p.add(g), { ny: id }); }
@@ -213,5 +232,5 @@ export function buildPlaza(scene) {
   }
   // For a picture: the crown is there, whatever stands before it
   const whole = (on) => { crown.traverse((o) => { if (o.isMesh) { o.material.opacity = on ? 1 : thin; o.material.depthWrite = on || thin > 0.6; } }); hang.visible = on || thin > 0.6; if (on) roof.visible = front.visible = true; };
-  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, addStall, setTree, showCard, hung, shape, free, step, boxOf };
+  return { whole, root, world: { room, walls, blocked: (p) => Math.hypot(p[0], p[1]) > REACH }, items, boards, bulbs, setThings, addFeast, setDishes, addStall, setTree, showCard, hung, shape, free, step, boxOf };
 }
