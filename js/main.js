@@ -55,6 +55,7 @@ import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
 import { createPeople } from './people.js';
+import { createPace } from './pace.js';
 import { mountTidy, spread } from './tidy.js';
 
 const $ = (s) => document.querySelector(s);
@@ -138,10 +139,9 @@ const renderer = (() => {
   }
 })();
 // Sharp on phones (their screens are 2–3× dense); capped at 2 so it stays smooth.
-const MAX_DPR = Math.min(devicePixelRatio || 1, 2);
-renderer.setPixelRatio(MAX_DPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+const pace = createPace(renderer, { resize: () => resize() }); // how often it is drawn, and how sharp
 host.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 140);
@@ -676,6 +676,8 @@ function applyTime(h) {
   const from = night > 0.6 ? new THREE.Vector3(5, 10, -6) : new THREE.Vector3(-Math.cos(ang) * 8, 3 + Math.max(0.25, Math.sin(ang)) * 9, -5);
   sun.position.copy(t).setY(0).add(turnBack(from)); // from the same side for every room of a scene
   sun.target.position.copy(t);
+  const lit = night > 0.05 || (editor.isOpen() && !!lampLights[0]?.visible); // by day they are not there at all: even a dark one costs on every pixel. All or none, another number makes every material new
+  for (const l of lampLights) l.visible = lit;
   for (const l of lampLights) l.intensity = l.userData.lamp.off ? 0 : l.userData.power * 4.5 * night;
   for (const w of [...windows, ...near.windows()]) { if (w.material.emissive) { w.material.emissive.set('#ffcf86'); w.material.emissiveIntensity = 0.9 * night; } }
   for (const b of world.bulbs) b.material.emissiveIntensity = 1.4 * night;
@@ -1324,25 +1326,11 @@ function tick(force) {
 }
 
 let last = performance.now();
-// Slow device? Drop resolution and shadow detail once, after watching the first few seconds.
-let perfFrames = 0, perfTime = 0, perfDone = false;
-function watchPerf(rawDt) {
-  if (perfDone || panel.isOpen()) return;
-  perfFrames++; perfTime += rawDt;
-  if (perfFrames < 120) return;
-  perfDone = true;
-  if (perfTime / perfFrames > 0.028 && MAX_DPR > 1.25) { // slower than ~35 fps: a little less sharp, still not blurry
-    renderer.setPixelRatio(Math.max(1.25, MAX_DPR * 0.75));
-    resize();
-  }
-}
-
 function frame(now) {
   requestAnimationFrame(frame);
-  const rawDt = (now - last) / 1000;
-  const dt = Math.min(0.05, rawDt); last = now;
+  if (!pace.due(now, !!fly || moving || !!placing || !!people?.moving())) return;
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = now / 1000;
-  watchPerf(rawDt);
   // A panel covers the room: keep the last picture instead of drawing the room again every frame.
   if (panel.isOpen() && !fly) { play.step(dt); return; }
   stepFly(now);

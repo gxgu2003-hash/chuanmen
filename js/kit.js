@@ -7,7 +7,9 @@ const MATS = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!MATS.has(key)) {
-    MATS.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, flatShading: true, ...opts }));
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, flatShading: true, ...opts }), { roughness, metalness, flatShading } = m;
+    if (Object.keys(opts).every((k) => ['roughness', 'metalness', 'flatShading'].includes(k))) m.userData.plain = [roughness, metalness, flatShading].join(); // differs from others only in its colour (bakeStatic)
+    MATS.set(key, m);
   }
   return MATS.get(key);
 }
@@ -96,7 +98,13 @@ export function shadows(root) {
   });
 }
 
-// Performance: merge every static mesh under `root` into one mesh per material (far fewer draw calls).
+// One material for all colours, the colour is written in the shape itself.
+const PAINTED = new Map();
+function painted(m) {
+  const k = m.userData.plain; if (!PAINTED.has(k)) { const p = new THREE.MeshStandardMaterial({ roughness: m.roughness, metalness: m.metalness, flatShading: m.flatShading, vertexColors: true }); p.userData.painted = true; PAINTED.set(k, p); }
+  return PAINTED.get(k);
+}
+// Performance: merge every static mesh under `root` into one mesh per material (far fewer draw calls); plain materials that differ only in their colour count as one.
 // Skips anything that moves, changes, or can be clicked: meshes under a node whose userData has
 // hotspot / play / cat / noBake / item, meshes with userData.screen or userData.window, and transparent ones.
 export function bakeStatic(root) {
@@ -107,12 +115,13 @@ export function bakeStatic(root) {
   const skip = (o) => { for (let n = o; n && n !== root; n = n.parent) { const u = n.userData; if (u.hotspot || u.play || u.cat !== undefined || u.noBake || u.item) return true; } return false; };
   root.traverse((o) => {
     if (o === root || !o.isMesh || skip(o) || o.userData.screen || o.userData.window) return;
-    const m = o.material;
+    let m = o.material;
     if (Array.isArray(m) || m.transparent || !o.visible) return;
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', ...(m.userData.painted ? ['color'] : [])].includes(name)) g.deleteAttribute(name);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (m.userData.plain && !o.userData.ownMat) { const { r, g: gr, b } = m.color, n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([r, gr, b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); m = painted(m); }
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
     if (!groups.has(m)) groups.set(m, []);
     groups.get(m).push(g);

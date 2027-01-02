@@ -17,6 +17,7 @@ import { canLike } from './likes.js';
 import { stepFx } from './fx.js';
 import { createHand } from './plaza-hand.js';
 import { mountTidy } from './tidy.js';
+import { createPace } from './pace.js';
 import { dressPlaza } from './plaza-newyear.js';
 import { createPets } from './plaza-pets.js';
 import { createFeast, onTable } from './plaza-feast.js';
@@ -56,7 +57,7 @@ async function open(me, state) {
   let all = await content.plaza('all'), look = null; try { look = await content.myLook(); } catch (e) { console.warn(e); }
   /* ---------- the picture ---------- */
   const host = $('#scene'), renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, 0.1, 160), canvas = renderer.domElement;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; host.append(canvas);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; const pace = createPace(renderer, { resize: () => resize() }); host.append(canvas);
   const controls = new OrbitControls(camera, canvas); Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 4, maxDistance: 24, minPolarAngle: 0.2, maxPolarAngle: 1.4, enablePan: false });
   const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; resize(); addEventListener('resize', resize);
   const far = innerWidth < innerHeight ? 1.25 : 1; controls.target.set(0, 0.9, 7); camera.position.set(0, 0.9 + 4.4 * far, 7 + 9.6 * far);
@@ -69,7 +70,7 @@ async function open(me, state) {
     $('#sky').style.setProperty('--sky-top', '#' + l.top.getHexString()); $('#sky').style.setProperty('--sky-bottom', '#' + l.low.getHexString());
     hemi.intensity = l.soft; hemi.color.copy(l.above); hemi.groundColor.copy(l.below); sun.intensity = l.strong; sun.color.copy(l.sun); dusk.set(l, true); party?.set(l, hemi, sun);
     sun.userData.from = l.night > 0.6 ? new THREE.Vector3(8, 18, 9) : new THREE.Vector3(-Math.cos(ang) * 14, 7 + Math.max(0.25, Math.sin(ang)) * 15, 9);
-    for (const b of place.bulbs) b.emissiveIntensity = 0.25 + 1.5 * l.night; glow.intensity = (party ? 34 : 16) * l.night; inside.intensity = (party ? 15 : 9) * l.night; document.body.classList.toggle('night', l.night > 0.5);
+    for (const b of place.bulbs) b.emissiveIntensity = 0.25 + 1.5 * l.night; glow.intensity = (party ? 34 : 16) * l.night; inside.intensity = (party ? 15 : 9) * l.night; glow.visible = inside.visible = l.night > 0.05; document.body.classList.toggle('night', l.night > 0.5);
   }
   applyTime(); setInterval(applyTime, 60000);
 
@@ -261,7 +262,7 @@ async function open(me, state) {
   /* ---------- every moment ---------- */
   let last = null, before = performance.now();
   function frame(now) {
-    requestAnimationFrame(frame); const dt = Math.min(0.1, (now - before) / 1000); before = now; stepFx(dt);
+    requestAnimationFrame(frame); if (!pace.due(now, folk.moving() || !!placing)) return; const dt = Math.min(0.1, (now - before) / 1000); before = now; stepFx(dt);
     folk.step(dt, now / 1000, now); pets?.step(dt, now / 1000); const p = folk.where();
     if (p && !folk.seeing()) { const y = p.y + 1.3; if (!last) last = new THREE.Vector3(controls.target.x, controls.target.y, controls.target.z); const k = Math.min(1, dt * 5), dx = (p.x - last.x) * k, dy = (y - last.y) * k, dz = (p.z - last.z) * k; last.x += dx; last.y += dy; last.z += dz; if (!placing) { const go = v.set(dx, dy, dz); controls.target.add(go); camera.position.add(go); } }
     if (!folk.seeing()) controls.update();

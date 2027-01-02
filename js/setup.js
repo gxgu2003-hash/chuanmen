@@ -24,6 +24,7 @@ import { ownAi, findJson, readAnswer } from './own-ai.js';
 import { isOwnRoom } from './own-room.js';
 import { fromLink, fromFiles, pack, reason } from './page-import.js';
 import { mountFrame } from './page-frame.js';
+import { createPace } from './pace.js';
 import { askOut } from './page-scene.js';
 import { isOn } from './features.js';
 
@@ -352,8 +353,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
 /* ---------------- the picture behind it ---------------- */
 function createView() {
   const host = document.getElementById('scene'), renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; const pace = createPace(renderer, { resize: () => resize() });
   host.append(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, 0.1, 140), controls = new OrbitControls(camera, renderer.domElement);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 3, maxDistance: 26, minPolarAngle: 0.25, maxPolarAngle: 1.32, enablePan: false });
@@ -407,8 +407,8 @@ function createView() {
   resize();
   (function frame(now) {
     requestAnimationFrame(frame);
-    if (!world || document.hidden) return;
-    controls.autoRotate = !making && !matchMedia('(prefers-reduced-motion: reduce)').matches; controls.autoRotateSpeed = 0.5;
+    if (!world || document.hidden || !pace.due(now || 0)) return;
+    controls.autoRotate = !making && !matchMedia('(prefers-reduced-motion: reduce)').matches; controls.autoRotateSpeed = 1; // at 30 pictures a second
     controls.update(); cutWalls(world.walls, camera);
     for (const f of world.anim) f((now || 0) / 1000);
     renderer.render(scene, camera);

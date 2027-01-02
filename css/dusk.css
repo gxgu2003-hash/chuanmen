@@ -2,7 +2,7 @@
 .brand, body.night .brand { background: none; backdrop-filter: none; padding: 0 4px; color: var(--cream); font-size: 32px; letter-spacing: .04em; text-shadow: 0 1px 10px rgba(43, 36, 64, .75), 0 0 2px rgba(43, 36, 64, .6); }
 .brand span, body.night .brand span { color: var(--cream); font: 600 14px var(--font-body); letter-spacing: 0; }
 .status, .hud-nav > *, .hud-nav > .mode, .hud-bottom, #clock-btn, .hud-top .ac-btn {
-  background: var(--plum); color: var(--cream); border: 0; border-radius: 22px; box-shadow: 0 3px 14px rgba(43, 36, 64, .25); backdrop-filter: blur(6px);
+  background: var(--plum); color: var(--cream); border: 0; border-radius: 22px; box-shadow: 0 3px 14px rgba(43, 36, 64, .25);
 }
 .hud-nav > * { padding: 9px 16px; font-size: 14px; }
 .status { padding: 9px 15px; }
@@ -16,8 +16,10 @@
 .hud-bottom .sc-add, .hud-bottom button.soon { color: color-mix(in srgb, var(--cream) 70%, transparent); }
 .hud-bottom button.on { font-weight: 700; }
 #clock-btn { width: 44px; height: 44px; }
+/* nothing over the moving 3D picture is blurred: that is worked out anew for every frame. On a phone not even the windows that cover it */
+@media (pointer: coarse) { .lg, .panel, .invite { backdrop-filter: none; } }
 /* --head: how high the buttons at the top are, one row or two (main.js); what hangs below them never lies over them */
-.owner-bar { top: calc(var(--head, 66px) + 4px); box-sizing: border-box; max-width: calc(100vw - 104px); padding: 7px 9px 7px 16px; backdrop-filter: blur(6px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.owner-bar { top: calc(var(--head, 66px) + 4px); box-sizing: border-box; max-width: calc(100vw - 104px); padding: 7px 9px 7px 16px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .owner-bar > * { flex: none; white-space: nowrap; } .owner-bar::-webkit-scrollbar { display: none; }
 @media (max-width: 1080px) { .owner-bar .owner-tip { display: none; } }
 .owner-bar a, .owner-bar button { padding: 7px 13px; background: rgba(251, 238, 218, .13); color: var(--cream); }

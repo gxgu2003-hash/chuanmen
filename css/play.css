@@ -3,7 +3,7 @@ body:not(.owner) .for-owner { display: none !important; }
 body.owner .for-visitor { display: none !important; }
 
 /* mode switch */
-.mode { display: inline-flex; padding: 3px; gap: 2px; border-radius: 99px; background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); backdrop-filter: blur(6px); }
+.mode { display: inline-flex; padding: 3px; gap: 2px; border-radius: 99px; background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); }
 .hud-nav > .mode { padding: 3px; }
 .mode button { border: 0; background: transparent; border-radius: 99px; padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--muted); }
 .mode button.on { background: var(--ink); color: var(--card); }
@@ -25,7 +25,7 @@ body.owner .for-visitor { display: none !important; }
 /* progress pill */
 .progress {
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px; cursor: pointer; font-size: 13px;
-  background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); backdrop-filter: blur(6px); color: var(--accent);
+  background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); color: var(--accent);
 }
 .progress b { color: var(--ink); font-weight: 600; }
 .progress-bar { width: 54px; height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }

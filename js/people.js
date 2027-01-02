@@ -291,7 +291,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     up() { const m = mine(), q = m?.pos && floor().around(m.pos.x, m.pos.z, 0.8, m.pos.y); if (q) goTo(...q); },
     step(dt, t, now) { if (eyes && mine()) lookAround(dt); for (const who of folk.values()) stepOne(who, dt, t); for (const who of folk.values()) { tag(who, now); signAt(who); } },
     holds: () => [...folk.values()].some((p) => p.owner && p.pos), // the owner walks: the clock does not move their little person
-    seeing: () => !!eyes, leave,
+    seeing: () => !!eyes, leave, moving: () => !!eyes?.walking || [...folk.values()].some((p) => p.path.length && p.avatar.group.visible), // somebody one sees walks
     changed() { plan = null; }, // the room was arranged anew
     where: () => mine()?.pos || null, voice, again: () => line.again?.(),
     here: () => list0.map((p) => ({ u: p.me ? content.account().me?.id : p.u, name: p.name, me: p.me, inside: p.inside, pos: folk.get(p.key)?.pos || null })),

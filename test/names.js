@@ -11,4 +11,5 @@ const hides = (f, node) => { if (node.body?.statements && node.parameters) { con
   for (const s of node.body.statements) if (ts.isFunctionDeclaration(s) && names.has(s.name?.text)) { bad.push(s); console.log(`${f.fileName}:${f.getLineAndCharacterOfPosition(s.name.pos).line + 1} function ${s.name.text} hides a parameter`); } }
   ts.forEachChild(node, (n) => hides(f, n)); };
 for (const f of program.getSourceFiles()) if (!f.isDeclarationFile) hides(f, f);
+if (Bun.spawnSync(['bun', new URL('../tools/preload.js', import.meta.url).pathname, '--check'], { stdout: 'inherit' }).exitCode) bad.push(0);
 console.log(bad.length ? `${bad.length} missing` : `all names in ${files.length} files are known`); process.exit(bad.length ? 1 : 0);

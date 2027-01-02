@@ -14,7 +14,7 @@ body.hovering #scene { cursor: pointer; }
 .hud-top { top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 14px 18px; flex-wrap: wrap; }
 .brand {
   font: 400 20px var(--font-pixel); color: var(--ink); text-decoration: none; white-space: nowrap; transition: color .6s, background .6s;
-  padding: 4px 12px; border-radius: 99px; background: color-mix(in srgb, var(--card) 70%, transparent); backdrop-filter: blur(6px);
+  padding: 4px 12px; border-radius: 99px; background: color-mix(in srgb, var(--card) 70%, transparent);
 }
 body.night .brand { background: rgba(20, 22, 40, .35); }
 .brand span { font: 600 14px var(--font-body); color: var(--muted); margin-left: 6px; transition: color .6s; }
@@ -22,20 +22,20 @@ body.night .brand { color: #fdf6e8; }
 body.night .brand span { color: #d8cfe6; }
 .status {
   display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; cursor: pointer;
-  background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); font-size: 13px; backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); font-size: 13px;
 }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #5fbf6a; box-shadow: 0 0 0 3px color-mix(in srgb, #5fbf6a 25%, transparent); }
 .status.away .status-dot { background: #e0a040; box-shadow: 0 0 0 3px color-mix(in srgb, #e0a040 25%, transparent); }
 .hud-nav { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 .hud-nav > * {
-  border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(6px);
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--card) 88%, transparent);
   padding: 7px 13px; border-radius: 99px; cursor: pointer; font-size: 13px; text-decoration: none; color: var(--ink);
 }
 .hud-nav > *:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 
 .hud-bottom {
   bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px;
-  background: color-mix(in srgb, var(--card) 90%, transparent); border: 1px solid var(--line); border-radius: 99px; backdrop-filter: blur(6px);
+  background: color-mix(in srgb, var(--card) 90%, transparent); border: 1px solid var(--line); border-radius: 99px;
 }
 .hud-bottom[hidden] { display: none; }
 /* it slides sideways under a finger. An iPhone only slides what takes the finger itself, so not only the buttons in it do (.hud) */
