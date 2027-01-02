@@ -74,6 +74,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
 | `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表，和谁家最近有更新（`js/news.js` 的 `housesNews`） |
 | `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
+| `js/use.js` | 小人能用的东西：「使用」和五种动作（坐和躺在 `js/seats.js`） |
 | `js/tidy.js`, `css/tidy.css` | 手机上收起按钮：「更多」和「只看画面」 |
 | `js/house-hand.js` | 在家里点人、给 TA 现做一件（和广场共用 `js/plaza-hand.js`） |
 | `js/scenes.js`, `js/avatar-setup.js`, `js/person.js` | 底下那排场景按钮和场景设置；打扮小人；AI 做的小人（函数 `read-room` 的 `person` 一步，改了要重新部署） |

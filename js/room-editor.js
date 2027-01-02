@@ -12,6 +12,8 @@ import { WINDOW_STYLES, DOOR_STYLES, addWall } from './walls.js';
 import { r3, partOf, keepOwn, drawPiece } from './room.js';
 import { FX, MAX_FX, fxOf } from './fx.js';
 import { ornaments } from './ornaments.js';
+import { seatOf } from './seats.js';
+import { USES, isUse, guessUse } from './use.js';
 import { isOn } from './features.js';
 import { loftOf, inRoom, toPiece, withPiece, without, parts, touches, areaOf, boxOf as around, edgesOf, stairPlan, bestStairs, onEdge, readyShape, LOW, HIGH } from './loft.js';
 import { PETS, MAX_PETS, buildPet } from './pets.js';
@@ -603,7 +605,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
     const e = clone(entry0(it)), p = room.pose(it, here()), id = newId(area.id === 'home' ? 'add' : area.id + '-add');
     if ((it.own || !it.kind) && (here().added || []).filter((a) => ['own', 'copy'].includes(a.kind) && !a.photo && !a.gone).length >= MAX_OWN) return toast(T`一个场景最多放 ${MAX_OWN} 件 AI 做的东西`, 4000);
     for (const k of ['off', 'gone', 'gift']) delete e[k];
-    const same = Object.fromEntries(['sx', 'sy', 'sz', 'rx', 'rz', 'redo', 'moves', 'fx', 'deco'].filter((k) => e[k] !== undefined).map((k) => [k, e[k]]));
+    const same = Object.fromEntries(['sx', 'sy', 'sz', 'rx', 'rz', 'redo', 'moves', 'fx', 'deco', 'use'].filter((k) => e[k] !== undefined).map((k) => [k, e[k]]));
     const next = it.added ? e : it.kind && it.cat === 'floor' && !it.parent ? { kind: it.kind, style: p.style, ...(it.params ? { params: it.params } : {}), ...same } : { kind: 'copy', of: it.id, name: it.name, cat: it.cat, ...(it.cat === 'wall' ? { inset: it.inset } : {}), ...(it.parent && it.cat === 'top' ? { on: it.parent.id } : {}), ...same };
     Object.assign(next, { id, x: p.x, y: p.y, z: p.z, r: p.r });
     const size = room.boxOf(it).getSize(new THREE.Vector3()).multiply(it.body.scale), wide = size.x + 0.06, deep = size.z + 0.06, c = Math.cos(p.r), s = Math.sin(p.r);
@@ -1292,6 +1294,15 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       on && !it.hs ? [it.own ? null : field('叫什么', 'name', 20, it.name), field('一句介绍', 'hint', 200, '可以不写')] : null);
   }
 
+  // 小人怎么用它: sitting and lying down are found by themselves (seats.js), 使用 is switched on here, and what one does then is chosen (use.js)
+  function useView(it) {
+    const now = isUse(entry0(it).use) ? entry0(it).use : '', seat = seatOf(it), set = (use) => { const y = body.scrollTop; patchItem(it, { use }); paint(); body.scrollTop = y; };
+    const opt = (on, label) => h('button', { type: 'button', class: on === !!now ? 'on' : '', 'aria-pressed': String(on === !!now), onclick: () => { if (on !== !!now) set(on ? guessUse(it.name, it.kind) : undefined); } }, label);
+    return h('div', { class: 're-content' }, h('b', {}, '小人怎么用它'), seat ? h('p', { class: 're-hint' }, seat.lie ? '能坐下，也能躺下。这是自动的，不用设。' : '能坐下。这是自动的，不用设。') : null,
+      h('div', { class: 're-pair' }, opt(true, '能使用'), opt(false, '不能使用')),
+      now ? [h('p', { class: 're-hint' }, '保存以后点它，选「使用」，小人就走过去：'), chips(USES, now, set)] : h('p', { class: 're-hint' }, '打开以后，点它会多一个「使用」，小人会走过去用。'));
+  }
+
   function itemView(it) {
     const P = () => room.pose(it, here()), size = room.boxOf(it).getSize(new THREE.Vector3());
     const cm = (axis, s) => [() => size[axis] * P()[s] * 100, (v) => patchItem(it, { [s]: clamp(v / 100 / Math.max(size[axis], 0.001), 0.1, 6) }, it.id + s)];
@@ -1327,6 +1338,7 @@ export function createRoomEditor({ scenes, scene, camera, controls, host, canvas
       up ? h('div', { class: 're-content' }, area.id === 'home' && !plan.fixed ? btn('改形状和楼梯的位置', () => drawOn(it.id), 'main') : readyLofts(it), h('div', { style: { height: '10px' } }), stairChips(it, up), shutHint(it), h('p', { class: 're-hint' }, '把家具拖到阁楼上面，它就会站上去。阁楼挪了，上面的东西跟着走。')) : null,
       isOn('deco') && it.own && !it.photo ? fxView(it) : null,
       it.plays || it.photo || it.kind === 'stairs' || up ? null : contentView(it),
+      !isOn('use') || it.kind === 'stairs' || up ? null : useView(it),
       h('p', { class: 're-hint' }, builtInHere(it) && !solid ? '在图上按住它拖，箭头是上楼的方向。' : it.cat === 'wall' ? '在房间里按住它拖，可以挪到别的墙上。拖橙色的圆点，随便转多少度。' : it.own && it.cat === 'top' ? '按住它拖，手指指到哪张桌子、哪层柜子，就放到哪里。拖橙色的圆点，随便转多少度。' : '在房间里按住它拖。拖橙色的圆点，随便转多少度。也能用下面的数字调准。'),
       h('div', { class: 're-nums' }, nums.filter(Boolean)),
       h('div', { class: 're-row' },

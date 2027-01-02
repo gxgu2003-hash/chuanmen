@@ -3,6 +3,7 @@
 // So who somebody is comes from the channel, never from what a message claims; a person is shown once their own channel has confirmed them.
 // The rules are in supabase/schema.sql (live_open, live_mine). No 3D here: people.js draws the little people.
 // A place that is private has no channel: nobody else can be in it.
+import { isUse } from './use.js';
 import * as content from './content.js';
 
 export const MAX_SAY = 200, MAX_PHOTO = 90000;
@@ -10,7 +11,7 @@ const isPhoto = (s) => typeof s === 'string' && s.length <= MAX_PHOTO && /^data:
 const num = (v) => (Number.isFinite(v) && Math.abs(v) < 200 ? Math.round(v * 100) / 100 : null);
 const point = (p) => (Array.isArray(p) && num(p[0]) != null && num(p[1]) != null ? [num(p[0]), num(p[1]), ...(num(p[2]) != null ? [num(p[2])] : [])] : null); // [x, z] or [x, z, how high]
 const roomIn = (v) => (typeof v === 'string' && /^(-|[a-z0-9]{4,16})$/.test(v) ? v : null);
-const rested = (s) => (point(s?.at) && ['sit', 'sleep'].includes(s.pose) ? { at: point(s.at), r: num(s.r) ?? 0, pose: s.pose } : null); // on a chair, in a bed (seats.js)
+const rested = (s) => (point(s?.at) && (['sit', 'sleep'].includes(s.pose) || isUse(s.pose)) ? { at: point(s.at), r: num(s.r) ?? 0, pose: s.pose } : null); // on a chair, in a bed (seats.js), or busy with something (use.js)
 
 // common: not in a house but in a place of all members, the plaza ('plaza'); nobody is the owner there · hide(id): people I do not want to see (blocked)
 // place: id of the scene · shut: private · cap: how many guests get a little person · look: how I look

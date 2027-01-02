@@ -1,6 +1,6 @@
 // The little person who lives in a house. LOOK is how they look until their owner changes it (avatar-setup.js).
 // Chibi proportions, about 1.2 m tall. createAvatar(look) → { group, setLook, setPose, update, wave, headPos }
-// Poses: stand | sit (at a desk, typing) | rest (sitting, hands in the lap) | sleep | guitar | walk. wave() plays on top of any pose.
+// Poses: stand | sit (at a desk, typing) | rest (sitting, hands in the lap) | sleep | guitar | walk | cook | play (on the floor) | busy | look (use.js). wave() plays on top of any pose.
 import * as THREE from 'three';
 import { B, C, S, group, mat, bakeStatic } from './kit.js';
 import { cleanPersonParts, dressWith, topOf } from './person.js';
@@ -113,6 +113,8 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
   const blanket = B(root, 0.62, 0.12, 0.62, '#9aa3b8', 0, 0, 0, 0.05);
   blanket.visible = false;
 
+  let pan = null; // only when cooking
+  const cooking = (on) => { if (on && !pan) { pan = group(torso, 0.12, 0.1, 0.36); C(pan, 0.1, 0.08, 0.035, '#3b3f46', 0, 0, 0, 14); C(pan, 0.085, 0.085, 0.01, '#e8a04c', 0, 0.018, 0, 12); const grip = C(pan, 0.012, 0.012, 0.16, '#5b4031', 0, 0, 0, 6); grip.rotation.x = Math.PI / 2; grip.position.set(0, 0.02, -0.16); } if (pan) pan.visible = on; };
   gtr.traverse((o) => { o.castShadow = true; });
 
   let hands = null; // { group, step(t, armL, armR) } (hands.js)
@@ -128,8 +130,11 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     legL.rotation.set(0, 0, 0); legR.rotation.set(0, 0, 0);
     armL.rotation.set(0, 0, 0.12); armR.rotation.set(0, 0, -0.12);
     gtr.visible = p === 'guitar';
-    blanket.visible = p === 'sleep';
-    if (p === 'sit' || p === 'rest' || p === 'guitar') {
+    blanket.visible = p === 'sleep'; cooking(p === 'cook' && !hands);
+    if (p === 'cook') { armL.rotation.set(-0.5, 0, 0.2); armR.rotation.set(-1.15, 0, -0.05); }
+    if (p === 'busy') armL.rotation.x = armR.rotation.x = -1.1;
+    if (p === 'look') { armL.rotation.set(0.45, 0, -0.1); armR.rotation.set(0.45, 0, 0.1); } // the hands behind the back
+    if (p === 'sit' || p === 'rest' || p === 'play' || p === 'guitar') {
       hips.position.y = 0.46;
       legL.rotation.x = legR.rotation.x = -1.45;
       if (p === 'sit') { armL.rotation.x = armR.rotation.x = -0.9; }
@@ -153,6 +158,8 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
       body.position.y = Math.abs(Math.cos(t * 9)) * 0.03;
     }
     if (pose === 'sit') { armL.rotation.x = -0.9 + Math.sin(t * 14) * 0.04; armR.rotation.x = -0.9 + Math.cos(t * 13) * 0.04; }
+    if (pose === 'busy' || pose === 'play') { const a = pose === 'busy' ? -1.1 : -0.95; armL.rotation.x = a + Math.sin(t * 5) * 0.2; armR.rotation.x = a + Math.sin(t * 5 + 2.2) * 0.2; }
+    if (pose === 'cook') { const k = Math.sin(t * 6); armR.rotation.x = -1.15 - Math.max(0, k) * 0.18; if (pan) pan.position.y = 0.1 + Math.max(0, k) * 0.06; if (pan) pan.rotation.x = -Math.max(0, k) * 0.3; }
     if (pose === 'guitar') armR.rotation.x = -0.5 + Math.sin(t * 8) * 0.18;
     if (hands && pose !== 'sleep') hands.step(t, armL, armR);
     if (performance.now() < waveUntil) {

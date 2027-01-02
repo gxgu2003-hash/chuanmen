@@ -47,6 +47,7 @@ export function deckOf(it) {
 export function floorPlan({ rooms, walls, hole }) {
   const x0 = Math.min(...rooms.map((r) => r.bounds.x0)), x1 = Math.max(...rooms.map((r) => r.bounds.x1)), z0 = Math.min(...rooms.map((r) => r.bounds.z0)), z1 = Math.max(...rooms.map((r) => r.bounds.z1));
   const W = Math.max(1, Math.ceil((x1 - x0) / STEP)), H = Math.max(1, Math.ceil((z1 - z0) / STEP)), nodes = new Array(W * H).fill(null); // nodes[cell]: the heights one can stand at, or null
+  const stone = new Uint8Array(W * H); // a wall is there, not only furniture
   const X = (i) => x0 + (i + 0.5) * STEP, Z = (j) => z0 + (j + 0.5) * STEP;
   const inside = (b, x, z, m = BODY) => x > b.x0 + m && x < b.x1 - m && z > b.z0 + m && z < b.z1 - m;
   const base = (x, z) => { const r = rooms.find((q) => inside(q.bounds, x, z, 0)); return r ? r.y(x, z) : 0; };
@@ -60,7 +61,7 @@ export function floorPlan({ rooms, walls, hole }) {
     const i0 = Math.max(0, Math.ceil((ax - x0) / STEP - 0.5)), i1 = Math.min(W - 1, Math.floor((bx - x0) / STEP - 0.5)), j0 = Math.max(0, Math.ceil((az - z0) / STEP - 0.5)), j1 = Math.min(H - 1, Math.floor((bz - z0) / STEP - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(i, j, X(i), Z(j));
   };
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X(i), z = Z(j); if (rooms.some((r) => inside(r.bounds, x, z, 0)) && !nearWall(x, z) && !hole(x, z)) nodes[j * W + i] = [base(x, z)]; }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X(i), z = Z(j); if (rooms.some((r) => inside(r.bounds, x, z, 0)) && !hole(x, z)) { if (nearWall(x, z)) stone[j * W + i] = 1; else nodes[j * W + i] = [base(x, z)]; } }
 
   /* what one can climb: stairs, a loft, or anything as big and as high as one */
   const box = new THREE.Box3(), climbs = new Set(), columns = new Map();
@@ -118,6 +119,7 @@ export function floorPlan({ rooms, walls, hole }) {
     return Math.abs(h - b[2]) < 0.15;
   }
   const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]], CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const past = (i, j, h) => next(at(i, j), h) !== null || (i >= 0 && j >= 0 && i < W && j < H && !stone[j * W + i]); // round a corner: one squeezes past furniture, not past a wall
   // The way from a to b, both [x, z] or [x, z, y], or as near to b as one can get: [[x, z, y] …] without a.
   function way(a, b) {
     const s = start(...a); if (!s) return [];
@@ -132,7 +134,7 @@ export function floorPlan({ rooms, walls, hole }) {
         if (to !== null) { go(i + di, j + dj, to); continue; }
         for (let k = 2; k <= GAP; k++) { to = next(at(i + di * k, j + dj * k), h); if (to !== null) { if (Math.max(h, to) > base(X(i), Z(j)) + 0.6) go(i + di * k, j + dj * k, to); break; } } // a small gap high up
       }
-      for (const [di, dj] of CORNERS) { const to = next(at(i + di, j + dj), h); if (to !== null && next(at(i + di, j), h) !== null && next(at(i, j + dj), h) !== null) go(i + di, j + dj, to); }
+      for (const [di, dj] of CORNERS) { const to = next(at(i + di, j + dj), h); if (to !== null && past(i + di, j, h) && past(i, j + dj, h)) go(i + di, j + dj, to); }
     }
     const steps = []; for (let c = best; c && c !== s; c = from.get(id(...c))) steps.push([X(c[0]), Z(c[1]), c[2]]);
     steps.reverse(); if (!open(...a)) steps.unshift([X(s[0]), Z(s[1]), s[2]]); // from a chair: first beside it

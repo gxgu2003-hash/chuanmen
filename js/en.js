@@ -2,6 +2,12 @@
 // Names of furniture and places are here too: they are saved in Chinese in everybody's room, and each reader sees them in their own language.
 // {} is a value, in the same order; {0} {1} when English needs another order. `bun test/languages.js` says what is missing.
 export const EN = {
+  // using things
+  '使用': 'Use', '不用了': 'Stop', '点一下使用': 'Tap to use it', '做饭': 'Cook', '坐地上玩': 'Play on the floor', '站着忙': 'Busy at it', '站着看': 'Look at it', '弹吉他': 'Play the guitar', '小人怎么用它': 'How the little person uses it', '能使用': 'Can be used', '不能使用': 'Cannot',
+  '能坐下，也能躺下。这是自动的，不用设。': 'One can sit and lie down on it. That works by itself.', '能坐下。这是自动的，不用设。': 'One can sit on it. That works by itself.',
+  '保存以后点它，选「使用」，小人就走过去：': 'Once saved, tap it and choose “Use”. The little person walks over and does this:', '打开以后，点它会多一个「使用」，小人会走过去用。': 'Switched on, a tap on it also offers “Use”, and the little person walks over to use it.',
+  '让小人用东西': 'Let the little person use things', '编辑房间，点橱柜、玩具这些，把「小人怎么用它」改成「能使用」，再选做饭、玩还是别的。保存以后点它，选「使用」，小人就走过去用。朋友来了也能用。': 'Edit the room, tap a kitchen cabinet or a toy, set “How the little person uses it” to “Can be used” and choose cooking, playing or something else. Once saved, tap it and choose “Use”. Friends who visit can use it too.',
+  '东西能「使用」': 'Things can be used', '编辑房间，点橱柜、玩具这些，打开「能使用」，选做饭、坐地上玩、站着忙、站着看或弹吉他。保存以后点它，和「坐下」「躺下」一样多一个「使用」，小人就走过去用。朋友来串门也能用，在场的人都看得到。': 'Edit the room, tap a kitchen cabinet or a toy, switch on “Can be used” and choose cooking, playing on the floor, busy, looking or the guitar. Once saved, a tap offers “Use” next to “Sit down” and “Lie down”, and the little person walks over. Visitors can use it too, and everybody there sees it.',
   // few buttons on a phone
   '手机上收起按钮': 'Fewer buttons on a phone', '手机上平时只留最常用的几个按钮，其他的点「更多」才出来，用完自己收回去。点「更多」里的「只看画面」，所有按钮都收起来，再点「显示按钮」就回来。电脑上不变。': 'On a phone only the most used buttons stay. The others come with “More” and go away again after use. “Just the view”, under More, puts all buttons away; “Show buttons” brings them back. On a computer nothing changes.',
   '更多': 'More', '收回去': 'Less', '只看画面': 'Just the view', '显示按钮': 'Show buttons', '上面的更多': 'More, at the top', '下面的更多': 'More, at the bottom', '还能做什么': 'What else one can do',

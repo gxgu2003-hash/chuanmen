@@ -4,8 +4,9 @@
 // Layout = {
 //   size:     { w, l, k, b, d, h, p }   the house itself (house.js), missing = as built
 //   look:     { wall, floor }   other colours than the house was made with (own-room.js); only for rooms of one's own
-//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off, gone, away, redo } }   only what differs from the original (metres, radians, scale)
+//   items:    { <id>: { x, y, z, r, rx, rz, sx, sy, sz, style, off, gone, away, redo, use } }   only what differs from the original (metres, radians, scale)
 //             r: turned on the spot; rx, rz: leaning forwards and sideways, around its own middle
+//             use: what the little person does with it when somebody taps 使用 (use.js)
 //   inner:    [{ id, a: [x, z], b: [x, z], half }]   walls of the owner's own inside the room (inner.js); half: one looks over it
 //   added:    [{ id, kind, style, x, y, z, r, sx, sy, sz, off }]  extra pieces from furniture.js, or kind 'own' with
 //             { name, cat, on, model: { dim, mats, parts } }: made from a photo (from-photos.js); on: the piece it stands on
@@ -28,6 +29,7 @@ import { fxOf, buildFx, dropFx } from './fx.js';
 import { KINDS, buildKind } from './furniture.js';
 import { isSide, T, addWall } from './walls.js';
 import { cleanInner, moveInner, crosses } from './inner.js';
+import { isUse } from './use.js';
 import { STEPS, riseOf } from './floors.js';
 import { itemObjectId, SINGLE } from './objects.js';
 import { housePlan } from './house.js';
@@ -300,6 +302,7 @@ export function createRoom(root, walls, plan = housePlan, onSize = () => {}) {
       const p = pose(it, layout), ps = it.parent ? pose(it.parent, layout) : { sx: 1, sy: 1, sz: 1 };
       setStyle(it, p.style); if (it.added) setParams(it, said || {});
       if ((it.allKey || '') !== all) { const m = cleanMoves(said?.moves); it.all = all && m.length ? setMoving(it.body, m) : null; it.allKey = all; }
+      it.use = isUse(said?.use) ? said.use : ''; // use.js
       it.group.position.set(p.x * ps.sx, p.y * ps.sy, p.z * ps.sz);
       it.group.rotation.y = p.r;
       it.group.visible = !p.off;

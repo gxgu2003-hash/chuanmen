@@ -1,7 +1,8 @@
 // Sitting down and lying down: which pieces are for that, and where exactly. Nothing is said about it in the layout: the seat, its height and
 // its back are found in the shapes of the piece, so it works for every chair, whoever made it.
 import * as THREE from 'three';
-import { surfaces } from './walk.js';
+import { surfaces, climbable } from './walk.js';
+import { onGround } from './use.js';
 
 const CELL = 0.05, HIPS = 0.43, LONG = 1.28; // how high the little person's seat is when they stand on the ground · how long they are
 const SIT = /沙发(?!边|旁|后|桌|几|柜|毯|巾|灯)|椅(?!子?[旁背垫])|凳|榻|坐垫|蒲团|懒人|秋千|床(?!头|边|品|单|幔|帘|尾|上桌)|\b(sofa|couch|chair|armchair|stool|bench|bed|pouf|daybed)\b/i;
@@ -67,4 +68,29 @@ export function restOn(it, how, tap, from, free = () => true) {
   else { const dx = f.x - (s.x0 + s.x1) / 2, dz = f.z - (s.z0 + s.z1) / 2; face = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'east' : 'west') : dz > 0 ? 'south' : 'north'; } // a stool: towards where one came from
   const [dx, dz] = DIR[face], deep = dx ? s.x1 - s.x0 : s.z1 - s.z0, edge = { west: s.x0, east: s.x1, north: s.z0, south: s.z1 }[face], inset = Math.min(0.26, deep / 2 + 0.03);
   return world(dx ? edge - dx * inset : mid(s.x0, s.x1, t.x, 0.22), s.y - HIPS, dz ? edge - dz * inset : mid(s.z0, s.z1, t.z, 0.22), Math.atan2(dx, dz));
+}
+// Where one uses a piece that is not sat on (use.js): in front of it, on the floor, turned towards it. What stands on something is used from beside that.
+// free(x, z, y) → how high one stands there, or null. → { at, r } | null
+export function besideOf(it, use, tap, from, free) {
+  let base = it; while (base.parent && !climbable(base.parent)) base = base.parent;
+  const frame = frameOf(base), back = frame.clone().invert(), turn = base.room.turn(base), boxIn = (p) => p.room.boxOf(p).clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, p.body.matrixWorld));
+  const b = boxIn(base), mine = boxIn(it); if (b.isEmpty() || mine.isEmpty()) return null;
+  const t = tap.clone().applyMatrix4(back), f = from.clone().applyMatrix4(back), c = mine.getCenter(new THREE.Vector3()), y = base.cat === 'wall' ? from.y : frameOf(base).elements[13];
+  const far = use === 'look' ? [0.9, 0.7, 0.5, 0.35, 0.25, 1.2] : [0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.75], front = base === it && !onGround(use), seen = [];
+  for (const [side, [dx, dz]] of Object.entries(DIR)) {
+    if (base.cat === 'wall' && side !== 'south') continue;
+    const lo = dx ? b.min.z : b.min.x, hi = dx ? b.max.z : b.max.x, want = base === it ? (dx ? t.z : t.x) : dx ? c.z : c.x, edge = { west: b.min.x, east: b.max.x, north: b.min.z, south: b.max.z }[side];
+    for (const off of [0, 0.4, -0.4, 0.8, -0.8]) {
+      const u = mid(lo, hi, want, 0.15) + off; if (off && (u < lo - 0.1 || u > hi + 0.1)) continue;
+      const x = dx ? edge : u, z = dx ? u : edge, p = [x + dx * 0.3, z + dz * 0.3], near = base === it ? Math.hypot(p[0] - f.x, p[1] - f.z) : Math.hypot(p[0] - c.x, p[1] - c.z) * 3;
+      seen.push({ x, z, dx, dz, u, score: near * 0.1 + Math.abs(off) + (front && side !== 'south' ? 5 : 0) + (front && side === 'north' ? 5 : 0) });
+    }
+  }
+  const heart = new THREE.Vector3(c.x, 0, c.z).applyMatrix4(frame);
+  for (const s of seen.sort((p, q) => p.score - q.score)) for (const d of far) {
+    const p = new THREE.Vector3(s.x + s.dx * d, 0, s.z + s.dz * d).applyMatrix4(frame), h = free(p.x, p.z, y, [heart.x, heart.z]); if (h == null) continue;
+    const face = base === it && front ? turn + Math.atan2(-s.dx, -s.dz) : Math.atan2(heart.x - p.x, heart.z - p.z);
+    return { at: [p.x, p.z, h - (onGround(use) ? HIPS - 0.05 : 0)], r: Math.atan2(Math.sin(face), Math.cos(face)) };
+  }
+  return null;
 }

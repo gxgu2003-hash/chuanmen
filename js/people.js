@@ -8,7 +8,9 @@ import { floorPlan } from './walk.js';
 import { goLive } from './live.js';
 import { createHere } from './here.js';
 import { createVoice } from './voice.js';
-import { seatOf, restOn } from './seats.js';
+import { seatOf, restOn, besideOf } from './seats.js';
+import { isUse, onGround } from './use.js';
+import { crosses } from './inner.js';
 import { h, toast } from './dom.js';
 import { isAct, buildAct, buildHeld, buildEat, dropHands } from './hands.js';
 import { cleanGift } from './gift.js';
@@ -161,7 +163,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     if (!who.down) { who.down = true; if (who.me) tell(); }
     who.pos.x += (x - who.pos.x) * k; who.pos.z += (z - who.pos.z) * k; who.pos.y += (y - who.pos.y) * k;
     if (!(who.me && eyes)) who.r += Math.atan2(Math.sin(who.rest.r - who.r), Math.cos(who.rest.r - who.r)) * k;
-    show(who, who.rest.pose === 'sleep' ? 'sleep' : 'rest', t);
+    show(who, who.rest.pose === 'sit' ? 'rest' : who.rest.pose, t);
   }
   function show(who, pose, t) {
     const g = who.avatar.group;
@@ -233,7 +235,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     const now = performance.now(), as = `${m.pos.x.toFixed(1)} ${m.pos.z.toFixed(1)} ${m.r.toFixed(1)}`;
     if (!m.path.length && as !== sentAs && now - sentAt > 220) { sentAt = now; sentAs = as; tell(); }
     const fov = innerWidth < innerHeight ? 76 : 62; if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    camera.position.set(m.pos.x, m.pos.y + (m.down ? (m.rest.pose === 'sleep' ? 0.4 : 0.9) : EYE), m.pos.z); camera.rotation.set(eyes.pitch, eyes.yaw + Math.PI, 0, 'YXZ');
+    camera.position.set(m.pos.x, m.pos.y + (m.down ? (m.rest.pose === 'sleep' ? 0.4 : isUse(m.rest.pose) && !onGround(m.rest.pose) ? EYE : 0.9) : EYE), m.pos.z); camera.rotation.set(eyes.pitch, eyes.yaw + Math.PI, 0, 'YXZ');
   }
 
   setTimeout(() => { const m = mine(); if (m && !m.owner && content.isMember()) { begin(m); tell(); m.avatar.wave(); } }, 900); // a visitor comes in by the door
@@ -268,6 +270,18 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     seat(it) {
       const m = mine(), s = m && (m.inside || m.owner) && seatOf(it); if (!s) return null;
       return { lie: s.lie, here: m.down && m.on === it.id };
+    },
+    // 使用: what the owner said one does with it (use.js). → { use, here: I am at it already } | null
+    use(it) { const m = mine(); return m && (m.inside || m.owner) && it.use ? { use: it.use, here: m.down && m.on === it.id && isUse(m.rest?.pose) } : null; },
+    useIt(it, point) {
+      const m = mine(); begin(m); const f = floor(), from = [m.pos.x, m.pos.z, m.pos.y];
+      const to = besideOf(it, it.use, point, m.pos, (x, z, y, heart) => {
+        const h = f.step(x, z, y); if (h === null || world.walls.some((w) => w.a && w.dir && crosses(w, [x, z], heart))) return null;
+        if ([...folk.values()].some((p) => !p.me && p.rest && p.inside && Math.hypot(p.rest.at[0] - x, p.rest.at[1] - z) < 0.36)) return null;
+        const end = f.way(from, [x, z, h]).at(-1) || from; return Math.hypot(end[0] - x, end[1] - z) < 0.2 && Math.abs((end[2] ?? 0) - h) < 0.5 ? h : null;
+      });
+      if (!to) return toast('走不过去，那边被挡住了');
+      m.on = it.id; goTo(...to.at, { ...to, pose: it.use });
     },
     rest(it, pose, point) {
       const m = mine(); begin(m); const to = restOn(it, pose, point, m.pos, (x, z) => floor().open(x, z, m.pos.y));

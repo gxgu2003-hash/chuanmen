@@ -59,7 +59,7 @@ export function takeOut(layout, area, id) {
 /* ---------------- a piece of a room, as the library keeps it ---------------- */
 // at: { place, area, room (createRoom), layout, house }: any room that stands somewhere, drawn or not
 const entryOf = (at, it) => { const p = at.area === 'home' ? at.layout : at.layout[at.area] || {}; return (it.added ? p.added?.find((a) => a.id === it.id) : p.items?.[it.id]) || {}; };
-const FORM = ['sx', 'sy', 'sz', 'rx', 'rz', 'redo', 'moves', 'fx', 'deco'], copy = (o) => JSON.parse(JSON.stringify(o));
+const FORM = ['sx', 'sy', 'sz', 'rx', 'rz', 'redo', 'moves', 'fx', 'deco', 'use'], copy = (o) => JSON.parse(JSON.stringify(o));
 function formOf(at, it) { // what it is, without where it stands
   const e = entryOf(at, it), more = Object.fromEntries(FORM.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])), base = { name: it.name, cat: it.cat, ...(it.cat === 'wall' ? { inset: r3(it.inset) } : {}) };
   if (it.added && e.kind === 'copy' && !e.src) { const of = at.room.items.get(e.of); return of ? { ...formOf(at, of), ...Object.fromEntries(FORM.map((k) => [k, undefined])), ...base, ...more } : null; }

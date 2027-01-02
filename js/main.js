@@ -392,7 +392,7 @@ function pick(clientX, clientY, roots, accept = () => true) {
   return hits.find((h) => visibleChain(h.object) && !h.object.userData.ghost && accept(h)) || null;
 }
 const giftBox = new THREE.Group(); scene.add(giftBox); // presents at the door, not unwrapped yet
-const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift || it.room.canTap(it)) && it.room.shown(it)).map((it) => it.group);
+const keepsakes = () => allPieces().filter((it) => (it.photo || it.gift || it.room.canTap(it) || (it.use && isOn('use') && people?.use(it))) && it.room.shown(it)).map((it) => it.group);
 let openedPieces = []; // plain furniture I made clickable
 function starAt(x, y) { // a tap on the star is a tap on what it stands over
   const on = [newStars, sparkles].filter((g) => isOn('stars') && g.visible && g.children.length); if (!on.length) return null;
@@ -425,6 +425,7 @@ function hoverTarget(hit) {
   if (id) return { kind: 'hs', id, taps };
   if (taps) return { kind: 'taps', id: kept.id, taps };
   if (kept?.gift) return { kind: 'gift', id: kept.id };
+  if (kept?.use && isOn('use')) return { kind: 'use', id: kept.id };
   for (let n = o; n; n = n.parent) {
     if (n.userData.cat !== undefined) return { kind: 'cat', i: n.userData.cat };
     if (n.userData.note) return { kind: 'note', id: n.userData.note };
@@ -523,7 +524,7 @@ function setHover(t) {
   if (t.kind === 'note') tip.innerHTML = `<b>${objName('notepad')}</b><span>${owner() ? tr('tip.noteOwner') : tr('tip.note')}</span>`;
   if (t.kind === 'play') tip.innerHTML = `<b>${tr('tip.can')}</b><span>${tr('tip.canHint')}</span>`;
   if (t.kind === 'thing') { const i = placeInfo(t.id, data.things); tip.innerHTML = i ? `<b></b><span></span>` : ''; if (i) { tip.querySelector('b').textContent = T(i.name); tip.querySelector('span').textContent = tr('tip.thing'); } }
-  if (['photo', 'gift', 'box', 'taps'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开', taps: '点一下，它会动' }[t.kind]); }
+  if (['photo', 'gift', 'box', 'taps', 'use'].includes(t.kind)) { const it = t.id && pieceById(t.id); tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = it ? T(it.name) : T('礼物'); tip.querySelector('span').textContent = T({ photo: '点一下看大图', gift: '看看是谁送的', box: '点一下拆开', taps: '点一下，它会动', use: '点一下使用' }[t.kind]); }
   if (t.kind === 'next') { tip.innerHTML = '<b></b><span></span>'; tip.querySelector('b').textContent = T(placeName(t.id)); tip.querySelector('span').textContent = T(t.how || '点一下走过去'); }
   if (t.kind === 'me') { tip.innerHTML = `<b>${esc(myName())}</b><span>${owner() ? T('看看我的日常') : tr('tip.me')}</span>`; avatar.look(2500); }
   tip.hidden = matchMedia('(hover: none)').matches;
@@ -542,7 +543,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
   const who = hand && guestAt(e.clientX, e.clientY); if (who) return hand.see(who);
-  if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
+  if (!t || ['hs', 'taps', 'gift', 'use'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
   act(t, e);
 });
 function act(t, e) {
@@ -571,11 +572,11 @@ function guestAt(x, y) {
   if (!people || panel.isOpen() || closed || moving) return '';
   const hit = pick(x, y, [world.root]), who = people.touched(ray); return who?.u && who.u !== content.live()?.owner && (!hit || who.distance < hit.distance + 0.05) ? who.u : '';
 }
-/* ---- a chair, a sofa, a bed: sit down, lie down, or what it opens (seats.js) ---- */
+/* ---- a chair, a sofa, a bed: sit down, lie down; what the owner made usable: 使用 (use.js); or what it opens (seats.js) ---- */
 function seatAt(x, y) {
   if (!people || panel.isOpen() || closed) return null;
   const hit = pick(x, y, [world.root]); if (!hit) return null;
-  for (let it = pieceOf(hit.object); it; it = it.parent) { const can = people.seat(it); if (can) return { it, can, point: hit.point }; } // the pillow on the bed is the bed
+  for (let it = pieceOf(hit.object); it; it = it.parent) { const seat = people.seat(it), use = isOn('use') ? people.use(it) : null, can = (seat || use) && { sit: !!seat, lie: seat?.lie, use, here: seat?.here || use?.here }; if (can) return { it, can, point: hit.point }; } // the pillow on the bed is the bed
   return null;
 }
 let seatPop = null;
@@ -586,8 +587,8 @@ function askSeat({ it, can, point }, t, e) {
   let pressed = false; const b = (label, fn) => h('button', { type: 'button', onclick: (ev) => { if (ev.detail && !pressed) return; dropSeat(); fn(); } }, label);
   dropSeat();
   seatPop = h('div', { class: 'seat-pop', role: 'group', 'aria-label': T(it.name) },
-    can.here ? b('起来', () => people.up()) : null, b('坐下', () => people.rest(it, 'sit', point)), can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
-    t ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
+    can.here ? b(can.use?.here ? '不用了' : '起来', () => people.up()) : null, can.use && !can.use.here ? b('使用', () => people.useIt(it, point)) : null, can.sit ? b('坐下', () => people.rest(it, 'sit', point)) : null, can.lie ? b('躺下', () => people.rest(it, 'sleep', point)) : null,
+    t && t.kind !== 'use' ? b(t.kind === 'hs' ? T`打开「${objName(t.id)}」` : t.kind === 'gift' ? '看看是谁送的' : '让它动一动', () => act(t, e)) : null);
   seatPop.addEventListener('pointerdown', () => { pressed = true; });
   document.body.append(seatPop); setHover(null);
   const w = seatPop.offsetWidth, tall = seatPop.offsetHeight;
