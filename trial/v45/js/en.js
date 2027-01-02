@@ -2,6 +2,9 @@
 // Names of furniture and places are here too: they are saved in Chinese in everybody's room, and each reader sees them in their own language.
 // {} is a value, in the same order; {0} {1} when English needs another order. `bun test/languages.js` says what is missing.
 export const EN = {
+  // few buttons on a phone
+  '手机上收起按钮': 'Fewer buttons on a phone', '手机上平时只留最常用的几个按钮，其他的点「更多」才出来，用完自己收回去。点「更多」里的「只看画面」，所有按钮都收起来，再点「显示按钮」就回来。电脑上不变。': 'On a phone only the most used buttons stay. The others come with “More” and go away again after use. “Just the view”, under More, puts all buttons away; “Show buttons” brings them back. On a computer nothing changes.',
+  '更多': 'More', '收回去': 'Less', '只看画面': 'Just the view', '显示按钮': 'Show buttons', '上面的更多': 'More, at the top', '下面的更多': 'More, at the bottom', '还能做什么': 'What else one can do',
   // making something for somebody in a house
   '在谁家都能给人做东西': 'Make something for people in any house', '去别人家玩，点主人或者一起来玩的人（点 TA 头上的名字也行），选「给 TA 现做一件」。小人当场动手做，在场的人都看得到，做好直接递给 TA。TA 不在线，就包成礼物放在 TA 家门口。在自己家也能给客人做。': 'When you visit a house, tap the owner or another guest (or the name over their head) and choose “Make them something”. Your character makes it on the spot, everybody there can watch, and you hand it over. If they are offline, it waits at their door as a present. At home you can make things for your guests, too.',
   '给在场的人做东西': 'Make something for somebody here', '去别人家玩，点主人或者别的客人，选「给 TA 现做一件」。做好了直接递给 TA，TA 不在线就放到 TA 家门口。': 'When you visit, tap the owner or another guest and choose “Make them something”. Hand it over when it is done; if they are offline, it goes to their door.',

@@ -19,7 +19,8 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   const KEEP = handKey(me), row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
   let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already, loose: ready-made or a copy, so it may be put away without keeping it }
   hand = inHand(me);
-  const btn = (label, fn, main) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : ''), onclick: fn }, label);
+  const btn = (label, fn, main, rest) => h('button', { type: 'button', class: 'hr-btn' + (main ? ' on' : '') + (rest ? ' ph-x' : ''), onclick: fn }, label); // rest: behind ⋯ on a phone (css/tidy.css)
+  const more = () => h('button', { type: 'button', class: 'hr-btn ph-more', 'aria-label': '还能做什么', 'aria-expanded': String(row.classList.contains('open')), onclick: (e) => e.currentTarget.setAttribute('aria-expanded', String(row.classList.toggle('open'))) }, '⋯');
   function sync() {
     try { if (hand) localStorage.setItem(KEEP, JSON.stringify({ thing: hand.thing, lib: !!hand.kept, loose: !!hand.loose, id: hand.id })); else localStorage.removeItem(KEEP); } catch { /* full */ }
     folk.hold(making?.thing || hand?.thing || null, making?.act || null);
@@ -29,7 +30,7 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
       making ? h('span', { class: 'ph-what' }, making.thing ? T`正在吃：${making.what}` : making.what ? T`正在做：${making.what}` : '正在做…') : null,
       !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
       ...(!making && hand?.to ? [btn(T`递给${name(hand.to)}`, serve, true)] : []),
-      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, place ? btn('摆下', down) : null, TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), hand.kept ? null : btn('收进我的库', store), btn('放下', away)] : [])].filter(Boolean));
+      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to, !!hand.to), more(), table() ? btn('放到桌上', () => table()(), false, true) : null, place ? btn('摆下', down, false, true) : null, TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }, false, true), hand.kept ? null : btn('收进我的库', store, false, true), btn('放下', away, false, true)] : [])].filter(Boolean));
     row.hidden = !row.children.length;
   }
   const filed = (thing, id) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model } });

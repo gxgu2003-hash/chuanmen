@@ -55,6 +55,7 @@ import { createRemake } from './remake.js';
 import { showAvatarSetup } from './avatar-setup.js';
 import { createDusk, lightAt } from './dusk.js';
 import { createPeople } from './people.js';
+import { mountTidy, spread } from './tidy.js';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -114,9 +115,10 @@ if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onPerson(() => dressMe()); if (content.isMember()) { menu.onGuide(openGuide); offerGuide(); } }
 async function openGuide() {
   localStorage.setItem('cm-guide', '1');
-  const away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
+  const together = spread(), away = !content.canBeOwner(), seen = (s) => { const el = $(s); return el && el.offsetParent ? () => el.click() : null; };
   const can = away ? { calendar: () => panel.openObject('calendar'), note: seen('.for-visitor[data-open="notepad"]'), talk: seen('.hr-text') && (() => $('.hr-text').focus()), eyes: people && !people.seeing() ? seen('.hr-row .hr-btn') : null, photo: seen('.hr-cam'), gift: () => showGive({ name: content.ownerName() }) }
     : { plaza: seen('#nav-visit'), calendar: () => panel.openObject('calendar'), status: openStatus, days: openDays, pet: cats.length ? () => openPet(0) : null, post: () => panel.newPost({}), edit: seen('#scenes .on') || seen('#owner-room'), scene: seen('.sc-add'), privacy: seen('#scenes .on'), share: seen('#owner-share'), inbox: seen('#nav-inbox'), photo: seen('.hr-cam'), album: () => polaroid.album(), dress: () => dressMe() };
+  together();
   (await import('./guide.js')).showGuide({ can: owner() || away ? can : {}, away });
 }
 // Said once on every device, when the house has been looked at for a moment.
@@ -1463,6 +1465,7 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null, stars: isOn('stars') ? showStars : null,
     ...(isOn('makefor') && content.isMember() ? { named: (u) => hand?.see(u), gifted: (who, u) => { people.note(who, T`送给${content.live().nameOf(u) || T('访客')}一份礼物`); if (u === content.account().me?.id) { if (content.canBeOwner()) setTimeout(lookForPresents, 500); else hand?.came(); } },
       passed: (who, u, thing) => { people.note(who, T`递给${content.live().nameOf(u) || T('访客')}`); if (thing && !who.me && u === content.account().me?.id) hand?.passed(who.u, thing); } } : {}) });
+  if (isOn('tidy')) mountTidy();
   window.__xw.people = people; lookForPresents();
   if (isOn('makefor') && content.isCloud() && content.isMember()) import('./house-hand.js').then(({ createHouseHand }) => { hand = window.__xw.hand = createHouseHand({ people, putUp: content.canBeOwner() ? putUp : null, hello: (u) => { if (u === content.live()?.owner) { play.wave(); sayHi(); } else people.wave(); } }); }, (e) => console.warn('hand', e));
   else if (isOn('craft') && content.isMember() && !content.isOwner()) { const it = inHand(content.account().me?.id); if (it) people.hold(it.thing); } // from the plaza

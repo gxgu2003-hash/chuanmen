@@ -16,6 +16,7 @@ import { buildPlaza, REACH, CENTER, FIXED } from './plaza-place.js';
 import { canLike } from './likes.js';
 import { stepFx } from './fx.js';
 import { createHand } from './plaza-hand.js';
+import { mountTidy } from './tidy.js';
 import { dressPlaza } from './plaza-newyear.js';
 import { createPets } from './plaza-pets.js';
 import { createFeast, onTable } from './plaza-feast.js';
@@ -89,6 +90,7 @@ async function open(me, state) {
     tapped: (who) => (who.u === me.id ? stall?.open() : stall?.see(who.u)),
     ordered: (from, u, text) => { if (u === me.id) stall?.ordered(from, text); }, passed: (who, u, thing) => { folk.note(who, T`递给${name(u)}`); if (u === me.id && thing && !who.me) hand?.passed(who.u, thing); },
     at: { world: place.world, place: 'square', shut: false, cap: 60, common: 'plaza', pace: 2.3, hide: (u) => all.blocked.includes(u) } });
+  if (isOn('tidy')) mountTidy();
   const name = (u) => (u === me.id ? me.name : content.houses().find((w) => w.owner === u)?.name) || T('一位成员');
 
   /* ---------- what is in the plaza ---------- */
