@@ -3,18 +3,19 @@
 // Poses: stand | sit (at a desk, typing) | rest (sitting, hands in the lap) | sleep | guitar | walk. wave() plays on top of any pose.
 import * as THREE from 'three';
 import { B, C, S, group, mat, bakeStatic } from './kit.js';
+import { cleanPersonParts, dressWith, topOf } from './person.js';
 
-export const LOOK = { skin: '#f6d2b3', hair: 'long', hairColor: '#5a3825', wear: 'overalls', top: '#fbf8f1', bottom: '#5576a8', glasses: false };
+export const LOOK = { skin: '#f6d2b3', hair: 'long', hairColor: '#5a3825', wear: 'overalls', top: '#fbf8f1', bottom: '#5576a8', shoes: '#3a2a22', glasses: false };
 export const HAIRS = [['long', '长发'], ['bob', '短发'], ['short', '利落'], ['bun', '丸子头'], ['tails', '双马尾'], ['curly', '卷发']];
 export const WEARS = [['overalls', '背带裤'], ['tee', '上衣和裤子'], ['hoodie', '卫衣'], ['dress', '裙子']];
-const SHOE = '#3a2a22';
 const isColor = (c) => /^#[0-9a-f]{6}$/i.test(c);
 export function cleanLook(l) { // whatever was saved, only what can be drawn
   const out = { ...LOOK };
-  for (const k of ['skin', 'hairColor', 'top', 'bottom']) if (isColor(l?.[k])) out[k] = l[k];
-  if (HAIRS.some(([id]) => id === l?.hair)) out.hair = l.hair;
+  for (const k of ['skin', 'hairColor', 'top', 'bottom', 'shoes']) if (isColor(l?.[k])) out[k] = l[k];
+  if (l?.hair === 'none' || HAIRS.some(([id]) => id === l?.hair)) out.hair = l.hair; // none: bald, or hair made by an AI (person.js)
   if (WEARS.some(([id]) => id === l?.wear)) out.wear = l.wear;
   out.glasses = !!l?.glasses;
+  const parts = cleanPersonParts(l?.parts); if (parts.length) out.parts = parts;
   if (l?.ghost) out.ghost = true;
   return out;
 }
@@ -32,12 +33,12 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
   const neck = group(torso, 0, 0.33, 0), head = group(neck, 0, 0.2, 0);
 
   /* body, clothes, face and hair: drawn again for every look */
-  let drawn = [];
+  let drawn = [], above = 0.26; // above: from the middle of the head to over the hair, or the hat
   const on = (parent) => { const g = group(parent, 0, 0, 0); drawn.push(g); return g; };
   function setLook(l) {
     for (const g of drawn) { g.removeFromParent(); g.traverse((o) => { if (o.userData.own) o.geometry.dispose(); }); }
     drawn = [];
-    const { skin: SKIN, hair, hairColor: HAIR, wear, top: TOP, bottom: BOTTOM, glasses, ghost } = cleanLook(l), HAIR2 = tone(HAIR, 0.12), BOTTOM2 = tone(BOTTOM, -0.16), TOP2 = tone(TOP, -0.1);
+    const { skin: SKIN, hair, hairColor: HAIR, wear, top: TOP, bottom: BOTTOM, shoes: SHOE, glasses, ghost, parts = [] } = cleanLook(l), HAIR2 = tone(HAIR, 0.12), BOTTOM2 = tone(BOTTOM, -0.16), TOP2 = tone(TOP, -0.1);
     const mesh = (parent, geo, color, opts = { flatShading: false }) => { const m = new THREE.Mesh(geo, mat(color, opts)); m.userData.own = true; parent.add(m); return m; };
     const limb = (parent, r, len, color) => { const m = mesh(parent, new THREE.CapsuleGeometry(r, len, 3, 8), color, {}); m.position.y = -len / 2 - r * 0.4; return m; };
 
@@ -82,7 +83,7 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     const mouth = mesh(f, new THREE.TorusGeometry(0.018, 0.005, 4, 10, Math.PI), '#b5574f', {}); mouth.position.set(0, -0.07, 0.178); mouth.rotation.z = Math.PI;
 
     /* hair: a cap that leaves the face open, the back of the head, bangs, and what hangs or sits on it */
-    const r = on(head), ball = (x, y, z, s, c = HAIR, [a, b, d] = [1, 1, 1]) => { const m = mesh(r, new THREE.SphereGeometry(s, 12, 9), c); m.position.set(x, y, z); m.scale.set(a, b, d); return m; };
+    if (hair !== 'none') { const r = on(head), ball = (x, y, z, s, c = HAIR, [a, b, d] = [1, 1, 1]) => { const m = mesh(r, new THREE.SphereGeometry(s, 12, 9), c); m.position.set(x, y, z); m.scale.set(a, b, d); return m; };
     const cap = mesh(r, new THREE.SphereGeometry(0.205, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), HAIR); cap.rotation.x = -0.35; cap.position.set(0, 0.012, -0.01);
     const gap = hair === 'short' ? 0.95 : 0.62; // the opening is centred on +z
     mesh(r, new THREE.SphereGeometry(0.205, 18, 12, Math.PI / 2 + gap, Math.PI * 2 - gap * 2, 0.25, Math.PI * (hair === 'short' ? 0.56 : 0.72)), HAIR, { flatShading: false, side: THREE.DoubleSide }).position.set(0, -0.005, -0.01);
@@ -94,7 +95,9 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
     if (hair === 'bun') { ball(0, 0.24, -0.05, 0.095, HAIR2); mesh(r, new THREE.TorusGeometry(0.06, 0.014, 6, 16), '#f19e4a').position.set(0, 0.185, -0.045); r.children.at(-1).rotation.x = Math.PI / 2; }
     if (hair === 'tails') for (const sx of [-1, 1]) { ball(sx * 0.2, 0.05, -0.05, 0.03, '#f19e4a'); ball(sx * 0.245, -0.06, -0.05, 0.075, HAIR2, [0.75, 1.6, 0.8]).rotation.z = sx * 0.2; ball(sx * 0.265, -0.19, -0.045, 0.05, HAIR, [0.7, 1.4, 0.75]); }
     if (hair === 'curly') for (let i = 0; i < 17; i++) { const a = -0.15 + (i / 16) * (Math.PI + 0.3), low = i % 2; ball(Math.cos(a) * 0.19, (low ? -0.09 : 0.06) + Math.sin(i * 2.4) * 0.02, -0.02 - Math.sin(a) * 0.17, 0.075, i % 3 ? HAIR : HAIR2); if (i % 3 === 0) ball(Math.cos(a) * 0.12, 0.17, -0.02 - Math.sin(a) * 0.1, 0.075, HAIR2); }
-    if (ghost) { r.clear(); for (const g of drawn) g.traverse((o) => { if (o.isMesh && o.material !== mat('#2a2020', { flatShading: false })) o.material = mat('#cfe6ff', { transparent: true, opacity: 0.32, emissive: '#5aa6ee', emissiveIntensity: 0.3, roughness: 0.3, flatShading: false }); }); }
+      if (ghost) r.clear(); }
+    dressWith(parts, { head: on(head), body: on(torso), arms: [on(armL), on(armR)], legs: [on(legL), on(legR)] }); above = Math.max(0.26, topOf(parts) - 0.9);
+    if (ghost) { for (const g of drawn) g.traverse((o) => { if (o.isMesh && o.material !== mat('#2a2020', { flatShading: false })) o.material = mat('#cfe6ff', { transparent: true, opacity: 0.32, emissive: '#5aa6ee', emissiveIntensity: 0.3, roughness: 0.3, flatShading: false }); }); }
     if (bake) for (const g of drawn) { bakeStatic(g); for (const m of g.children) if (m.userData.baked) m.userData.own = true; }
     root.traverse((o) => { if (o.isMesh && !o.material.transparent) o.castShadow = true; });
   }
@@ -174,7 +177,7 @@ export function createAvatar(look, { bake = false } = {}) { // bake: fewer, bigg
 
   function wave(ms = 1800) { waveUntil = performance.now() + ms; lookAt(ms + 1500); }
   function lookAt(ms = 2500) { lookUntil = Math.max(lookUntil, performance.now() + ms); }
-  function headPos(out = new THREE.Vector3()) { return head.getWorldPosition(out).add(new THREE.Vector3(0, 0.26, 0)); }
+  function headPos(out = new THREE.Vector3()) { return head.getWorldPosition(out).add(new THREE.Vector3(0, above, 0)); }
 
   setPose('stand');
   return { group: root, setLook, setPose, setHands, update, wave, look: lookAt, headPos, get pose() { return pose; } };

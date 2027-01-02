@@ -3,7 +3,7 @@
 // a whole room comes in one piece: every item brings its own shapes. from-photos.js checks both in the same way.
 import { T, isEn } from './i18n.js';
 import { h, toast } from './dom.js';
-import { roomOf, thingOf, landFrom } from './from-photos.js';
+import { roomOf, thingOf, landFrom, personOf } from './from-photos.js';
 import { WINDOW_STYLES, DOOR_STYLES, SIDE_STYLES } from './walls.js';
 import { AROUND } from './surroundings.js';
 import { FLOORS } from './floor-areas.js';
@@ -31,8 +31,37 @@ const name = () => (isEn ? 'in English, at most 3 words' : 'in Chinese, at most 
 const END = `Answer with the JSON only, in one code block, complete and valid: no comments, no "...", nothing left out. If you can make files, a .json file is just as good.`;
 const said = (text, photos) => `${text.trim() ? `This is what I want:\n${text.trim()}\n\n` : ''}${photos ? `I am sending you photos of it together with this text. Follow the photos${text.trim() ? '; where my words differ from them, my words count' : ''}.\n\n` : ''}`;
 
-// what: 'room', 'item', 'pet', 'land', 'shop' (a small building for the plaza), 'deco' (an ornament), 'edit' (one thing in a scene that is there: scene = adjust.js, describe) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
-export function promptFor(what, { text = '', photos = false, place = '', scene = null } = {}) {
+// what: 'room', 'item', 'pet', 'land', 'shop' (a small building for the plaza), 'deco' (an ornament), 'edit' (one thing in a scene that is there: scene = adjust.js, describe) 'person' (my little person; now = how they look, if only something is to change) or 'habit' (what a pet likes to do) · text: what the owner wrote · photos: whether photos go along · place: 'indoor', 'outdoor' or ''
+const PERSON = `The body is there already and can walk, sit and wave: a cute figure with a large round head, 1.16 m tall, standing with its feet at y = 0 and its arms hanging down, looking to +z. x is to the right seen from the front. Its measures in metres:
+- head: a ball of radius 0.19 around [0, 0.95, 0]. The eyes are at [±0.068, 0.94, 0.172], the mouth at [0, 0.88, 0.178]: both are drawn already, keep them free.
+- body: 0.28 wide and 0.19 deep, from y 0.40 to 0.75. A dress is wider below: 0.42 at y 0.26.
+- arms: 0.09 thick, from the shoulder at [±0.17, 0.72, 0] straight down to the hand, a ball around [±0.17, 0.40, 0].
+- legs: 0.12 thick around x = ±0.07, from y 0.42 down; the shoes are 0.11 wide, 0.07 high and 0.16 long, around [±0.07, 0.035, 0.025].
+
+First choose what comes closest from what there is:
+- skin, hair_color, top, bottom, shoes: "#rrggbb" in daylight. A creature or a robot may have any skin colour.
+- hair: "long", "bob", "short", "bun", "tails", "curly", or "none" for a bald head, or when you build the hair yourself. Ready-made hair covers the head up to a radius of 0.21.
+- wear: "overalls" (over a shirt in the colour top, trousers in the colour bottom), "tee" (a shirt and trousers), "hoodie", "dress" (top is its colour, bottom its belt). glasses: true for thin round glasses; build others, such as sunglasses, out of shapes.
+
+Then parts: 0 to 40 shapes for everything that makes this person special and is not there yet: their own hairstyle, a fringe, a beard, a hat, ears, horns, earrings, a scarf, a collar, buttons, stripes, a print, a jacket, a skirt, a cape, a bag, wings, a tail, boots. Measured on the whole figure as above. Few, large and clear shapes look best; what is small is lost.
+  of: what the shape moves with: "head", "body" (also bag, cape, skirt, tail), "arms" or "legs" (the side of x says which one; a sleeve or a boot is needed once on each side).
+  Hair of your own: stretched balls and boxes around the head that overlap it, covering the top, the back and the sides, leaving the face open: nothing in front of z = 0.1 between y 0.84 and 1.02 except beard, glasses and the tips of a fringe. A hat sits on the head from y 1.06 up and is at least 0.42 wide.
+  What lies on the clothes stands out 0.005 to 0.02 from the surface, so that it can be seen.`;
+const personPrompt = (text, photos, now) => `Dress a small, toy-like 3D figure so that it ${now ? 'changes as I say' : 'looks like the person I mean'}, as JSON for a website. It is my little person in my small 3D house, and my friends should smile and say: that is you. It is a cute toy, not a portrait: hairstyle, colours, clothes and what I wear are what matters.
+
+${now ? `This is how it looks now:\n${JSON.stringify(now)}\n\nKeep everything as it is except for what I ask, and answer with the whole JSON again.\n\n` : ''}${said(text, photos)}The JSON:
+{ "found": true, "skin": "#f6d2b3", "hair": "none", "hair_color": "#2a2426", "wear": "tee", "top": "#fbf8f1", "bottom": "#33363d", "shoes": "#3a2a22", "glasses": false,
+  "parts": [ { "of": "head", "shape": "cylinder", "size": [0.44, 0.1, 0.44], "at": [0, 1.12, -0.01], "turn": [-8, 0, 0], "color": "#b5502f", "finish": "matte" } ] }
+
+${PERSON}
+- shape: "box", "cylinder", "cone" (pointed at the top) or "ball". size: [x, y, z] before turning; a cylinder and a cone stand upright, y is their length. at: [x, y, z], the middle of the shape. turn: [x, y, z] in degrees.
+- color: "#rrggbb" in daylight. finish: "matte", "shiny", "metal", "glass" or "glow".
+- Nothing floats, no two surfaces lie in exactly the same plane, no readable text.
+
+${END}
+`;
+export function promptFor(what, { text = '', photos = false, place = '', scene = null, now = null } = {}) {
+  if (what === 'person') return personPrompt(text, photos, now);
   if (what === 'edit') return editPrompt(text, photos, scene);
   if (what === 'habit') return habitPrompt(text);
   if (what === 'land') return `Design the landscape around a small, toy-like 3D house, as JSON for a website: what one sees when one looks out from it. It should feel like the place I mean at a glance. The house itself is there already: do not build it.
@@ -216,6 +245,7 @@ export function readAnswer(text, what) {
     if (d.understood !== false && !['room', 'openings', 'remove', 'bring_back', 'styles', 'recolor', 'resize', 'place', 'build', 'moves'].some((k) => d[k] && typeof d[k] === 'object')) throw new Error(T('没找到能用的内容。把 AI 的整段回答复制过来，或者上传它给的 .json 文件'));
     return { ...d, understood: d.understood !== false };
   }
+  if (what === 'person') { d = d.parts || d.skin ? d : d.person || d.look || d; return personOf({ ...d, found: d.found !== false }, true); }
   if (what === 'habit') { if (!Array.isArray(d.habits)) throw new Error(T('没找到能用的内容。把 AI 的整段回答复制过来，或者上传它给的 .json 文件')); return d; }
   d = d.parts ? d : d.thing || d.model || d;
   return thingOf({ found: true, ...d }, what, true);
@@ -240,6 +270,6 @@ export function ownAi(what, ask, done) {
     h('div', { class: 'oa-step' }, h('b', {}, '1'), h('div', {}, h('h3', {}, '把提示词发给你的 AI'), h('p', { class: 'su-hint' }, photos ? 'ChatGPT、Claude、Gemini、豆包都行。照片也一起发给它，一张都别漏。' : 'ChatGPT、Claude、Gemini、豆包都行。你写的描述已经在提示词里了。'),
       h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: (e) => copy(e.currentTarget) }, '复制提示词'), shown)),
     h('div', { class: 'oa-step' }, h('b', {}, '2'), h('div', {}, h('h3', {}, '把它的回答带回来'), box, err,
-      h('div', { class: 'oa-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => use(box.value) }, { edit: '看看改完的样子', habit: '写成习惯' }[what] || '看看搭出来的样子'), h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '上传文件'), file))),
+      h('div', { class: 'oa-row' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => use(box.value) }, { edit: '看看改完的样子', habit: '写成习惯', person: '看看做出来的样子' }[what] || '看看搭出来的样子'), h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '上传文件'), file))),
     h('p', { class: 'gate-small' }, ['edit', 'habit'].includes(what) ? '这样不花串门的 AI 额度。' : '这样不花串门的 AI 额度。搭得不满意，让你的 AI 改了再贴一次。'));
 }

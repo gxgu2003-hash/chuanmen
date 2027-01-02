@@ -18,8 +18,8 @@ const EYE = 1.12;
 
 // avatar: the owner's own little person, who follows the clock until they walk (main.js: placeMe) · flat(): is this page free for walking now?
 // at: where one is (main.js: peopleHere): { world, room, garden: may one walk there, place, shut, cap: the channel (live.js), secret: a private room, nobody is told where I am in it ·
-// and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says
-export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, ordered = () => {}, passed = () => {}, tapped = () => {}, pets = () => {}, left = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
+// and when several rooms share a channel: out, in, turn: a place here ↔ as the channel tells it, knows(room), sees(room) } · nameOf(room) · flyTo, controls: the usual camera · settle(): put the owner's little person back where the clock says · named(u): somebody's name was tapped
+export function createPeople({ scene, camera, canvas, controls, at, nameOf, avatar, look, flyTo, settle, paused, shoot = null, stars = null, gifted = () => {}, ordered = () => {}, passed = () => {}, tapped = () => {}, named = null, pets = () => {}, left = () => {}, hush = () => false }) { // hush(key's user): not heard here (plaza.js)
   const layer = h('div', { class: 'pp-layer', 'aria-hidden': 'true' }), folk = new Map(); // key → person
   document.body.append(layer);
   const PACE = at.pace || 1.15; // the plaza is big, there one walks faster
@@ -32,7 +32,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
   function add(p) {
     const own = p.owner, a = own ? avatar : createAvatar(p.look, { bake: true });
     const who = { key: p.key, u: p.u || '', me: p.me, owner: own, inside: p.inside, look: JSON.stringify(p.look || null), avatar: a, pos: null, r: 0, path: [], leg: null, end: null, rest: null, down: false, pace: PACE, // rest: where they sit or lie when they get there; down: they do
-      label: h('span', { class: 'pp-name' }), bubble: h('div', { class: 'pp-say', hidden: true }), until: 0 };
+      label: h('span', { class: 'pp-name' + (named ? ' can' : ''), onclick: named && (() => named(who.u)) }), bubble: h('div', { class: 'pp-say', hidden: true }), until: 0 };
     who.label.textContent = p.name;
     layer.append(who.label, who.bubble);
     if (!own) { a.group.visible = false; scene.add(a.group); }
@@ -280,7 +280,7 @@ export function createPeople({ scene, camera, canvas, controls, at, nameOf, avat
     seeing: () => !!eyes, leave,
     changed() { plan = null; }, // the room was arranged anew
     where: () => mine()?.pos || null, voice, again: () => line.again?.(),
-    here: () => list0.map((p) => ({ u: p.me ? content.account().me?.id : p.u, name: p.name, me: p.me, pos: folk.get(p.key)?.pos || null })),
+    here: () => list0.map((p) => ({ u: p.me ? content.account().me?.id : p.u, name: p.name, me: p.me, inside: p.inside, pos: folk.get(p.key)?.pos || null })),
     touched(ray) { // the little person a tap met: { u, name, me, distance }
       let best = null;
       for (const p of folk.values()) { const hit = p.avatar.group.visible && p.pos && ray.intersectObject(p.avatar.group, true)[0]; if (hit && (!best || hit.distance < best.distance)) best = { u: p.me ? content.account().me?.id : p.u, name: p.label.textContent, me: p.me, distance: hit.distance }; }

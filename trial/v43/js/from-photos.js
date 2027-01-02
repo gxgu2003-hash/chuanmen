@@ -16,6 +16,7 @@ import { cleanInner, lengthOf, MAX_INNER } from './inner.js';
 import { cleanAreas, MAX_AREAS } from './floor-areas.js';
 import { isAround } from './surroundings.js';
 import { cleanLand } from './lands.js';
+import { lookOf } from './person.js';
 
 export const MAX_PHOTOS = 8;
 const SAY = {
@@ -34,12 +35,12 @@ export async function readLook({ files = [], text = '' }, what, place = '') {
   const note = text.trim().slice(0, what === 'land' ? 600 : MAX_NOTE), room = what === 'room', say = files.length ? SAY_THING : SAY_SAID;
   let images, l;
   try { images = await toImages(files.slice(0, room ? MAX_PHOTOS : MAX_THING_PHOTOS), room ? 1568 : 1280, 0.8); } catch { throw room ? problem({ message: 'bad_image' }) : new Error(T(SAY_THING.bad_image)); }
-  try { l = (await askRoom({ step: 'look', what, place, ...(images.length ? { images } : {}), ...(note ? { text: note } : {}) })).look; } catch (e) { throw !room && say[e?.message] ? new Error(say[e.message]) : problem(e); }
+  try { l = (await askRoom({ step: 'look', what, place, ...(images.length ? { images } : {}), ...(note ? { text: note } : {}) })).look; } catch (e) { throw what === 'person' && e?.message === 'bad_request' ? notYet() : !room && say[e?.message] ? new Error(say[e.message]) : problem(e); }
   const description = typeof l?.description === 'string' ? l.description.trim().slice(0, room ? 1500 : 600) : '';
   if (!l?.found || !description) throw room ? problem({ message: 'not_a_room' }) : unclear(what, !files.length);
   return { name: String(l.name || '').trim().slice(0, 24), description };
 }
-const unclear = (what, words) => new Error(what === 'land' ? (words ? T('没看懂是什么地方，说说那里有什么：山、海、街道、什么树') : T('没看清是什么风景。拍远一点，把周围都拍进来')) : what === 'pet' ? (words ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里'))
+const unclear = (what, words) => new Error(what === 'person' ? (words ? T('没看懂是什么样的人，说说头发、衣服和戴了什么') : T('没看清人。换一张正面的、能看到头发和衣服的照片')) : what === 'land' ? (words ? T('没看懂是什么地方，说说那里有什么：山、海、街道、什么树') : T('没看清是什么风景。拍远一点，把周围都拍进来')) : what === 'pet' ? (words ? T('没看懂是什么宠物，说说它是猫是狗、什么颜色') : T('没看清是哪只宠物。拍它的侧面或者正面，全身都在画面里'))
   : words ? T('没看懂要做什么，说说它是什么东西、长什么样') : T('没看清要做哪件东西。让它占满画面，再拍一张'));
 
 // One thing, or one animal, from one to three photos, a description, or both → { name, cat, kind, model: { dim, mats, parts } } (room.js: added; pets.js).
@@ -54,6 +55,16 @@ export async function readThing({ files = [], text = '' }, what = 'item') {
   try { t = (await askRoom({ step: 'thing', what, ...(images.length ? { images } : {}), ...(said ? { text: said } : {}) })).thing; } catch (e) { throw say[e?.message] ? new Error(say[e.message]) : problem(e); }
   return thingOf(t, what, !files.length);
 }
+// The little person (person.js) → a look. now: how they look, if only something is to be changed (then the words say what).
+const notYet = () => new Error(T('这里的 AI 还没学会做小人，等管理员更新一下。现在可以先用自己的 AI'));
+export async function readPerson({ files = [], text = '', now = null }) {
+  const said = text.trim().slice(0, 600), say = files.length ? SAY_THING : SAY_SAID;
+  let images, a;
+  try { images = await toImages(files.slice(0, MAX_THING_PHOTOS), 1280, 0.82); } catch { throw new Error(T(SAY_THING.bad_image)); }
+  try { a = (await askRoom({ step: 'person', ...(images.length ? { images } : {}), ...(said ? { text: said } : {}), ...(now ? { now } : {}) })).person; } catch (e) { throw e?.message === 'bad_request' ? notYet() : say[e?.message] ? new Error(T(say[e.message])) : problem(e); }
+  return personOf(a, !files.length);
+}
+export function personOf(a, words) { const l = lookOf(a); if (!l) throw unclear('person', words); return l; }
 // What to change in a scene that is there already (adjust.js) → { understood, say, … }. scene: adjust.js, describe.
 export async function readChanges({ files = [], text }, scene) {
   let images;

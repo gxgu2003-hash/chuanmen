@@ -539,6 +539,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (placing) return confirmPlacing(e);
   const t = pickTarget(e.clientX, e.clientY) || nextDoor(e.clientX, e.clientY);
   if (polaroid.isOpen()) return;
+  const who = hand && guestAt(e.clientX, e.clientY); if (who) return hand.see(who);
   if (!t || ['hs', 'taps', 'gift'].includes(t.kind)) { const s = seatAt(e.clientX, e.clientY); if (s) return askSeat(s, t, e); }
   act(t, e);
 });
@@ -562,6 +563,11 @@ function openPhoto(id) { // one that hangs or stands here: everybody who sees it
   const it = pieceById(id); if (!it?.photo) return false; const key = content.savedName('item-' + it.id), box = showPhoto(it.photo, [], it.gift), card = box.querySelector('.lg-card');
   const like = heart('photo|' + key); if (like) { card.classList.add('pl-talk'); card.append(h('div', { class: 'pl-said' }, like, withLikes('photo|' + key, () => comments(key, 'photo')))); }
   return true;
+}
+// Somebody who is here (not the owner: pickTarget knows them): their id, or ''
+function guestAt(x, y) {
+  if (!people || panel.isOpen() || closed || moving) return '';
+  const hit = pick(x, y, [world.root]), who = people.touched(ray); return who?.u && who.u !== content.live()?.owner && (!hit || who.distance < hit.distance + 0.05) ? who.u : '';
 }
 /* ---- a chair, a sofa, a bed: sit down, lie down, or what it opens (seats.js) ---- */
 function seatAt(x, y) {
@@ -600,7 +606,9 @@ const polaroid = createPolaroid({
   hang: content.canBeOwner() ? (p) => putUp(photoPiece(p)) : null,
 });
 const mayShoot = () => content.isMember() && (content.canBeOwner() || !scenes.noPhotos);
+let hand = null; // what one makes for others here (house-hand.js)
 function meetOwner() {
+  if (hand) return hand.see(content.live().owner);
   const name = content.ownerName(), box = modal(h('h3', {}, name), h('div', { class: 'gate-form' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: () => { box.remove(); play.wave(); sayHi(); } }, '打招呼'), h('button', { type: 'button', class: 'pn-btn', onclick: () => { box.remove(); showGive({ name }); } }, '送礼物')));
 }
 let presents = [];
@@ -1452,9 +1460,12 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
   });
   nextBubble = performance.now() + content.thoughtTimes(data.site).first * 1000;
   people = createPeople({ scene, camera, canvas: renderer.domElement, controls, avatar, at: peopleHere(), nameOf: placeName,
-    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null, stars: isOn('stars') ? showStars : null });
+    look: await content.myLook().catch(() => null), flyTo, settle: () => tick(true), paused: () => panel.isOpen() || talk.isOpen() || editor.isOpen() || !!placing, shoot: mayShoot() ? () => polaroid.open() : null, stars: isOn('stars') ? showStars : null,
+    ...(isOn('makefor') && content.isMember() ? { named: (u) => hand?.see(u), gifted: (who, u) => { people.note(who, T`送给${content.live().nameOf(u) || T('访客')}一份礼物`); if (u === content.account().me?.id) { if (content.canBeOwner()) setTimeout(lookForPresents, 500); else hand?.came(); } },
+      passed: (who, u, thing) => { people.note(who, T`递给${content.live().nameOf(u) || T('访客')}`); if (thing && !who.me && u === content.account().me?.id) hand?.passed(who.u, thing); } } : {}) });
   window.__xw.people = people; lookForPresents();
-  if (isOn('craft') && content.isMember() && !content.isOwner()) { const it = inHand(content.account().me?.id); if (it) people.hold(it.thing); } // from the plaza
+  if (isOn('makefor') && content.isCloud() && content.isMember()) import('./house-hand.js').then(({ createHouseHand }) => { hand = window.__xw.hand = createHouseHand({ people, putUp: content.canBeOwner() ? putUp : null, hello: (u) => { if (u === content.live()?.owner) { play.wave(); sayHi(); } else people.wave(); } }); }, (e) => console.warn('hand', e));
+  else if (isOn('craft') && content.isMember() && !content.isOwner()) { const it = inHand(content.account().me?.id); if (it) people.hold(it.thing); } // from the plaza
   requestAnimationFrame(frame);
   setTimeout(() => $('#loading').classList.add('done'), 250);
   setTimeout(tellAnswers, 4000); setTimeout(sayFromTrial, 1200);

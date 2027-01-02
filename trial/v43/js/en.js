@@ -2,6 +2,18 @@
 // Names of furniture and places are here too: they are saved in Chinese in everybody's room, and each reader sees them in their own language.
 // {} is a value, in the same order; {0} {1} when English needs another order. `bun test/languages.js` says what is missing.
 export const EN = {
+  // making something for somebody in a house
+  '在谁家都能给人做东西': 'Make something for people in any house', '去别人家玩，点主人或者一起来玩的人（点 TA 头上的名字也行），选「给 TA 现做一件」。小人当场动手做，在场的人都看得到，做好直接递给 TA。TA 不在线，就包成礼物放在 TA 家门口。在自己家也能给客人做。': 'When you visit a house, tap the owner or another guest (or the name over their head) and choose “Make them something”. Your character makes it on the spot, everybody there can watch, and you hand it over. If they are offline, it waits at their door as a present. At home you can make things for your guests, too.',
+  '给在场的人做东西': 'Make something for somebody here', '去别人家玩，点主人或者别的客人，选「给 TA 现做一件」。做好了直接递给 TA，TA 不在线就放到 TA 家门口。': 'When you visit, tap the owner or another guest and choose “Make them something”. Hand it over when it is done; if they are offline, it goes to their door.',
+  'TA 现在就在这里。做好了直接递给 TA。': 'They are here right now. When it is done, hand it to them.', 'TA 现在不在线。做好了包成礼物，放在 TA 家门口。': 'They are offline. When it is done, it goes to their door as a present.',
+  '给 TA 现做一件': 'Make them something', '给{}现做一件': 'Make something for {}', '做好了，在你手上。可以送人，也可以收进库': 'Done, it is in your hands. Give it to somebody or keep it in your library',
+  // my little person, made by AI
+  '用 AI 做自己的小人': 'Your character, made by AI', '「我的小人」里多一个「让 AI 做」：传照片，或者用文字描述，AI 照着做发型、衣服、帽子、胡子这些。做好了还能再让它改。也可以用自己的 AI，不花这里的额度。': 'My character gets “Made by AI”: send photos or describe it in words, and the AI makes the hair, clothes, hat, beard and so on. Afterwards it can change things, too. Your own AI works as well and costs nothing here.',
+  '让 AI 做': 'Made by AI', '让 AI 改一改': 'Let the AI change it', '去掉 AI 做的部分': 'Remove what the AI made', '传照片，或者用文字描述，AI 照着做你的小人。': 'Send photos or describe it in words, and the AI makes your character.',
+  '哪里要改': 'What to change', '想要什么样子': 'How it should look', '哪里要改？比如：帽子换成蓝色，再背一个小书包': 'What should change? For example: a blue hat, and a small backpack', '想要什么样子？比如：黑色短发，圆眼镜，绿色卫衣，戴一顶红色的帽子': 'How should it look? For example: short black hair, round glasses, a green hoodie and a red hat',
+  '做好了。拖一下能转着看，喜欢就点保存': 'Done. Drag to turn it; tap Save if you like it', '开始改': 'Change it', '照片只用来做小人，串门不保存。会用掉一点你的 AI 额度。': 'Photos are only used to make the character and are not kept here. This uses a little of your AI allowance.',
+  '用自己的 AI 做': 'Make it with your own AI', '看看做出来的样子': 'See how it looks', '没看懂是什么样的人，说说头发、衣服和戴了什么': 'That was not clear. Say something about the hair, the clothes and what they wear', '没看清人。换一张正面的、能看到头发和衣服的照片': 'Nobody can be seen clearly. Try a photo from the front that shows hair and clothes',
+  '这里的 AI 还没学会做小人，等管理员更新一下。现在可以先用自己的 AI': 'The AI here cannot make characters yet; the admin has to update it. Your own AI works already', '给自己的小人换发型和衣服。也能传照片或者写几句话，让 AI 照着做。': 'Give your character other hair and clothes. Or send photos or a few words and let the AI make it.',
   // 串门: whose house has something new
   '谁家有更新': 'Whose house has news',
   '打开「串门」，最近两周有更新的家排在前面，写着新帖子、新东西或改了房间，点那一行直接去看。你上次去过以后才有的，旁边写「有更新」。': 'Open Visit: houses that changed in the last two weeks come first, with what is new: a post, a thing or a changed room. Tap that line to go right there. “New” marks what came since you were last there.',
@@ -1277,7 +1289,7 @@ export const EN = {
   '点过订阅或申请过': 'Tapped Subscribe or asked for it',
   '直接改右边的数字，马上生效。清空就回到 TA 那个版本的数，免费版 {}，Pro 版 $5.00。每月 1 号重新算，花的是你的 Anthropic 余额。': 'Change the number on the right; it counts at once. Empty it to go back to what their plan gives: Free {}, Pro $5.00. It starts again on the 1st of each month and is paid from your Anthropic credit.',
   // stalls, New Year, something in the hands
-  'TA 已经走了，包成礼物送到 TA 家门口': 'They have left. Wrap it as a present for their door',
+  'TA 现在不在，包成礼物送到 TA 家门口': 'They are not here now. Wrap it as a present for their door',
   '{}点单了': '{} ordered something',
   '{}递来': '{} hands you',
   '上次的': 'Last time’s',
