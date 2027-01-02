@@ -75,6 +75,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表，和谁家最近有更新（`js/news.js` 的 `housesNews`） |
 | `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
 | `tools/preload.js` | 加了新的 js 文件或 import 以后跑一次：`bun tools/preload.js`，网页一打开就把要用的文件一起下载 |
+| `js/demo.js`, `css/demo.css`, `assets/demo/` | 搭小屋的无声演示，和在朋友家问「你也来一间？」的卡片 |
 | `js/pace.js` | 画面多久画一次：有人动就全速，安静时省着画，手机慢就少画一点像素 |
 | `js/use.js` | 小人能用的东西：「使用」和五种动作（坐和躺在 `js/seats.js`） |
 | `js/tidy.js`, `css/tidy.css` | 手机上收起按钮：「更多」和「只看画面」 |

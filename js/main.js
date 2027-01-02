@@ -1469,6 +1469,9 @@ if (content.isCloud() && content.isMember()) mountInbox($('#nav-inbox'), (to) =>
     toast(moved === 'deleted' ? '删掉了。7 天内能在右上角头像的「最近删除」里恢复' : moved === 'floor' ? '新的一层搭好了，这里是空的，点房间名字，再点「编辑房间」来布置。点楼梯口就能下楼' : moved === 'back' ? '换回来了。想再换过去，点「编辑房间」里的「撤回到上一个样子」' : moved === 'again' ? '搭好了。不喜欢的话，点「编辑房间」里的「撤回到上一个样子」就能换回来' : extra ? '搭好了。下面这一排能在场景之间走来走去' : '欢迎回家。点「编辑房间」能挪家具、换款式；点房间里的东西能在里面发帖子', 9000);
     if (moved === '1' && owner() && !data.site.look) setTimeout(() => dressMe(true), 1800);
   }
+  if (isOn('demo') && content.needsHouse() && !content.canBeOwner() && !sessionStorage.getItem('cm-asked')) { // once they have looked around: a card that waits for an answer
+    const ask = setInterval(() => { if (document.hidden || panel.isOpen() || polaroid.isOpen() || document.querySelector('.lg, .seat-pop, .invite:not([hidden])') || performance.now() < 40000) return; clearInterval(ask); sessionStorage.setItem('cm-asked', '1'); import('./demo.js').then((m) => m.inviteToBuild(() => { location.href = 'index.html'; })).catch((e) => console.warn(e)); }, 3000);
+  }
   if (content.needsHouse() && !content.canBeOwner() && sessionStorage.getItem('cm-guest')) { sessionStorage.removeItem('cm-guest'); toast(T`欢迎来到${content.ownerName()}的家，随便逛。逛够了点「搭我的小屋」`, 9000); }
   if (sessionStorage.getItem('cm-find')) { sessionStorage.removeItem('cm-find'); if (owner()) setTimeout(() => $('#owner-notes').click(), 900); }
   if (location.hash) panel.route();

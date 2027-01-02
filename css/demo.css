@@ -1,0 +1,16 @@
+/* The demo of how a house is built, and the card that shows it to a guest (js/demo.js) */
+.dm { position: relative; width: 100%; aspect-ratio: 16 / 11; overflow: hidden; border-radius: 18px; background: #f3e3c8; }
+.su--start .dm { margin: 14px 0 0; }
+.dm-room img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .32s ease; } .dm-room img.on { opacity: 1; } .dm-ask .dm-room img { transition: none; }
+.dm-photo { position: absolute; left: 50%; top: 45%; width: 62%; box-sizing: border-box; border: 6px solid #fff; border-bottom-width: 18px; border-radius: 4px; box-shadow: 0 8px 26px rgba(43, 36, 64, .3); transform: translate(-50%, -50%) rotate(-3deg); opacity: 0; transition: left .6s ease, top .6s ease, width .6s ease, border-width .6s ease, opacity .3s ease; }
+.dm-has-photo .dm-photo { opacity: 1; } .dm-build.dm-has-photo .dm-photo { left: 17%; top: 19%; width: 27%; border-width: 3px; border-bottom-width: 8px; }
+.dm-wish { position: absolute; left: 50%; top: 42%; width: max-content; max-width: 78%; box-sizing: border-box; margin: 0; padding: 12px 18px; border-radius: 20px 20px 20px 5px; background: #fff; color: #33261f; font: 600 17px/1.5 var(--font-body); box-shadow: 0 8px 26px rgba(43, 36, 64, .22); transform: translate(-50%, -50%); opacity: 0; transition: left .6s ease, top .6s ease, font-size .6s ease, max-width .6s ease, padding .6s ease, opacity .3s ease; }
+.dm-has-wish .dm-wish { opacity: 1; } .dm-ask .dm-wish::after { content: '|'; margin-left: 2px; color: var(--accent); font-weight: 400; } .dm-wish:empty { min-width: 24px; min-height: 26px; }
+.dm-build.dm-has-wish .dm-wish { left: 20%; top: 15%; max-width: 36%; padding: 6px 10px; font-size: 12px; }
+.dm-say { position: absolute; left: 50%; bottom: 10px; width: max-content; max-width: 92%; margin: 0; padding: 5px 14px; border-radius: 99px; background: rgba(43, 36, 64, .84); color: #fdf3df; font: 600 14px/1.5 var(--font-body); transform: translateX(-50%); }
+.su-ready { margin: 18px 0 8px; font-size: 14px; }
+.dm-card { position: fixed; z-index: 8; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 28px); overflow: auto; box-sizing: border-box; padding: 12px; border-radius: 24px; background: var(--card); color: var(--ink); box-shadow: 0 10px 40px rgba(43, 36, 64, .35); transform: translateX(-50%); animation: dm-in .35s ease-out; }
+.dm-card h3 { margin: 12px 6px 4px; font: 400 20px var(--font-pixel); } .dm-card p:not(.dm-say, .dm-wish) { margin: 0 6px 12px; color: var(--muted); font-size: 14px; line-height: 1.6; } .dm-do { display: flex; gap: 8px; } .dm-do .pn-btn { flex: 1; justify-content: center; min-height: 46px; }
+@keyframes dm-in { from { opacity: 0; transform: translate(-50%, 20px); } }
+@media (prefers-reduced-motion: reduce) { .dm-card { animation: none; } }
+@media (min-width: 1000px) { .dm-card { left: auto; right: 20px; transform: none; animation: none; } }

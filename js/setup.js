@@ -27,6 +27,7 @@ import { mountFrame } from './page-frame.js';
 import { createPace } from './pace.js';
 import { askOut } from './page-scene.js';
 import { isOn } from './features.js';
+import { demo } from './demo.js';
 
 const ICON = {
   photo: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M7 15h8l3-5h12l3 5h8v24H7z"/><circle cx="24" cy="26" r="7.5"/></svg>',
@@ -70,13 +71,15 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
     state.away.clear();
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => fromFile(file.files[0]) });
     const way = (icon, title, text, fn) => h('button', { type: 'button', class: 'su-way', onclick: fn }, h('i', { html: icon, 'aria-hidden': 'true' }), h('b', {}, title), h('span', {}, text));
-    screen('su--start', h('h1', {}, first ? '搭一间你的小屋' : scene?.isNew && !scene.from ? '加一个新场景' : scene ? T`重新搭「${scene.name}」` : '重新搭一间小屋'), h('p', { class: 'lg-msg' }, '选一种方式开始，之后随时能改。'),
+    const shows = isOn('demo'), ready = (x) => h('button', { type: 'button', class: 'su-chip', 'data-tap': '现成的例子', onclick: () => { wish = T(x); if (out !== (x === READY[3])) { out = !out; Object.assign(state, fresh()); draw(true); } words(); } }, x); // the last one is outdoors
+    screen('su--start', h('h1', {}, first ? '搭一间你的小屋' : scene?.isNew && !scene.from ? '加一个新场景' : scene ? T`重新搭「${scene.name}」` : '重新搭一间小屋'), h('p', { class: 'lg-msg' }, shows ? '不用会画图，也不用自己摆。之后随时能改。' : '选一种方式开始，之后随时能改。'), shows ? [demo(), h('h3', { class: 'su-ready' }, '没想好？点一个试试'), h('div', { class: 'su-chips su-examples' }, READY.map(ready))] : null,
       h('div', { class: 'su-ways' },
-        way(ICON.photo, '上传照片', '串门的 AI 照着真实的样子搭，会用掉额度', photos),
-        way(ICON.words, '用文字描述', '说说想要什么样的，串门的 AI 帮你搭，会用掉额度', words),
+        way(ICON.photo, '上传照片', shows ? '拍一两张就行，AI 照着搭，一般一两分钟' : '串门的 AI 照着真实的样子搭，会用掉额度', photos),
+        way(ICON.words, '用文字描述', shows ? '一句话就行，AI 帮你想好，再搭出来' : '说说想要什么样的，串门的 AI 帮你搭，会用掉额度', words),
         way(ICON.ai, '用自己的 AI 搭', '不花这里的额度。复制一段提示词给你的 AI，再把它的回答带回来', () => own(start)),
         way(ICON.build, '自己搭', '选大小、颜色和家具，一分钟就好', () => { draw(true); make(); }),
         scene ? way(ICON.link, '贴链接或传文件', '你在别处做好的 3D 页面，整个搬进来，比如 GitHub 上的', link) : null),
+      shows ? h('p', { class: 'gate-small' }, '照片、文字和上面的例子都用串门的 AI，算在你的额度里。') : null,
       scene?.isNew && !scene.from ? h('div', { class: 'gate-links' }, readyScenes(scenes)) : null,
       h('div', { class: 'gate-links' }, h('button', { type: 'button', class: 'pn-link', onclick: () => file.click() }, T`我有做好的${what}文件`), first ? null : h('a', { class: 'pn-link', href: home }, '不搭了，回去')), file);
     if (first && isOn('nohouse')) { card.querySelector('h1').before(gifts); if (!gifts.dataset.on) { gifts.dataset.on = 1; import('./presents.js').then((m) => m.giftCorner(gifts)).catch((e) => console.warn(e)); } }
@@ -178,6 +181,7 @@ export function showSetup({ first = true, scene = null, scenes = { garden: false
 
   /* ---------- 2b. a few words: first what they mean, then the room ---------- */
   let wish = '', brief = null; // kept when going back
+  const READY = ['海边的小书房，一整面墙的书', '猫咪咖啡馆，暖暖的灯光', '森林里的小木屋，有壁炉', '种满花的阳台，能喝茶'];
   const EXAMPLES = ['海边的小书房，安静，能喝茶看书', '复古唱片店，暖暖的灯光', '适合一个人窝着的卧室'];
   function words() {
     const note = h('p', { class: 'su-note', hidden: true });

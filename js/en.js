@@ -2,6 +2,12 @@
 // Names of furniture and places are here too: they are saved in Chinese in everybody's room, and each reader sees them in their own language.
 // {} is a value, in the same order; {0} {1} when English needs another order. `bun test/languages.js` says what is missing.
 export const EN = {
+  // the demo of building
+  '拍一张你的房间': 'Take a photo of your room', '或者说一句话': 'Or say it in a sentence', '海边的小书房，一整面墙的书': 'A small study by the sea, a whole wall of books', 'AI 照着搭': 'AI builds it', '搭好了，住进去': 'Done. Move in', '传一张照片，AI 搭成小屋': 'One photo, and AI builds the house',
+  '演示：传一张照片，或者写一句话，AI 就搭出一间小屋': 'Demo: from a photo or a sentence, AI builds a little house', '你也来一间？': 'One for you, too?', '传张照片，或者说一句话，AI 一两分钟就搭好。': 'Send a photo or say a sentence. AI builds it in a minute or two.', '再逛逛': 'Keep looking around',
+  '不用会画图，也不用自己摆。之后随时能改。': 'No drawing, no arranging. You can change everything later.', '拍一两张就行，AI 照着搭，一般一两分钟': 'One or two photos are enough. Usually a minute or two', '一句话就行，AI 帮你想好，再搭出来': 'One sentence is enough. AI thinks it through and builds it',
+  '没想好？点一个试试': 'No idea yet? Try one of these', '现成的例子': 'A ready example', '猫咪咖啡馆，暖暖的灯光': 'A cat café with warm light', '森林里的小木屋，有壁炉': 'A cabin in the woods with a fireplace', '种满花的阳台，能喝茶': 'A balcony full of flowers, for drinking tea', '搭我的小屋': 'Build my house', '照片、文字和上面的例子都用串门的 AI，算在你的额度里。': 'Photos, words and these examples use our AI and count towards your allowance.',
+  '搭小屋的演示': 'A demo of building a house', '还没搭小屋的人，打开搭建页先看到一段无声的小动画：一张照片、一句话，AI 怎么搭成一间小屋。下面多几个现成的例子，点一下就能用。在朋友家逛一会儿，也会有一张卡片问 TA 要不要也搭一间。': 'Who has no house yet first sees a small silent animation: how AI turns a photo or a sentence into a house. Below are a few ready examples. After a while in a friend’s house a card asks whether they want one, too.',
   // using things
   '使用': 'Use', '不用了': 'Stop', '点一下使用': 'Tap to use it', '做饭': 'Cook', '坐地上玩': 'Play on the floor', '站着忙': 'Busy at it', '站着看': 'Look at it', '弹吉他': 'Play the guitar', '小人怎么用它': 'How the little person uses it', '能使用': 'Can be used', '不能使用': 'Cannot',
   '能坐下，也能躺下。这是自动的，不用设。': 'One can sit and lie down on it. That works by itself.', '能坐下。这是自动的，不用设。': 'One can sit on it. That works by itself.',
