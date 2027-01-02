@@ -522,19 +522,13 @@ export async function loadHouse() { if (ahead !== undefined) { const h = ahead; 
 export async function peekHouse() { ahead = undefined; return (ahead = await loadHouse()); }
 // The admin's house is the cottage this site began with. Everybody else makes a house first (setup.js).
 export async function builtWorlds() { return cloud().builtWorlds(); }
-// 串门: what is new in the other houses, and where a tap on it leads. fresh: it came after I was there last.
+// 串门: what is new in the other houses. fresh: it came after I was there last.
 export async function neighbourNews() {
   const been = loadBeen(C.me().id), all = housesNews(await cloud().lately(Date.now() - LATELY));
   for (const [w, l] of all) for (const n of l) n.fresh = n.at > (been[w] || 0);
   return all;
 }
 export const iAmHere = () => { if (C?.me()) beenIn(C.me().id, C.world().id); };
-export function newsUrl(world, n) {
-  if (n.kind === 'post' || n.kind === 'thing') return messageUrl({ ...n, world });
-  const u = new URL(pageUrl('index.html', world), location.href), at = n.scene || placeOf(n.object);
-  if (!FIXED.includes(at)) u.searchParams.set('s', at); else if (at !== 'home') u.searchParams.set('v', at);
-  return u.pathname + u.search;
-}
 export const isUnbuilt = (house) => !!C && !house && !C.world().admin;
 export async function askRoom(body) { return cloud().askRoom(body); }
 export async function aiLeft() { return cloud().aiLeft(); }

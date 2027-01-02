@@ -18,4 +18,5 @@ const iso = (t) => new Date(t).toISOString(), H = housesNews({ posts: [{ world: 
     { world: 'c', id: 'room-open', updated_at: iso(now), content: {} }, { world: 'c', id: 'scenes', updated_at: iso(now) }, { world: 'c', id: 'house:was5-site-room', updated_at: iso(now) }, { world: 'e', id: 'room-open', updated_at: iso(now), content: { cup: { open: true, newAt: now - 9 } } }, { world: 'e', id: 'room:for-friends', updated_at: iso(now), content: { cup: { open: true, newAt: now - 9 } } }] }, now);
 check('houses: the newest first, one line for one change', H.get('a')?.map((n) => n.kind + (n.scene || '')).join() === 'piece,roomsmroom,post,thing', JSON.stringify(H.get('a')));
 check('houses: old, drafts', !H.has('b')); check('houses: a change in a private place is not told', !H.has('c')); check('houses: the same piece once', H.get('e')?.length === 1);
+check('houses: two days, not more', housesNews({ posts: [{ world: 'a', id: 'p', newAt: now - 2 * DAY + 9 }, { world: 'b', id: 'q', newAt: now - 2 * DAY - 9 }] }, now).size === 1);
 console.log(bad ? `${bad} of ${n} wrong` : `${n} checks pass`); process.exit(bad ? 1 : 0);

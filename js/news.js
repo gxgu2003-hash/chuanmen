@@ -31,8 +31,8 @@ export function loadSeen(world) { try { const d = JSON.parse(localStorage.getIte
 export function saveSeen(world, seen) { try { localStorage.setItem(KEY(world), JSON.stringify(seen)); } catch { /* full */ } }
 export const stillNew = (news, seen) => new Set([...news].filter(([o, t]) => !(seen[o] >= t)).map(([o]) => o));
 
-/* ---- 串门: whose house has something new (neighbours.js). Two weeks back, every house but mine ---- */
-export const LATELY = 14 * DAY;
+/* ---- 串门: whose house has something new (neighbours.js). Two days back, every house but mine; the list only says that there is something, not what ---- */
+export const LATELY = 2 * DAY;
 // rows: as the database gives them to me, so nothing private is in them (cloud.js: lately). → Map: world → [{ kind, at, about, ref, object }], the newest first.
 // kind: post, thing, piece (something that opens) or room (furniture, walls: only when nothing else came in the same place with it).
 export function housesNews({ posts = [], things = [], rooms = [] }, now = Date.now()) {
