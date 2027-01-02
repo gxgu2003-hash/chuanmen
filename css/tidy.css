@@ -1,0 +1,22 @@
+/* Few buttons on a small screen, the rest behind 更多 (js/tidy.js). Wider than that, nothing here is seen. */
+.td-tools, .td-up, .td-clear, .td-back, .ph-more { display: none; }
+@media (max-width: 760px) {
+  .tidy :is(.td-tools, .ph-more) { display: inline-flex; align-items: center; gap: 6px; } .tidy .td-up { display: block; }
+  .td-tools i { padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font: 600 11px/1.6 var(--font-body); } .td-tools i[hidden] { display: none; }
+  /* at the top: messages, visiting, and what somebody new or a guest needs first */
+  .tidy:not(.tidy-top) .hud-nav:not(.td-few) > :not(.hot, #nav-inbox, .td-up) { display: none; }
+  .tidy.tidy-top .hud-nav { flex-wrap: wrap; } .tidy .hud-nav > .hot { animation: none; }
+  .tidy.tidy-top .td-up, .tidy.tidy-tools .td-tools { background: var(--cream); color: var(--ink); }
+  /* at the bottom: what one says, and what is switched on right now */
+  .tidy:not(.tidy-tools) .hr-row > .hr-btn:not(.on, .td-tools), .tidy:not(.tidy-tools) :is(.owner-bar, .clock, .hr-names) { display: none; }
+  .tidy.tidy-tools .td-clear { display: inline-block; }
+  .tidy .hr-form { flex-basis: 190px; }
+  body.tidy.owner:not(.at-page) .hr { bottom: 72px; } body.tidy.tidy-tools.owner:not(.at-page) .hr { bottom: calc(var(--bar, 50px) + 84px); }
+  .tidy.tidy-tools .owner-bar { flex-wrap: wrap; row-gap: 6px; border-radius: 22px; overflow: visible; } .tidy .owner-bar > b { display: none; }
+  /* what lies in the hands: the one thing to do with it, the others behind ⋯ */
+  .ph-more { order: 9; } .tidy .ph:not(.open) .ph-x { display: none; } .tidy .ph-what b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* only the room */
+  .tidy.tidy-none :is(.hud-top, .hud-bottom, .hr, .owner-bar, .clock, .tb-sign, .thought-cue, .gf-pin, .pz-tags) { display: none; }
+  .tidy.tidy-none .td-back { display: block; position: fixed; z-index: 6; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  .tidy:is(.editing, .placing, .shooting, .pz-placing) .td-back { display: none; }
+}
