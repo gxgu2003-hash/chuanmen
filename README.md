@@ -71,7 +71,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/world.js`, `js/studio.js`, `js/office.js`, `js/avatar.js`, `js/kit.js` | 建模 |
 | `js/room.js`, `js/room-editor.js`, `js/room-plan.js`, `js/house.js`, `js/furniture.js`, `js/walls.js` | 编辑房间（家、菜园、工作室、公司，看着哪个就编辑哪个）：尺寸（`house.js`），在平面图上拖（`room-plan.js`），每件家具、窗户、门的位置、尺寸和款式，以及点它能不能打开（`content`）。布局存在 `site` 表 id 为 `room` 的一行，菜园、工作室、公司各占其中一块 |
 | `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
-| `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表 |
+| `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表，和谁家最近有更新（`js/news.js` 的 `housesNews`） |
 | `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
 | `js/scenes.js`, `js/avatar-setup.js` | 底下那排场景按钮和场景设置；打扮小人 |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |

@@ -9,7 +9,7 @@ import { isOn } from './features.js';
 
 let state = { list: [], seen: '' };
 const isNew = (m) => m.at > state.seen;
-const when = (iso) => { const d = new Date(iso), s = (Date.now() - d) / 1000; return s < 3600 ? T`${Math.max(1, Math.round(s / 60))} 分钟前` : s < 86400 ? T`${Math.round(s / 3600)} 小时前` : d.toLocaleDateString('sv').replace(/-/g, '.'); };
+export const when = (iso) => { const d = new Date(iso), s = (Date.now() - d) / 1000; return s < 3600 ? T`${Math.max(1, Math.round(s / 60))} 分钟前` : s < 86400 ? T`${Math.round(s / 3600)} 小时前` : d.toLocaleDateString('sv').replace(/-/g, '.'); };
 const slot = (s) => T`${+s.slice(5, 7)} 月 ${+s.slice(8, 10)} 日 ${+s.slice(11)}:00`;
 function headline(m) {
   const { who, house } = m, about = String(say(m.about || '')).slice(0, 24) || (/^photo\|/.test(m.item || '') || m.kind === 'photo' ? T('照片') : '…');

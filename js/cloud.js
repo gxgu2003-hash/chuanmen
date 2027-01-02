@@ -197,6 +197,13 @@ export async function builtWorlds() {
   const rows = ok(await sb.from('site').select('world').in('id', ['house', 'scenes']));
   return new Set([...rows.map((r) => r.world), ...houses.filter((w) => w.admin).map((w) => w.id)]);
 }
+// What changed lately in everybody else's house (news.js: housesNews). Every row goes through the same rules as in the house itself: what I may not see there does not come.
+export async function lately(since) {
+  const get = (table, cols, time) => sb.from(table).select(cols).neq('world', mine.world).gt(time, new Date(since).toISOString()).order(time, { ascending: false }).limit(300).then(ok);
+  const [posts, things, rooms] = await Promise.all([get('posts', 'world, id, title:data->title, text:data->text, summary:data->summary, object:data->>object, newAt:data->newAt, draft:data->draft', 'updated_at'),
+    get('things', 'world, id, created_at, name:data->name, hidden:data->hidden', 'created_at'), get('site', 'world, id, updated_at, content:data->content, friends:data->room->content', 'updated_at')]);
+  return { posts, things, rooms: rooms.map(({ friends, ...r }) => ({ ...r, content: r.content || friends })) };
+}
 // The owner's day (schedule.js). Like the bin it is a 'room:' topic of a scene that is on no list: the database gives it to nobody else.
 export const loadDays = () => topic('room:my-days');
 export async function saveDays(days) { await write('site', [{ id: 'room:my-days', data: days }]); }

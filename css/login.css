@@ -68,6 +68,12 @@ body.at-gate .hud, body.at-gate .owner-bar, body.at-gate .clock { display: none;
 .nb-house { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; background: var(--paper); }
 a.nb-house:hover { border-color: var(--accent); }
 .nb-house.here { background: none; }
+.nb-item { min-width: 0; }
+.nb-dot { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 99px; background: var(--danger); color: #fff; font: 600 11.5px/1.7 var(--font-body); vertical-align: 1px; white-space: nowrap; }
+.nb-news { display: grid; margin: 2px 0 6px 14px; padding-left: 20px; border-left: 2px solid var(--line); }
+.nb-new { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--muted); font-size: 14px; text-decoration: none; }
+.nb-new b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; } .nb-new.fresh b { color: var(--ink); font-weight: 600; } .nb-new:hover b { text-decoration: underline; }
+.nb-new small { flex: none; margin-left: auto; } .nb-news small { color: var(--muted); font-size: 12.5px; } .nb-more { padding-bottom: 4px; }
 .nb-empty { border-style: dashed; background: none; }
 .nb-empty b { color: var(--muted); }
 .nb-empty .nb-roof { opacity: .35; }

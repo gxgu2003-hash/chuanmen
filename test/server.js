@@ -42,10 +42,12 @@ function where(q) {
     if (v.startsWith('eq.')) { p.push(v.slice(3)); w.push(`${id(k)}::text = $${p.length}`); }
     else if (v.startsWith('in.(')) { p.push(v.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, ''))); w.push(`${id(k)}::text = any($${p.length})`); }
     else if (v.startsWith('like.')) { p.push(v.slice(5).replaceAll('*', '%')); w.push(`${id(k)}::text like $${p.length}`); }
+    else if (/^(gt|neq)\./.test(v)) { p.push(v.replace(/^\w+\./, '')); w.push(v[0] === 'g' ? `${id(k)} > $${p.length}` : `${id(k)}::text <> $${p.length}`); }
     else throw Error('filter ' + v);
   }
   return [w.length ? ' where ' + w.join(' and ') : '', p];
 }
+const col = (c) => { if (c === '*') return c; const m = c.match(/^([a-zA-Z]+):([a-z_]+)((?:->>?[a-zA-Z]+)+)$/); return m ? `${id(m[2])}${m[3].replace(/(->>?)(\w+)/g, "$1'$2'")} as "${m[1]}"` : id(c); }; // name:data->title
 const val = (v) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v);
 async function rest(req, path, q) {
   const u = userOf(req), body = ['POST', 'PATCH'].includes(req.method) ? await req.json().catch(() => ({})) : null, prefer = req.headers.get('prefer') || '';
@@ -55,7 +57,7 @@ async function rest(req, path, q) {
     r = await as(u, `select ${id(f)}(${names.map((n, i) => `${id(n)} => $${i + 1}`).join(', ')}) v`, Object.values(body));
     if (!r.err) return json(f === 'taken_slots' ? r.rows.map((x) => x.v) : typeof r.rows[0]?.v === 'bigint' ? Number(r.rows[0].v) : r.rows[0]?.v);
   } else {
-    const t = 'public.' + id(path), cols = (q.get('select') || '*').split(',').map((c) => (c === '*' ? c : id(c))).join(', '), back = prefer.includes('return=representation') ? ` returning ${cols}` : '';
+    const t = 'public.' + id(path), cols = (q.get('select') || '*').split(',').map(col).join(', '), back = prefer.includes('return=representation') ? ` returning ${cols}` : '';
     const [w, p] = where(q);
     if (req.method === 'GET') {
       const o = q.get('order')?.split(',').map((x) => { const [c, d] = x.split('.'); return `${id(c)} ${d === 'desc' ? 'desc' : 'asc'}`; }).join(', ');
