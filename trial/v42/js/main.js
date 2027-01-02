@@ -109,7 +109,7 @@ $('#whose').textContent = content.isCloud() ? tr('whose', content.ownerName(), c
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--head', Math.ceil(e.target.offsetHeight) + 'px')).observe($('.hud-top')); // css/dusk.css
 $('#nav-visit').hidden = !content.isCloud() || content.isGuest();
 $('#nav-visit').addEventListener('click', showNeighbours);
-plazaNews($('#nav-visit i'));
+plazaNews($('#nav-visit i')); content.iAmHere();
 if (content.isGuest()) mountGuest($('#account'), $('#nav-own'));
 else if (content.isCloud()) { const menu = mountAccount($('#account')); menu.onPerson(() => dressMe()); if (content.isMember()) { menu.onGuide(openGuide); offerGuide(); } }
 async function openGuide() {

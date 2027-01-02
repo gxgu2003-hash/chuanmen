@@ -29,7 +29,7 @@ export async function showPage({ house, scenes }) {
   $('#whose').textContent = t('whose', content.ownerName(), mine);
   $('#lang').addEventListener('click', () => setLang(isEn ? 'zh' : 'en'));
   if (content.isGuest()) mountGuest($('#account'), $('#nav-own')); else mountAccount($('#account'));
-  $('#nav-visit').hidden = content.isGuest(); $('#nav-visit').addEventListener('click', showNeighbours); plazaNews($('#nav-visit i'));
+  $('#nav-visit').hidden = content.isGuest(); $('#nav-visit').addEventListener('click', showNeighbours); plazaNews($('#nav-visit i')); content.iAmHere();
   if (content.needsHouse() && !mine) { $('#nav-own').hidden = false; $('#nav-own').addEventListener('click', () => leave('index.html')); }
   createSceneBar($('#scenes'), { scenes: scenes || { list: [], hidden: [], goneAt: {} }, ok: !!scenes, go: () => {} }).paint(id, content.isOwner());
   if (!mine) $('#scene').append(h('p', { class: 'pg-note' }, T`这是${content.ownerName()}自己做的页面，别在里面输入密码`));

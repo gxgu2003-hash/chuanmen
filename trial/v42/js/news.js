@@ -30,3 +30,27 @@ const KEY = (world) => 'cm-seen-' + world;
 export function loadSeen(world) { try { const d = JSON.parse(localStorage.getItem(KEY(world))) || {}; return Object.fromEntries(Object.entries(d).filter(([, t]) => t > Date.now() - DAY)); } catch { return {}; } }
 export function saveSeen(world, seen) { try { localStorage.setItem(KEY(world), JSON.stringify(seen)); } catch { /* full */ } }
 export const stillNew = (news, seen) => new Set([...news].filter(([o, t]) => !(seen[o] >= t)).map(([o]) => o));
+
+/* ---- 串门: whose house has something new (neighbours.js). Two weeks back, every house but mine ---- */
+export const LATELY = 14 * DAY;
+// rows: as the database gives them to me, so nothing private is in them (cloud.js: lately). → Map: world → [{ kind, at, about, ref, object }], the newest first.
+// kind: post, thing, piece (something that opens) or room (furniture, walls: only when nothing else came in the same place with it).
+export function housesNews({ posts = [], things = [], rooms = [] }, now = Date.now()) {
+  const out = new Map(), ok = (t) => t > now - LATELY && t < now + 36e5, add = (w, n) => { if (ok(n.at)) out.set(w, [...(out.get(w) || []), n]); };
+  for (const p of posts) if (!p.draft) add(p.world, { kind: 'post', at: at(p.newAt), about: p.title || p.text || p.summary, ref: p.id, object: p.object });
+  for (const t of things) if (!t.hidden) add(t.world, { kind: 'thing', at: at(t.created_at), about: t.name, ref: t.id });
+  const moved = new Map();
+  for (const r of rooms) {
+    const [, what, scene = ''] = r.id.match(/^(room|house)(?::([a-z0-9]{4,16}))?$/) || [], open = ['room-open', 'room:for-friends'].includes(r.id); if (!what && !open) continue;
+    for (const [k, c] of Object.entries(r.content || {})) if (c?.open && !k.startsWith('@') && !(out.get(r.world) || []).some((n) => n.kind === 'piece' && n.object === (scene ? scene + ':' : '') + 'item-' + k)) add(r.world, { kind: 'piece', at: at(c.newAt), about: c.name, object: (scene ? scene + ':' : '') + 'item-' + k });
+    if (open) continue; // the part of a house with private places is written again whenever those change, too: its time says nothing one may know
+    const key = r.world + '|' + scene, t = at(r.updated_at); if (t > (moved.get(key)?.at || 0)) moved.set(key, { world: r.world, scene, at: t });
+  }
+  for (const { world, scene, at: t } of moved.values()) if (!(out.get(world) || []).some((n) => n.kind === 'piece' && Math.abs(n.at - t) < 6e4 && (scene ? n.object.startsWith(scene + ':') : !n.object.includes(':')))) add(world, { kind: 'room', at: t, scene });
+  for (const l of out.values()) l.sort((a, b) => b.at - a.at);
+  return out;
+}
+// When I was last in a house, on this device: what came later is new to me.
+const BEEN = (me) => 'cm-been-' + me;
+export function loadBeen(me) { try { return JSON.parse(localStorage.getItem(BEEN(me))) || {}; } catch { return {}; } }
+export function beenIn(me, world) { try { localStorage.setItem(BEEN(me), JSON.stringify({ ...loadBeen(me), [world]: Date.now() })); } catch { /* full */ } }
