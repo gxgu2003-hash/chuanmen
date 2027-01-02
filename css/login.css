@@ -93,6 +93,7 @@ a.nb-house:hover { border-color: var(--accent); }
 .av-stage { width: 171px; height: 189px; }
 .av-body { min-height: 0; overflow: auto; margin: 4px -22px 0; padding: 0 22px 10px; }
 .av-body h4 { margin: 14px 0 8px; font-size: 14px; }
+.av-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; } .av-stage { cursor: grab; touch-action: pan-y; } .av-body textarea { width: 100%; box-sizing: border-box; margin: 8px 0; font-size: 16px; }
 .av .su-swatch { width: 38px; height: 38px; }
 .av .gate-form { margin-top: 12px; }
 @media (max-width: 760px) { .av-stage { width: 134px; height: 148px; } }

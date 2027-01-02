@@ -13,7 +13,8 @@ export const FEATURES = [ // [id, name, what it is]
   ['feast', '桌上放东西、一起吃', '大树前面多一张大桌子。广场上的任何一张桌子，包括自己搬来的，都能像家里一样往上放东西。桌上的吃的谁都能吃一口、拿一份，吃不完。手上的东西也能吃掉。要和「现场制作和送礼物」一起发布。'],
   ['nohouse', '没搭房子也能收礼物', '朋友注册了还没搭小屋，也能收礼物。在「串门」里点 TA 旁边的「送礼物」就能送。TA 打开串门就能拆，收进自己的库和相册，搭好小屋再拿出来摆。要和「我的库」一起发布。'],
   ['chatphoto', '聊天发照片', '说话的框左边有个「＋」，能发一张照片：正在吃什么、喝什么、干什么。头顶和聊天里都看得到，点开看大图。和说的话一样，不保存。广场和每个人家里都能用。'],
-  ['newyear', '新年广场', '广场换上新年的样子：门口的牌楼、彩灯、红灯笼，晚上更亮，天上有烟花。街上多三个没人的新年摊位：许愿、折千纸鹤、折灯笼，谁都能玩，也能去当摊主。过完年点「收回」就撤掉。摊位要和「活动里摆摊」一起发布。'],
+  ['makefor', '在谁家都能给人做东西', '去别人家玩，点主人或者一起来玩的人（点 TA 头上的名字也行），选「给 TA 现做一件」。小人当场动手做，在场的人都看得到，做好直接递给 TA。TA 不在线，就包成礼物放在 TA 家门口。在自己家也能给客人做。'],
+  ['person', '用 AI 做自己的小人', '「我的小人」里多一个「让 AI 做」：传照片，或者用文字描述，AI 照着做发型、衣服、帽子、胡子这些。做好了还能再让它改。也可以用自己的 AI，不花这里的额度。'],
   ['likes', '点赞和评论', '别人发的帖子、想法、便签、评论、挂出来的照片，都能点赞。照片和广场上的卡片也能评论了。谁赞了你，消息里看得到。'],
   ['deco', '装饰摆件', '编辑房间里多一类「摆件」：大烟花、喷泉、水晶球、旋转木马这些，也能用自己的 AI 做。会动、会发光，还能自己调特效的颜色、高度和大小。'],
   ['library', '我的家具库', '每件家具都是你的：收进库里，换到别的房间摆，写在里面的帖子跟着走。删掉房间，东西自动回到库里。'],
@@ -26,9 +27,11 @@ export const FEATURES = [ // [id, name, what it is]
   ['map', '用小地图摆房间', '点房间名字旁边的 ⋯ ，选它在哪个场景，在小地图上拖它的位置。'],
   ['loft', '自己画阁楼', '在平面图上拖出阁楼的形状，楼梯沿着边拖。'],
 ];
+// Put away, whatever was published: the plaza at New Year (plaza-newyear.js, stalls.js). Next year: take it out of here and give it its line in FEATURES again.
+const AWAY = new Set(['newyear']);
 const KEEP = 'cm-features';
 let live = new Set((() => { try { return JSON.parse(localStorage.getItem(KEEP)) || []; } catch { return []; } })()); // as it was the last time, in case the answer does not come
 export const setLive = (list) => { if (!Array.isArray(list)) return; live = new Set(list); try { localStorage.setItem(KEEP, JSON.stringify(list)); } catch { /* full */ } };
 export const isLive = (id) => live.has(id);
-export const isOn = (id) => TRIAL || live.has(id);
+export const isOn = (id) => !AWAY.has(id) && (TRIAL || live.has(id));
 export const lookLabel = () => (isOn('find') ? '找找看' : '能点什么'); // the button that lights up what opens

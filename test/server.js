@@ -118,7 +118,7 @@ async function functions(req) {
   }
   if (step === 'habit') return json({ habits: [...(/桌/.test(text) ? [{ when: 'desk', do: 'table' }] : []), ...(/窗/.test(text) ? [{ when: 'night', do: 'window' }] : [])], cannot: /飞/.test(text) ? ['会飞'] : [] });
   if (step === 'look') {
-    if (!['room', 'item', 'pet', 'land'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
+    if (!['room', 'item', 'pet', 'land', 'person'].includes(what) || (!images?.length && !text?.trim())) return json({ error: 'bad_request' }, 400);
     asked.push({ step, what, photos: images?.length || 0, text }); await wait(400);
     return json({ look: thingFails ? { found: false, name: '', description: '' } : { found: true, name: what === 'room' ? '卧室' : what === 'pet' ? '' : '水杯', description: `${what === 'room' ? '一间明亮的卧室，白墙，木地板，床靠着北墙。' : what === 'pet' ? '一只金色的短毛狗，腿和尾巴尖是白的。' : '一个蓝色的陶瓷水杯，右边有把手，高约 10 厘米。'}${text ? `主人说：${text}` : ''}` } });
   }
@@ -159,6 +159,10 @@ async function functions(req) {
       q({ on: 'air', count: 6, up: 16, near: 30, far: 50, w: 6, h: 2, d: 3, parts: [p('ball', [4, 2, 3], [-0.6, 1, 0], '#ffffff'), p('ball', [3, 1.6, 2.4], [1.4, 0.9, 0], '#f4f7fa')] }),
       q({ count: 60, near: 7, far: 18, w: 0.3, h: 0.3, d: 0.3, parts: [p('cone', [0.1, 0.3, 0.1], [0, 0.15, 0], '#d9a441')] })] } });
   }
+  if (step === 'person') { const part = (of, shape, size, at, color, turn = [0, 0, 0]) => ({ of, shape, size, at, turn, color, finish: 'matte' }); // a red hat with a brim, a beard, a scarf, boots, a bag; asked to change: a blue hat
+    const hat = /蓝/.test(text || '') ? '#2f6fd0' : '#c8402f'; return json({ person: { found: !/没有人/.test(text || ''), skin: '#e9b98f', hair: 'none', hair_color: '#2a2426', wear: 'hoodie', top: '#3f6b52', bottom: '#33363d', shoes: '#8a5a3c', glasses: true, parts: [
+      part('head', 'ball', [0.42, 0.36, 0.4], [0, 1.0, -0.045], '#2a2426'), part('head', 'cylinder', [0.56, 0.02, 0.56], [0, 1.09, 0], hat), part('head', 'cylinder', [0.38, 0.2, 0.38], [0, 1.19, 0], hat), part('head', 'ball', [0.2, 0.13, 0.1], [0, 0.825, 0.13], '#2a2426'),
+      part('body', 'cylinder', [0.26, 0.07, 0.24], [0, 0.755, 0], '#f0c65a'), part('body', 'box', [0.2, 0.18, 0.08], [0.2, 0.42, 0.05], '#a8794f'), ...[-1, 1].map((k) => part('legs', 'cylinder', [0.15, 0.16, 0.16], [k * 0.07, 0.13, 0], '#8a5a3c')), ...[-1, 1].map((k) => part('arms', 'cylinder', [0.12, 0.04, 0.12], [k * 0.17, 0.46, 0], '#f0c65a'))] } }); }
   if (step === 'thing') {
     if (images?.length > 3 || !['item', 'pet'].includes(what)) return json({ error: 'bad_request' }, 400);
     const p = (of, shape, size, at, color) => ({ of, shape, size, at, turn: [0, 0, 0], color, finish: 'matte' });

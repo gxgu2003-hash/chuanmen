@@ -27,6 +27,7 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 - `bun test/rules.js`：数据库规则，谁能看、谁能改。
 - `bun test/languages.js`：每句界面文字都有英文（环境变量 `TYPESCRIPT` 指向装了 `typescript` 的文件夹）。
 - `bun test/allowance.js`：AI 用量是不是每次都记账、到了限额就停（用假的 AI，不花钱）。
+- `bun test/person.js`：AI 做的小人，坏数据进不来（环境变量 `NODE_PATH` 指向装了 `three` 的文件夹）。
 - `bun test/names.js`：有没有用到却忘了引入的东西（同样要 `TYPESCRIPT`）。上线前跑。
 - `bun test/server.js 5190`：网站加一个假的 Supabase，用的是真规则，可以随便注册试用。
 
@@ -73,7 +74,8 @@ Plain HTML + ES modules + three.js，不需要编译。GitHub Pages 托管，数
 | `js/own-room.js` | 按真实房间搭的小屋：平面图、画家具，数据来自 `site` 表的 `house` 行 |
 | `js/gate.js`, `js/login.js`, `js/account.js`, `js/neighbours.js` | 门口：登录、注册、邀请码；右上角的账号菜单；「⌂ 串门」里的邻居列表，和谁家最近有更新（`js/news.js` 的 `housesNews`） |
 | `js/setup.js`, `js/starter.js`, `js/from-photos.js`, `supabase/functions/read-room` | 搭小屋：页面，家具清单和自动摆放，照片变成房间，看照片的服务端函数 |
-| `js/scenes.js`, `js/avatar-setup.js` | 底下那排场景按钮和场景设置；打扮小人 |
+| `js/house-hand.js` | 在家里点人、给 TA 现做一件（和广场共用 `js/plaza-hand.js`） |
+| `js/scenes.js`, `js/avatar-setup.js`, `js/person.js` | 底下那排场景按钮和场景设置；打扮小人；AI 做的小人（函数 `read-room` 的 `person` 一步，改了要重新部署） |
 | `js/ui.js`, `js/panels/*` | 点开物件后的面板 |
 | `js/post-model.js`, `js/moment.js`, `js/moment-form.js`, `js/photo-picker.js` | 帖子：几张照片 + 一段文字（朋友圈式） |
 | `js/things.js`, `js/panels/things.js`, `js/thing-form.js`, `js/things-3d.js` | 物品：拍照放进书柜某层、抽屉里，一层层打开 |

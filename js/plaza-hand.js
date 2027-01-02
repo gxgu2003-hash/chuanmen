@@ -1,5 +1,5 @@
 // 现做一件 on the plaza: something made on the spot, with one's own AI or ours, while everybody sees the hands at work. It lies in the hands afterwards, to be given
-// to somebody, put up, or taken home; and presents from others are unwrapped here. Others see it through the live channel (live.js: hold, gift), nothing of that is kept.
+// to somebody, put up, or taken home (in a house as well: house-hand.js); and presents from others are unwrapped here. Others see it through the live channel (live.js: hold, gift), nothing of that is kept.
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { T } from './i18n.js';
@@ -13,8 +13,9 @@ import { forPlaza, createPicker } from './plaza-pick.js';
 
 const YUM = ['好吃！', '真香', '还想再来一口', '吃饱了一点']; const own = (s, tag = 'span') => { const e = document.createElement(tag); e.textContent = s; return e; };
 // folk: people.js · cards: plaza-cards.js · name(u) · place(piece, then): choose a spot · worldOf(u): the id of their house or ''
+// place null: nothing can be put up here · doorbell: presents for me are unwrapped here
 // served(u): what somebody ordered is theirs now (plaza-stall.js)
-export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape, table = () => null }) {
+export function createHand({ served = () => {}, me, folk, cards, name, place, worldOf, shape, table = () => null, doorbell = true }) {
   const KEEP = handKey(me), row = h('div', { class: 'ph', hidden: true }); document.querySelector('.hr').insertBefore(row, document.querySelector('.hr-row'));
   let hand = null, making = null, presents = [], passes = [], act = 'knead', draft = { text: '', files: [] }; // hand: { thing, kept: it is in my library already, loose: ready-made or a copy, so it may be put away without keeping it }
   hand = inHand(me);
@@ -28,7 +29,7 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
       making ? h('span', { class: 'ph-what' }, making.thing ? T`正在吃：${making.what}` : making.what ? T`正在做：${making.what}` : '正在做…') : null,
       !making && hand ? h('span', { class: 'ph-what' }, T('手上'), ' ', own(hand.thing.name, 'b')) : null,
       ...(!making && hand?.to ? [btn(T`递给${name(hand.to)}`, serve, true)] : []),
-      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, btn('摆下', down), TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), hand.kept ? null : btn('收进我的库', store), btn('放下', away)] : [])].filter(Boolean));
+      ...(!making && hand ? [btn('送人', () => toWhom(), !hand.to), table() ? btn('放到桌上', () => table()()) : null, place ? btn('摆下', down) : null, TOYS.has(hand.thing.name) ? null : btn('吃掉', () => { const it = hand; eat(it.thing, () => { if (hand === it) hand = null; }); }), hand.kept ? null : btn('收进我的库', store), btn('放下', away)] : [])].filter(Boolean));
     row.hidden = !row.children.length;
   }
   const filed = (thing, id) => content.addToLibrary({ id, name: thing.name, cat: thing.cat, piece: { kind: 'own', name: thing.name, cat: thing.cat, model: thing.model } });
@@ -54,12 +55,12 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
     showGive({ name: name(u), world: worldOf(u), hand: it?.thing || null, now, here: folk.here().some((x) => x.u === u), onSent: (thing) => { if (it && thing === it.thing && !it.kept && !it.loose && hand === it) { hand = null; sync(); } if (it?.to === u) served(u); folk.gave(u); } });
   }
   function serve() { // over the counter: from hand to hand, as long as they are here; otherwise it waits at their door
-    const it = hand; if (!it?.to) return; if (!folk.here().some((x) => x.u === it.to)) { toast('TA 已经走了，包成礼物送到 TA 家门口', 4500); return worldOf(it.to) ? give(it.to, true) : undefined; }
+    const it = hand, all = folk.here(); if (!it?.to) return; if (!all.some((x) => x.u === it.to) || !all.find((x) => x.me)?.inside) { toast('TA 现在不在，包成礼物送到 TA 家门口', 4500); return worldOf(it.to) ? give(it.to, true) : undefined; }
     if (!folk.pass(it.to, it.thing)) return toast('这件东西太复杂了，换一件', 4000); served(it.to); hand = null; sync();
   }
   async function take() { const x = passes[0]; if (!x) return; if (making) return toast('手上这件还没做完', 3000); if (!(await away())) return; passes = passes.filter((y) => y !== x); hand = { thing: x.thing, kept: false }; sync(); }
   /* ---------- presents for me ---------- */
-  async function look() { try { presents = (await content.myGifts()).map(cleanGift).filter(Boolean); } catch (e) { console.warn('gifts', e); } sync(); }
+  async function look() { if (doorbell) try { presents = (await content.myGifts()).map(cleanGift).filter(Boolean); } catch (e) { console.warn('gifts', e); } sync(); }
   function unwrap() {
     const g = presents[0]; if (!g) return;
     const keep = async () => {
@@ -73,14 +74,14 @@ export function createHand({ served = () => {}, me, folk, cards, name, place, wo
   let to = ''; // who ordered it
   function begin(what) { making = { act, what }; sync(); }
   function end() { making = null; removeEventListener('beforeunload', busy); sync(); }
-  function got(x) { hand = { thing: { name: String(x.name || T('物品')).slice(0, 24), cat: x.cat, model: x.model }, kept: false, to }; to = ''; draft = { text: '', files: [] }; end(); toast(hand.to ? '做好了，递过去吧' : '做好了，在你手上。可以送人，也可以摆下', 5000); }
+  function got(x) { hand = { thing: { name: String(x.name || T('物品')).slice(0, 24), cat: x.cat, model: x.model }, kept: false, to }; to = ''; draft = { text: '', files: [] }; end(); toast(hand.to ? '做好了，递过去吧' : place ? '做好了，在你手上。可以送人，也可以摆下' : '做好了，在你手上。可以送人，也可以收进库', 5000); }
   async function make(problem = '') {
     if (making) return toast('手上这件还没做完', 3000);
     const say = h('textarea', { class: 'pn-input', rows: 3, maxlength: 600, 'aria-label': '做什么', placeholder: '做什么？比如：一杯草莓奶茶，插着粉色吸管', oninput: () => { draft.text = say.value; } }); say.value = draft.text;
     const count = h('small', { class: 'muted' }), counted = () => { count.textContent = draft.files.length ? T`${draft.files.length} 张照片` : ''; }, file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { draft.files = [...draft.files, ...file.files].slice(0, MAX_THING_PHOTOS); file.value = ''; counted(); } }); counted();
     const chips = h('div', { class: 'pz-tabs', role: 'group', 'aria-label': '做的时候什么动作' }), paint = () => chips.replaceChildren(...ACTS.map(([id, label]) => h('button', { type: 'button', class: id === act ? 'on' : '', 'aria-pressed': String(id === act), onclick: () => { act = id; paint(); } }, label))); paint();
     const wanted = () => { if (draft.text.trim() || draft.files.length) return true; say.focus(); toast('先写一句要做什么', 3000); return false; };
-    cards.open('现做一件', say, h('div', { class: 'pz-do' }, h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '加照片'), count, file), h('p', { class: 'pz-label ph-gap' }, '做的时候什么动作？旁边的人都看得到'), chips,
+    cards.open(to ? own(T`给${name(to)}现做一件`, 'h3') : '现做一件', say, h('div', { class: 'pz-do' }, h('button', { type: 'button', class: 'pn-btn', onclick: () => file.click() }, '加照片'), count, file), h('p', { class: 'pz-label ph-gap' }, '做的时候什么动作？旁边的人都看得到'), chips,
       problem ? h('p', { class: 'lg-err', role: 'alert' }, problem) : null, h('div', { class: 'pz-do' }, h('button', { type: 'button', class: 'pn-btn pn-btn--main', onclick: async () => { if (wanted() && (await away())) ours(); } }, '用串门的 AI，开始做')), ownLast('用自己的 AI 做', () => { if (wanted()) mine(); }));
   }
   async function mine() {
