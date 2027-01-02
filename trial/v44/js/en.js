@@ -16,8 +16,8 @@ export const EN = {
   '这里的 AI 还没学会做小人，等管理员更新一下。现在可以先用自己的 AI': 'The AI here cannot make characters yet; the admin has to update it. Your own AI works already', '给自己的小人换发型和衣服。也能传照片或者写几句话，让 AI 照着做。': 'Give your character other hair and clothes. Or send photos or a few words and let the AI make it.',
   // 串门: whose house has something new
   '谁家有更新': 'Whose house has news',
-  '打开「串门」，最近两周有更新的家排在前面，写着新帖子、新东西或改了房间，点那一行直接去看。你上次去过以后才有的，旁边写「有更新」。': 'Open Visit: houses that changed in the last two weeks come first, with what is new: a post, a thing or a changed room. Tap that line to go right there. “New” marks what came since you were last there.',
-  '改了房间': 'Changed the room', '新帖子「{}」': 'New post “{}”', '发了新照片': 'New photos', '新东西「{}」': 'New: “{}”', '多了件新东西': 'Something new', '还有 {} 处更新': '{} more updates', '有更新': 'New',
+  '打开「串门」，最近两天有更新、你还没去看过的家排在最前面，名字旁边写「有更新」，点一下就去 TA 家。': 'Open Visit: houses that changed in the last two days and that you have not been to since come first, marked “New”. Tap one to go there.',
+  '有更新': 'New',
   // the plaza
   '所有成员的公共广场。在「串门」里第一个。大树上能挂卡片和照片，能办活动、以物换物、开麦聊天，能开一家店，每人一共能摆 10 样东西。满 18 岁才能进。': 'The square of all members, first in the Visit list. Hang cards and photos on the big tree, hold events, swap things, talk with your microphone, and put up ten things each. For people of 18 and over.',
   '点「串门」，第一个就是广场。走一走，说句话，在大树上挂张卡片，再摆上你自己的东西。': 'Tap Visit: the plaza comes first. Walk around, say something, hang a card on the big tree, and put up something of your own.',

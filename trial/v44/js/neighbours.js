@@ -1,10 +1,9 @@
 // 串门: everybody's house, one tap away; and, for the admin, the invite code.
-import { T, say } from './i18n.js';
+import { T } from './i18n.js';
 import * as content from './content.js';
 import { h, toast } from './dom.js';
 import { modal } from './login.js';
 import { isOn } from './features.js';
-import { when } from './inbox.js';
 
 // The square of all members (plaza.js) is the first place one can go to. The number on 串门: who wrote to me there, and swaps that wait for me.
 const plazaOn = () => isOn('plaza') && content.isCloud() && !!content.account().me;
@@ -23,19 +22,12 @@ function plazaRow() {
   return h('a', { class: 'nb-house nb-plaza', href: 'plaza.html', 'data-tap': '去广场' }, h('i', { class: 'nb-tree', 'aria-hidden': 'true' }), h('div', {}, h('b', {}, '广场'), what), n, h('span', {}, '去逛逛'));
 }
 
-// What is new in a house: two lines under its name, each leads right there.
-const newsText = (n) => { const about = String(say(n.about || '')).trim().slice(0, 20); return n.kind === 'room' ? T('改了房间') : n.kind === 'post' ? (about ? T`新帖子「${about}」` : T('发了新照片')) : about ? T`新东西「${about}」` : T('多了件新东西'); };
-function newsLines(w, list) {
-  const line = (n) => h('a', { class: 'nb-new' + (n.fresh ? ' fresh' : ''), href: content.newsUrl(w.id, n) }, h('b', {}, newsText(n)), h('small', {}, when(new Date(n.at).toISOString())));
-  return h('div', { class: 'nb-news' }, list.slice(0, 2).map(line), list.length > 2 ? h('small', { class: 'nb-more' }, T`还有 ${list.length - 2} 处更新`) : null);
-}
-
 export async function showNeighbours() {
   if (document.querySelector('.nb-list')) return; // tapped twice while the news came
   const { me } = content.account(), news = isOn('fresh') ? content.neighbourNews().catch((e) => { console.warn('news', e); return new Map(); }) : Promise.resolve(new Map());
   const first = await Promise.race([news, new Promise((r) => setTimeout(r, 800))]); // usually there before the list is
   if (document.querySelector('.nb-list')) return;
-  const inOrder = (all) => { const rank = (w) => { const n = all?.get(w.id)?.[0]; return w.mine ? Infinity : !n ? 0 : n.at + (n.fresh ? 1e13 : 0); }; return content.houses().map((w) => [w, rank(w)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([w]) => w); };
+  const inOrder = (all) => { const rank = (w) => { const n = all?.get(w.id)?.[0]; return w.mine ? Infinity : n?.fresh ? n.at : 0; }; return content.houses().map((w) => [w, rank(w)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([w]) => w); };
   const list = inOrder(first);
   const line = (w) => h(w.here ? 'div' : 'a', { class: 'nb-house' + (w.here ? ' here' : ''), href: w.here ? null : content.pageUrl('index.html', w.id) },
     h('i', { class: 'nb-roof', 'aria-hidden': 'true' }), h('b', {}, w.mine ? '我的家' : T`${w.name}的家`), h('span', {}, w.here ? '你在这里' : w.mine ? '回家' : '去串门'));
@@ -44,8 +36,7 @@ export async function showNeighbours() {
   let touched = false; for (const e of ['pointerdown', 'wheel', 'focusin']) rows.addEventListener(e, () => { touched = true; }, { passive: true });
   news.then((all) => {
     for (const w of list) {
-      const l = all.get(w.id), at = items.get(w.id); if (!l || w.mine) continue;
-      at.append(newsLines(w, l)); if (l[0].fresh) at.querySelector('.nb-house b').append(h('em', { class: 'nb-dot' }, '有更新'));
+      if (!w.mine && all.get(w.id)?.[0].fresh) items.get(w.id).querySelector('.nb-house b')?.append(h('em', { class: 'nb-dot' }, '有更新'));
     }
     if (!first && !touched) rows.append(...inOrder(all).map((w) => items.get(w.id))); // it came late; nothing moves under a finger
   });
